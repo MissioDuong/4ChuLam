@@ -7,8 +7,13 @@ Ba khách của dịch vụ:
   2. Sạp hoa tươi Đà Lạt: ngành thứ hai minh hoạ gói cấu hình ngành; có một mặt hàng mới chỉ có ước lượng ban đầu
   3. Tạp hoá chị Sáu: gói dùng thử đã hết hạn, chưa có dữ liệu (để minh hoạ dashboard gia hạn)
 
+Tài khoản mẫu (chỉ dùng được khi SMARTSTOCK_DEMO khác "0"); mật khẩu chung MAT_KHAU_DEMO, admin MAT_KHAU_ADMIN_DEMO:
+  admin@smartstock.demo (admin) · lan@smartstock.demo (quản lý kho bánh kẹo) · hung@ / mai@smartstock.demo (chủ hàng)
+  minh@smartstock.demo (quản lý sạp hoa, gói Cơ bản) · sau@smartstock.demo (quản lý tạp hoá, gói dùng thử đã hết hạn)
+
 Chạy `python -m may_chu.du_lieu_mau --lam-lai` để XOÁ dữ liệu SmartStock hiện có và nạp lại dữ liệu mẫu.
 """
+import functools
 import sys
 
 import numpy as np
@@ -18,9 +23,29 @@ from tinh_toan import loi
 from tinh_toan import nganh
 
 from . import dich_vu as dv
+from . import xac_thuc
 from .kho_du_lieu import PhamVi, mo_kho
 
-BANG = ["khach", "tai_khoan", "phien", "chu_hang", "nha_cung_cap", "mat_hang", "doanh_so", "lo_hang", "don_hang"]
+BANG = ["khach", "tai_khoan", "phien", "chu_hang", "nha_cung_cap", "mat_hang", "doanh_so", "lo_hang", "don_hang",
+        "ma_moi", "yeu_cau_thanh_toan", "lien_he", "ban_tin"]
+MAT_KHAU_DEMO, MAT_KHAU_ADMIN_DEMO = "demo1234", "admin1234"
+DINH_DANH_DEMO = {"qt-van-hanh": "admin@smartstock.demo", "ck-lan": "lan@smartstock.demo", "ch-hung": "hung@smartstock.demo",
+                  "ch-mai": "mai@smartstock.demo", "ck-minh": "minh@smartstock.demo", "ck-sau": "sau@smartstock.demo"}
+
+
+@functools.lru_cache(maxsize=2)
+def _bam(mat_khau):
+    return xac_thuc.bam_mat_khau(mat_khau)                     # băm một lần cho mọi tài khoản mẫu (băm PBKDF2 khá chậm)
+
+
+def _dang_nhap_demo(ma, vai_tro):
+    return {"dinh_danh": DINH_DANH_DEMO[ma], "demo": True,
+            "mat_khau_bam": _bam(MAT_KHAU_ADMIN_DEMO if vai_tro == "quan_tri" else MAT_KHAU_DEMO)}
+
+
+def _tai_khoan(kho, ma, ten, vai_tro, ma_kho, ma_chu_hang):
+    kho.them("tai_khoan", {"ma": ma, "ten": ten, "vai_tro": vai_tro, "ma_kho": ma_kho, "ma_chu_hang": ma_chu_hang,
+                           **_dang_nhap_demo(ma, vai_tro)})
 
 
 def _ngay(hn, lech):
@@ -75,7 +100,7 @@ def _kho_banh_keo(kho, hn):
                          "ghi_chu_ncc": ""})
     for ma, ten, vai_tro, ch in [("ck-lan", "Cô Lan", "chu_kho", "ch-lan"), ("ch-hung", "Anh Hùng", "chu_hang", "ch-hung"),
                                  ("ch-mai", "Chị Mai", "chu_hang", "ch-mai")]:
-        kho.them("tai_khoan", {"ma": ma, "ten": ten, "vai_tro": vai_tro, "ma_kho": pv.ma_kho, "ma_chu_hang": ch})
+        _tai_khoan(kho, ma, ten, vai_tro, pv.ma_kho, ch)
 
 
 def _ban_hoa(ngay, muc, rng):
@@ -105,25 +130,36 @@ def _sap_hoa(kho, hn):
     ma = dv.luu_mat_hang(pv, {"ten": "Hoa ly (cành)", "don_vi": "cành", "ma_chu_hang": "ch-minh", "ma_ncc": "ncc-vua-hoa", "gia_von": 25000,
                               "gia_ban": 45000, "han_dung_ngay": 7, "uoc_luong": [3, 6, 12]})
     pv.them("lo_hang", {"ma": dv._ma("lo"), "ma_mat_hang": ma, "so_luong": 10.0, "han_su_dung": _ngay(hn, 5), "ngay_nhap": _ngay(hn, -2)})
-    kho.them("tai_khoan", {"ma": "ck-minh", "ten": "Anh Minh", "vai_tro": "chu_kho", "ma_kho": pv.ma_kho, "ma_chu_hang": "ch-minh"})
+    _tai_khoan(kho, "ck-minh", "Anh Minh", "chu_kho", pv.ma_kho, "ch-minh")
+    # Anh Minh đã bấm mua gói Nâng cao 3 tháng, đang chờ admin xác nhận đã nhận tiền (minh hoạ màn hình thanh toán)
+    pv.them("yeu_cau_thanh_toan", {"ma": "DEMO0001", "goi": "nang_cao", "so_thang": 3, "so_tien": 1_047_000, "noi_dung_ck": "SS DEMO0001",
+                                   "trang_thai": "cho_xac_nhan", "ngay_tao": _ngay(hn, -1), "ngay_xu_ly": None, "ly_do": ""})
 
 
 def nap(kho, hn=None):
     hn = hn or dv.hom_nay()
-    kho.them("tai_khoan", {"ma": "qt-van-hanh", "ten": "Nhóm vận hành SmartStock", "vai_tro": "quan_tri", "ma_kho": None, "ma_chu_hang": None})
+    _tai_khoan(kho, "qt-van-hanh", "Nhóm vận hành SmartStock", "quan_tri", None, None)
     _kho_banh_keo(kho, hn)
     _sap_hoa(kho, hn)
     kho.them("khach", {"ma_kho": "kho-chi-sau", "ten": "Tạp hoá chị Sáu", "chu": "Chị Sáu", "nganh": "banh_keo", "goi": "dung_thu",
                        "ngay_bat_dau": _ngay(hn, -35), "ngay_het_han": _ngay(hn, -5), "da_nhac": None})
     kho.them("chu_hang", {"ma_kho": "kho-chi-sau", "ma": "ch-sau", "ten": "Tạp hoá chị Sáu", "dien_thoai": ""})
-    kho.them("tai_khoan", {"ma": "ck-sau", "ten": "Chị Sáu", "vai_tro": "chu_kho", "ma_kho": "kho-chi-sau", "ma_chu_hang": "ch-sau"})
+    _tai_khoan(kho, "ck-sau", "Chị Sáu", "chu_kho", "kho-chi-sau", "ch-sau")
+
+
+def nang_cap(kho):
+    """Dữ liệu lưu từ bản V1.1 (tài khoản mẫu chưa có mật khẩu): bổ sung email + mật khẩu demo. Không xoá gì."""
+    for tk in kho.tim("tai_khoan"):
+        if not tk.get("mat_khau_bam") and tk["ma"] in DINH_DANH_DEMO:
+            kho.sua("tai_khoan", {"ma": tk["ma"]}, _dang_nhap_demo(tk["ma"], tk["vai_tro"]))
 
 
 def nap_neu_trong(kho):
-    """Lần chạy đầu (chưa có khách nào): nạp dữ liệu mẫu."""
+    """Lần chạy đầu (chưa có khách nào): nạp dữ liệu mẫu. Đã có dữ liệu thì chỉ nâng cấp tài khoản mẫu cũ."""
     if not kho.tim("khach"):
         nap(kho)
         return True
+    nang_cap(kho)
     return False
 
 

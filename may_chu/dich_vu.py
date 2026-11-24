@@ -11,7 +11,7 @@ Các nhóm hàm:
   3. Sổ bán hàng (ghi cuối ngày, tải file) và lô hàng tồn kho
   4. Tính: dự báo → khuyến nghị cho từng mặt hàng, tổng quan kho, chi tiết một mặt hàng
   5. Đơn hàng: gộp theo nhà cung cấp → đặt → nhà cung cấp xác nhận qua liên kết → nhận hàng (đo lead time)
-  6. Quản trị: danh sách khách, gia hạn gói
+  (Gói dịch vụ và quản trị khách: may_chu/goi_dich_vu.py; tài khoản: may_chu/xac_thuc.py)
 """
 import hashlib
 import io
@@ -31,7 +31,6 @@ SO_NGAY_DU_BAO = 150
 DON_DANG_VE = ("da_dat", "ncc_xac_nhan")
 TEN_TRANG_THAI_DON = {"nhap": "Đơn nháp", "da_dat": "Đã đặt, chờ nhà cung cấp xác nhận", "ncc_xac_nhan": "Nhà cung cấp đã xác nhận",
                       "da_ve": "Hàng đã về", "huy": "Đã huỷ"}
-GOI_DICH_VU = {"dung_thu": "Dùng thử", "co_ban": "Cơ bản", "nang_cao": "Nâng cao", "doanh_nghiep": "Doanh nghiệp"}
 
 
 class LoiNhap(ValueError):
@@ -638,34 +637,3 @@ def ncc_xac_nhan(kho, ma_lien_ket, ngay_giao, ghi_chu=""):
         raise LoiNhap("Ngày giao không thể trước ngày đặt.")
     kho.sua("don_hang", {"ma_kho": d["ma_kho"], "ma": d["ma"]},
             {"trang_thai": "ncc_xac_nhan", "ngay_giao_du_kien": chuoi_ngay(ngay), "ghi_chu_ncc": str(ghi_chu or "")[:300]})
-
-
-# ----------------------------------------------------------------------------
-# 6. QUẢN TRỊ (bên bán dịch vụ): KHÔNG đọc số liệu kinh doanh chi tiết của khách
-# ----------------------------------------------------------------------------
-def ds_khach(kho, hn):
-    ra = []
-    for k in kho.tim("khach"):
-        con = (pd.Timestamp(k["ngay_het_han"]) - hn).days
-        ra.append({"ma_kho": k["ma_kho"], "ten": k["ten"], "chu": k.get("chu", ""), "goi": k["goi"], "ten_goi": GOI_DICH_VU[k["goi"]],
-                   "nganh": nganh.lay(k.get("nganh"))["ten"], "ngay_bat_dau": k.get("ngay_bat_dau"), "ngay_het_han": k["ngay_het_han"],
-                   "con_ngay": con, "trang_thai": "het_han" if con < 0 else "sap_het" if con <= 14 else "con_han",
-                   "so_tai_khoan": len(kho.tim("tai_khoan", ma_kho=k["ma_kho"])),
-                   "so_mat_hang": len(kho.tim("mat_hang", ma_kho=k["ma_kho"])), "da_nhac": k.get("da_nhac")})
-    return sorted(ra, key=lambda r: r["con_ngay"])
-
-
-def gia_han(kho, ma_kho, so_thang, hn):
-    k = kho.tim_mot("khach", ma_kho=ma_kho)
-    if not k:
-        raise LoiNhap("Không tìm thấy khách.")
-    n = _so(so_thang, "Số tháng gia hạn", 1, 36, nguyen=True)
-    goc = max(pd.Timestamp(k["ngay_het_han"]), hn)                         # hết hạn rồi thì tính từ hôm nay
-    moi = chuoi_ngay(goc + pd.DateOffset(months=n))
-    kho.sua("khach", {"ma_kho": ma_kho}, {"ngay_het_han": moi, "da_nhac": None})
-    return moi
-
-
-def ghi_da_nhac(kho, ma_kho, hn):
-    if not kho.sua("khach", {"ma_kho": ma_kho}, {"da_nhac": chuoi_ngay(hn)}):
-        raise LoiNhap("Không tìm thấy khách.")

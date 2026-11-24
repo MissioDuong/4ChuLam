@@ -32,7 +32,12 @@ def c():
 
 
 def vao(c, ma):
-    return {"Authorization": "Bearer " + c.post("/api/dang-nhap", json={"ma": ma}).json()["token"]}
+    """Đăng nhập tài khoản mẫu bằng mật khẩu demo (admin qua cổng quản trị riêng)."""
+    admin = ma == "qt-van-hanh"
+    r = c.post("/api/quan-tri/dang-nhap" if admin else "/api/dang-nhap",
+               json={"dinh_danh": du_lieu_mau.DINH_DANH_DEMO[ma],
+                     "mat_khau": du_lieu_mau.MAT_KHAU_ADMIN_DEMO if admin else du_lieu_mau.MAT_KHAU_DEMO})
+    return {"Authorization": "Bearer " + r.json()["token"]}
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +47,7 @@ def lan(c):
 
 def test_chua_dang_nhap_va_sai_vai_tro(c, lan):
     assert c.get("/api/tong-quan").status_code == 401
-    assert c.post("/api/dang-nhap", json={"ma": "khong-co"}).status_code == 401
+    assert c.post("/api/dang-nhap", json={"dinh_danh": "khong-co@x.vn", "mat_khau": "sai12345"}).status_code == 400
     assert c.get("/api/tong-quan", headers=vao(c, "qt-van-hanh")).status_code == 403      # quản trị không xem số liệu khách
     assert c.get("/api/quan-tri/khach", headers=lan).status_code == 403
     hung = vao(c, "ch-hung")
@@ -125,7 +130,11 @@ def test_mat_hang_kiem_tra_va_bao_loi_tieng_viet(c, lan):
 
 
 def test_tai_file_doanh_so(c):
-    sau = vao(c, "ck-sau")
+    het = c.post("/api/nha-cung-cap", headers=vao(c, "ck-sau"), json={"ten": "Đại lý"})        # gói dùng thử đã hết hạn: chỉ xem
+    assert het.status_code == 403 and het.json()["can_nang_cap"]
+    r = c.post("/api/dang-ky", json={"ten": "Chị Tư", "ten_kho": "Tạp hoá chị Tư", "nganh": "banh_keo",
+                                     "dinh_danh": "chitu@vi-du.vn", "mat_khau": "matkhau123"})
+    sau = {"Authorization": "Bearer " + r.json()["token"]}                                  # kho mới đăng ký: gói dùng thử còn hạn
 
     def gui(ten, noi_dung):
         return c.post("/api/doanh-so/tai-len", headers=sau, json={"ten_file": ten, "noi_dung_b64": base64.b64encode(noi_dung).decode()})
@@ -171,7 +180,8 @@ def test_vong_doi_don_hang_va_cong_nha_cung_cap(c, lan):
 def test_quan_tri_chi_thay_goi_va_gia_han(c):
     qt = vao(c, "qt-van-hanh")
     ds = c.get("/api/quan-tri/khach", headers=qt).json()["khach"]
-    assert [k["trang_thai"] for k in ds] == ["het_han", "sap_het", "con_han"]
+    mau = [k for k in ds if k["ma_kho"] in ("kho-chi-sau", "kho-hoa-da-lat", "kho-ben-thanh")]
+    assert [k["trang_thai"] for k in mau] == ["het_han", "sap_het", "con_han"]
     assert not {"gia_tri_ton", "doanh_so", "gia_von"} & set(ds[0])
     moi = c.post("/api/quan-tri/khach/kho-chi-sau/gia-han", headers=qt, json={"so_thang": 3}).json()["ngay_het_han"]
     assert moi == "2027-02-24"                                                             # đã hết hạn: tính từ hôm nay
@@ -204,7 +214,7 @@ def test_nhan_dien_loc_ung_vien_va_khi_chua_co_khoa(c, lan, monkeypatch):
     assert r["ung_vien"][0]["ma"] == "a" and not r["can_hoi_lai"]
 
     monkeypatch.setattr(nd.tl, "doc_cau_hinh", lambda: (None, "gia"))
-    assert c.get("/api/ai/trang-thai", headers=lan).json() == {"san_sang": False, "mo_hinh": None}
+    assert c.get("/api/ai/trang-thai", headers=lan).json() == {"san_sang": False, "mo_hinh": None, "co_trong_goi": True}
     r = c.post("/api/nhan-dien", headers=lan, json={"anh_b64": "AAAA"}).json()
     assert r["san_sang"] is False and "tìm mặt hàng bằng tay" in r["loi"].lower()
 

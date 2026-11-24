@@ -1,13 +1,20 @@
 // MÀN HÌNH CỦA CÁC BÊN CÒN LẠI:
 //   ve_chu_hang      chủ hàng gửi kho: chỉ XEM phần hàng của mình
-//   ve_quan_tri      bên bán dịch vụ: khách, hạn gói, nhắc và gia hạn (không có số liệu kinh doanh của khách)
+//   ve_quan_tri      admin: khách, hạn gói, thống kê gói, nhắc (soạn tin) và gia hạn tay (không có số liệu kinh doanh của khách)
+//   ve_thanh_toan    admin: yêu cầu mua gói chờ xác nhận tiền về, liên hệ gói Doanh nghiệp
+//   mo_tin           ngăn kéo hiện tin nhắn soạn sẵn (dùng chung với màn hình Đơn hàng)
 //   ve_nha_cung_cap  cổng nhà cung cấp qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản
-import { goi, e, so, tien, ngay, thu, the_ba_cau, tt } from "./nen_tang.js";
+import { goi, e, so, tien, ngay, thu, bao, mo_ngan, the_ba_cau, tt } from "./nen_tang.js";
 import { mo_chi_tiet } from "./chi_tiet.js";
 
 export async function ve_chu_hang(el) {
   const d = await goi("/tong-quan"), k = d.kpi;
-  el.innerHTML = `<h1>Hàng của tôi</h1><p class="phu">Hôm nay ${ngay(d.hom_nay)}. Bạn chỉ thấy phần hàng mình gửi ở ${e(tt.toi.kho.ten)}. Muốn sửa số liệu hay đặt hàng, hãy báo chủ kho.</p>
+  el.innerHTML = `<h1>Hàng của tôi</h1><p class="phu">Hôm nay ${ngay(d.hom_nay)}. Bạn chỉ thấy phần hàng mình gửi ở ${e(tt.toi.kho.ten)}.</p>
+    <details class="hd-co-ban" ${localStorage.getItem("ss_da_xem_hd") ? "" : "open"}><summary>Hướng dẫn cơ bản</summary><ol>
+      <li><b>Màu của mỗi thẻ:</b> đỏ = đã hết hoặc gần hết, cam = nên nhập thêm, xanh = ổn, xám = chưa có số liệu.</li>
+      <li><b>Việc nên làm</b> cho biết nên nhập thêm bao nhiêu và chậm nhất ngày nào. <b>Vì sao</b> nói lý do trong một dòng.</li>
+      <li>Bấm <b>Xem chi tiết</b> để xem số đã bán, dự báo và các lô sắp hết hạn.</li>
+      <li>Bạn chỉ <b>xem</b> được. Thấy số tồn sai hoặc muốn nhập thêm hàng: hãy báo người quản lý kho.</li></ol></details>
     <div class="luoi kpi">
       <div class="the"><div class="so">${so(k.so_mat_hang)}</div><div class="nhan">Mặt hàng của tôi</div></div>
       <div class="the"><div class="so">${tien(k.gia_tri_ton)}</div><div class="nhan">Tiền vốn đang nằm trong kho</div></div>
@@ -18,37 +25,104 @@ export async function ve_chu_hang(el) {
     <div class="luoi c2">${d.mat_hang.map((m) => the_ba_cau(m, { nut: m.co_du_lieu ? `<button class="nut phu2 nho" data-ct="${e(m.ma)}">Xem chi tiết</button>` : "" })).join("")
       || `<div class="the">Bạn chưa có mặt hàng nào trong kho này.</div>`}</div>`;
   el.querySelectorAll("[data-ct]").forEach((b) => (b.onclick = () => mo_chi_tiet(b.dataset.ct)));
+  el.querySelector(".hd-co-ban").ontoggle = () => localStorage.setItem("ss_da_xem_hd", "1");
 }
 
 const TT_GOI = { het_han: ["m-do", "Đã hết hạn"], sap_het: ["m-cam", "Sắp hết hạn"], con_han: ["m-xanh", "Còn hạn"] };
 
+async function chep(van_ban) {
+  try { await navigator.clipboard.writeText(van_ban); bao("Đã chép tin nhắn. Dán vào Zalo để gửi."); } catch { window.prompt("Hãy chép:", van_ban); }
+}
+
 export async function ve_quan_tri(el) {
-  const d = await goi("/quan-tri/khach"), ds = d.khach;
-  const dem = (t) => ds.filter((k) => k.trang_thai === t).length;
-  el.innerHTML = `<h1>Khách & gia hạn</h1><p class="phu">Hôm nay ${ngay(d.hom_nay)}. Ai đang dùng dịch vụ, gói nào, khi nào hết hạn. Bản đầu chưa có thanh toán: nhắc và gia hạn làm bằng tay.</p>
+  const d = await goi("/quan-tri/khach"), ds = d.khach, tk = d.thong_ke;
+  el.innerHTML = `<h1>Khách & gia hạn</h1><p class="phu">Hôm nay ${ngay(d.hom_nay)}. Ai đang dùng dịch vụ, gói nào, khi nào hết hạn. Khách tự mua gói ở trang Gói dịch vụ; yêu cầu chờ duyệt nằm ở màn hình <a href="#/thanh-toan">Thanh toán & liên hệ</a>.</p>
+    ${tk.yeu_cau_cho ? `<div class="bao canh"><b>${tk.yeu_cau_cho} yêu cầu thanh toán</b> đang chờ bạn kiểm tra tiền về. <a href="#/thanh-toan">Xem ngay →</a></div>` : ""}
     <div class="luoi kpi">
-      <div class="the"><div class="so">${ds.length}</div><div class="nhan">Khách đang có</div></div>
-      <div class="the"><div class="so" style="color:var(--cam)">${dem("sap_het")}</div><div class="nhan">Hết hạn trong 14 ngày tới</div></div>
-      <div class="the"><div class="so" style="color:var(--do)">${dem("het_han")}</div><div class="nhan">Đã hết hạn</div></div>
+      <div class="the"><div class="so">${tk.con_han}<small> / ${tk.so_khach}</small></div><div class="nhan">Khách còn hạn / tổng số</div></div>
+      <div class="the"><div class="so">${tien(tk.doanh_thu_thang_uoc_tinh)}</div><div class="nhan">Doanh thu gói mỗi tháng (ước tính từ khách còn hạn)</div></div>
+      <div class="the"><div class="so">${tien(tk.da_thu_thang_nay)}</div><div class="nhan">Đã xác nhận thu tháng này</div></div>
+      <div class="the"><div class="so" style="color:var(--cam)">${ds.filter((k) => k.trang_thai === "sap_het").length}</div><div class="nhan">Hết hạn trong 14 ngày tới</div></div>
+      <div class="the"><div class="so" style="color:var(--do)">${ds.filter((k) => k.trang_thai === "het_han").length}</div><div class="nhan">Đã hết hạn</div></div>
     </div>
+    <p class="phu">Khách còn hạn theo gói: ${Object.entries(tk.theo_goi).map(([t, n]) => `${e(t)} <b>${n}</b>`).join(" · ")}</p>
     <h2>Danh sách khách (cần gia hạn xếp trước)</h2>
     <div class="the cuon" style="padding:.3rem .6rem"><table>
-      <tr><th>Khách</th><th>Ngành</th><th>Gói</th><th>Hết hạn</th><th>Trạng thái</th><th class="so">Tài khoản</th><th class="so">Mặt hàng</th><th>Gia hạn</th></tr>
+      <tr><th>Khách</th><th>Ngành</th><th>Gói</th><th>Hết hạn</th><th>Trạng thái</th><th class="so">Tài khoản</th><th class="so">Mặt hàng</th><th>Gia hạn tay</th></tr>
       ${ds.map((k) => `<tr data-kho="${e(k.ma_kho)}"><td><b>${e(k.ten)}</b><br><small>${e(k.chu)}</small></td><td>${e(k.nganh)}</td><td>${e(k.ten_goi)}</td>
         <td>${ngay(k.ngay_het_han)}<br><small>${k.con_ngay < 0 ? "quá " + -k.con_ngay + " ngày" : "còn " + k.con_ngay + " ngày"}</small></td>
         <td><span class="nhan-mau ${TT_GOI[k.trang_thai][0]}">${TT_GOI[k.trang_thai][1]}</span>${k.da_nhac ? `<br><small>Đã nhắc ${ngay(k.da_nhac)}</small>` : ""}</td>
         <td class="so">${k.so_tai_khoan}</td><td class="so">${k.so_mat_hang}</td>
-        <td><div class="hang-nut"><select aria-label="Số tháng gia hạn cho ${e(k.ten)}" style="width:auto;min-height:36px"><option value="1">1 tháng</option><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12">12 tháng</option></select>
-          <button class="nut nho" data-viec="gia_han">Gia hạn</button>${k.trang_thai !== "con_han" ? `<button class="nut phu2 nho" data-viec="nhac">Đã nhắc</button>` : ""}</div></td></tr>`).join("")}
+        <td><div class="hang-nut"><select data-goi aria-label="Gói cho ${e(k.ten)}" style="width:auto;min-height:36px">${d.goi.map((g) => `<option value="${e(g.ma)}" ${g.ma === k.goi ? "selected" : ""}>${e(g.ten)}</option>`).join("")}</select>
+          <select data-thang aria-label="Số tháng gia hạn cho ${e(k.ten)}" style="width:auto;min-height:36px"><option value="1">1 tháng</option><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12">12 tháng</option></select>
+          <button class="nut nho" data-viec="gia_han">Gia hạn</button>
+          ${k.trang_thai !== "con_han" ? `<button class="nut phu2 nho" data-viec="soan">Soạn tin nhắc</button><button class="nut phu2 nho" data-viec="nhac">Đã nhắc</button>` : ""}</div></td></tr>`).join("")}
     </table></div>
-    <div class="bao tin" style="margin-top:1rem"><b>Quyền riêng tư:</b> màn hình này chỉ có thông tin gói dịch vụ và số lượng tài khoản, mặt hàng. Doanh số, tồn kho và giá của khách là dữ liệu nhạy cảm; quản trị không xem được nếu khách chưa cho phép.
+    <p class="phu">Gia hạn tay dùng cho trường hợp đặc biệt (gói Doanh nghiệp đã ký hợp đồng, tặng thêm ngày). Khách tự mua thì xác nhận ở màn hình Thanh toán.</p>
+    <div class="bao tin" style="margin-top:1rem"><b>Quyền riêng tư:</b> màn hình này chỉ có thông tin gói dịch vụ và số lượng tài khoản, mặt hàng. Doanh số, tồn kho và giá của khách là dữ liệu nhạy cảm; admin không xem được.
       <br>Dữ liệu đang lưu ở: ${e(d.noi_luu)}.</div>`;
   el.querySelectorAll("[data-viec]").forEach((b) => (b.onclick = async () => {
-    const tr = b.closest("tr"), ma = tr.dataset.kho;
-    const ok = b.dataset.viec === "gia_han"
-      ? await thu(() => goi(`/quan-tri/khach/${ma}/gia-han`, { method: "POST", body: { so_thang: tr.querySelector("select").value } }), "Đã gia hạn")
+    const tr = b.closest("tr"), ma = tr.dataset.kho, viec = b.dataset.viec;
+    if (viec === "soan") {
+      b.disabled = true;
+      const r = await thu(() => goi(`/quan-tri/khach/${ma}/soan-nhac`, { method: "POST" }));
+      b.disabled = false;
+      if (r) mo_tin(r);
+      return;
+    }
+    const ok = viec === "gia_han"
+      ? await thu(() => goi(`/quan-tri/khach/${ma}/gia-han`, { method: "POST", body: { so_thang: tr.querySelector("[data-thang]").value, goi: tr.querySelector("[data-goi]").value } }), "Đã gia hạn")
       : await thu(() => goi(`/quan-tri/khach/${ma}/da-nhac`, { method: "POST" }), "Đã ghi nhận đã nhắc khách");
     if (ok !== undefined) ve_quan_tri(el);
+  }));
+}
+
+/** Ngăn kéo hiện tin nhắn soạn sẵn (AI viết hoặc câu mẫu) để chép gửi Zalo. */
+export function mo_tin(r) {
+  const ngan = mo_ngan(`<h2 style="margin-top:0">Tin nhắn soạn sẵn</h2>
+    <p class="phu">${r.nguon === "ai" ? "AI viết từ số liệu của app. Đọc lại trước khi gửi." : "Câu mẫu của app" + (r.loi ? ` (AI chưa dùng được: ${e(r.loi)})` : "") + "."} Bạn sửa được trực tiếp trong ô.</p>
+    <textarea rows="9" style="width:100%">${e(r.van_ban)}</textarea>
+    <div class="hang-nut" style="margin-top:.7rem"><button class="nut" id="chep_tin">Chép tin nhắn</button></div>`);
+  ngan.querySelector("#chep_tin").onclick = () => chep(ngan.querySelector("textarea").value);
+}
+
+const MAU_YC = { cho_xac_nhan: "m-cam", da_xac_nhan: "m-xanh", tu_choi: "m-do" };
+
+export async function ve_thanh_toan(el) {
+  const d = await goi("/quan-tri/thanh-toan");
+  const cho = d.yeu_cau.filter((y) => y.trang_thai === "cho_xac_nhan"), da = d.yeu_cau.filter((y) => y.trang_thai !== "cho_xac_nhan");
+  const lh_cho = d.lien_he.filter((x) => !x.da_xu_ly);
+  el.innerHTML = `<h1>Thanh toán & liên hệ</h1>
+    <p class="phu">Khách chọn gói và chuyển khoản với nội dung <code>SS &lt;mã&gt;</code>. Kiểm tra tiền đã về tài khoản rồi mới bấm <b>Đã nhận tiền</b>: gói được kích hoạt và gia hạn ngay.</p>
+    <h2>Chờ xác nhận (${cho.length})</h2>
+    ${cho.length ? `<div class="the cuon" style="padding:.3rem .6rem"><table>
+      <tr><th>Khách</th><th>Gói</th><th class="so">Số tháng</th><th class="so">Số tiền</th><th>Nội dung CK</th><th>Ngày</th><th></th></tr>
+      ${cho.map((y) => `<tr data-yc="${e(y.ma)}"><td><b>${e(y.ten_khach)}</b></td><td>${e(y.ten_goi)}</td><td class="so">${y.so_thang}</td><td class="so"><b>${tien(y.so_tien)}</b></td>
+        <td><code>${e(y.noi_dung_ck)}</code></td><td>${ngay(y.ngay_tao)}</td>
+        <td><div class="hang-nut"><button class="nut nho" data-xn>Đã nhận tiền</button><button class="nut nguy nho" data-tc>Từ chối</button></div></td></tr>`).join("")}</table></div>`
+      : `<div class="the phu">Không có yêu cầu nào đang chờ.</div>`}
+    <h2>Liên hệ gói Doanh nghiệp (${lh_cho.length} chưa xử lý)</h2>
+    ${d.lien_he.length ? `<div class="the cuon" style="padding:.3rem .6rem"><table><tr><th>Tên</th><th>Liên hệ</th><th>Lời nhắn</th><th>Ngày</th><th></th></tr>
+      ${d.lien_he.map((x) => `<tr data-lh="${e(x.ma)}"><td><b>${e(x.ten)}</b></td><td>${e(x.lien_he)}</td><td>${e(x.loi_nhan)}</td><td>${ngay(x.ngay)}</td>
+        <td>${x.da_xu_ly ? `<span class="nhan-mau m-xanh">Đã xử lý</span>` : `<button class="nut phu2 nho" data-xl>Đã liên hệ</button>`}</td></tr>`).join("")}</table></div>`
+      : `<div class="the phu">Chưa có liên hệ nào.</div>`}
+    <details><summary>Lịch sử thanh toán (${da.length})</summary><div class="cuon"><table>
+      <tr><th>Khách</th><th>Gói</th><th class="so">Số tiền</th><th>Ngày tạo</th><th>Xử lý</th><th>Kết quả</th></tr>
+      ${da.map((y) => `<tr><td>${e(y.ten_khach)}</td><td>${e(y.ten_goi)} · ${y.so_thang} tháng</td><td class="so">${tien(y.so_tien)}</td><td>${ngay(y.ngay_tao)}</td>
+        <td>${ngay(y.ngay_xu_ly)}</td><td><span class="nhan-mau ${MAU_YC[y.trang_thai]}">${e(y.ten_trang_thai)}</span>${y.ly_do ? `<br><small>${e(y.ly_do)}</small>` : ""}</td></tr>`).join("")}</table></div></details>`;
+  el.querySelectorAll("[data-xn]").forEach((b) => (b.onclick = async () => {
+    const tr = b.closest("tr"), y = cho.find((x) => x.ma === tr.dataset.yc);
+    if (!window.confirm(`Xác nhận đã nhận ${tien(y.so_tien)} từ ${y.ten_khach} (nội dung ${y.noi_dung_ck})? Gói ${y.ten_goi} sẽ được kích hoạt ngay.`)) return;
+    const r = await thu(() => goi(`/quan-tri/thanh-toan/${y.ma}/xac-nhan`, { method: "POST" }));
+    if (r) { bao(`Đã kích hoạt. Hạn mới: ${ngay(r.ngay_het_han)}`); ve_thanh_toan(el); }
+  }));
+  el.querySelectorAll("[data-tc]").forEach((b) => (b.onclick = async () => {
+    const ma = b.closest("tr").dataset.yc, ly_do = window.prompt("Lý do từ chối (khách sẽ thấy):", "Chưa thấy tiền về tài khoản");
+    if (ly_do === null) return;
+    if (await thu(() => goi(`/quan-tri/thanh-toan/${ma}/tu-choi`, { method: "POST", body: { ly_do } }), "Đã từ chối") !== undefined) ve_thanh_toan(el);
+  }));
+  el.querySelectorAll("[data-xl]").forEach((b) => (b.onclick = async () => {
+    if (await thu(() => goi(`/quan-tri/lien-he/${b.closest("tr").dataset.lh}/da-xu-ly`, { method: "POST" }), "Đã đánh dấu") !== undefined) ve_thanh_toan(el);
   }));
 }
 

@@ -13,38 +13,59 @@ Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
 ```bash
 pip install -r requirements.txt
 python -m uvicorn may_chu.ung_dung:app --port 8600     # ứng dụng web: http://localhost:8600
-python -m pytest tests -q                               # 135 bài kiểm thử
+python -m pytest tests -q                               # 161 bài kiểm thử
 ```
 
-Lần chạy đầu app tự nạp dữ liệu mẫu và các tài khoản demo (chọn tài khoản là vào, không có mật khẩu).
+Lần chạy đầu app tự nạp dữ liệu mẫu và các tài khoản mẫu (mô phỏng). Trang đăng nhập có ô "Dùng thử với tài khoản mẫu" để điền sẵn.
+
+| Tài khoản mẫu | Mật khẩu | Là ai |
+|---|---|---|
+| `lan@smartstock.demo` | `demo1234` | Người quản lý kho bánh kẹo (gói Nâng cao) |
+| `hung@smartstock.demo`, `mai@smartstock.demo` | `demo1234` | Chủ hàng gửi kho ở kho của cô Lan |
+| `minh@smartstock.demo` | `demo1234` | Người quản lý sạp hoa (gói Cơ bản, có yêu cầu mua gói chờ duyệt) |
+| `sau@smartstock.demo` | `demo1234` | Người quản lý tạp hoá (gói dùng thử đã hết hạn: chỉ xem) |
+| `admin@smartstock.demo` | `admin1234` | Admin, đăng nhập ở `#/quan-tri` (không có liên kết từ trang chính) |
 
 | Việc | Cách làm |
 |---|---|
 | Nơi lưu dữ liệu | MongoDB `mongodb://127.0.0.1:27017/smartstock_ai` (đổi bằng `SMARTSTOCK_MONGO_URI`). MongoDB tắt thì lưu file `du_lieu_cua_toi/smartstock.json` |
 | Chạy thử không đụng dữ liệu thật | đặt `SMARTSTOCK_THU_MUC=<thư mục tạm>` trước khi chạy |
 | Nạp lại dữ liệu mẫu (xoá dữ liệu SmartStock hiện có) | `python -m may_chu.du_lieu_mau --lam-lai` |
-| Bật AI (nhận diện ảnh, giải thích bằng lời) | đặt `OPENAI_API_KEY` (và `OPENAI_MODEL` nếu muốn) trong biến môi trường hoặc `.streamlit/secrets.toml`. Chưa có khoá: app vẫn chạy đủ, chỉ thiếu hai tính năng này |
-| Tắt tài khoản demo | `SMARTSTOCK_DEMO=0` (khi đã nối dịch vụ đăng nhập thật vào `may_chu/xac_thuc.py`) |
+| Bật AI (trợ lý hỏi đáp và thao tác hộ, bản tin, soạn tin, nhận diện ảnh) | đặt `OPENAI_API_KEY` (và `OPENAI_MODEL` nếu muốn) trong biến môi trường hoặc `.streamlit/secrets.toml`. Chưa có khoá: app vẫn chạy đủ; bản tin và tin nhắn dùng câu mẫu, ô hỏi đáp báo cần bật AI |
+| Tài khoản nhận tiền mua gói | đặt `SMARTSTOCK_NGAN_HANG`, `SMARTSTOCK_SO_TAI_KHOAN`, `SMARTSTOCK_CHU_TAI_KHOAN`. Chưa đặt: trang thanh toán báo "chưa cấu hình" nhưng vẫn ghi yêu cầu |
+| Tắt tài khoản mẫu | `SMARTSTOCK_DEMO=0`: các tài khoản mẫu không đăng nhập được, trang đăng nhập không hiện ô dùng thử |
 
-## Bốn bên và màn hình của từng bên
+## Các bên và màn hình của từng bên
 
 ```mermaid
 flowchart LR
-  QT["① Quản trị<br/>khách, hạn gói, gia hạn"] -->|mở gói| CK
-  CK["② Chủ kho<br/>nhập liệu → tình trạng → khuyến nghị → đơn hàng"] -->|chỉ xem phần của mình| CH["③ Chủ hàng gửi kho"]
-  CK -->|liên kết của từng đơn| NCC["④ Nhà cung cấp<br/>xác nhận, báo ngày giao"]
+  CK["① Người quản lý kho<br/>đăng ký, chọn gói · nhập liệu → tình trạng → khuyến nghị → đơn hàng"] -->|mã mời| CH["② Chủ hàng gửi kho<br/>chỉ xem phần của mình"]
+  CK -->|liên kết của từng đơn| NCC["③ Nhà cung cấp<br/>xác nhận, báo ngày giao"]
   NCC -->|ngày giao, ngày hàng về| CK
+  CK -->|yêu cầu mua gói + chuyển khoản| QT["④ Admin<br/>xác nhận thanh toán, theo dõi hạn gói"]
+  QT -->|kích hoạt gói| CK
 ```
 
 | Bên | Vào bằng | Màn hình |
 |---|---|---|
-| ① Quản trị (bên bán dịch vụ) | tài khoản | Khách & gia hạn. Không xem số liệu kinh doanh của khách |
-| ② Chủ kho / tiểu thương | tài khoản | ① Nhập liệu → ② Tình trạng kho → ③ Tình trạng hàng → ④ Khuyến nghị đặt hàng → ⑤ Đơn hàng · Chụp ảnh nhận diện |
-| ③ Chủ hàng gửi kho | tài khoản | Hàng của tôi (chỉ xem) |
-| ④ Nhà cung cấp | liên kết `#/ncc/<mã>` | Xem đơn, xác nhận, báo ngày giao |
+| ① Người quản lý kho | tự đăng ký (dùng thử 14 ngày), đăng nhập ở `#/dang-nhap` | ① Nhập liệu → ② Tình trạng kho (có bản tin hôm nay) → ③ Tình trạng hàng → ④ Khuyến nghị → ⑤ Đơn hàng · Chụp ảnh · Gói dịch vụ · Tài khoản · Hướng dẫn & sơ đồ · Trợ lý AI |
+| ② Chủ hàng gửi kho | đăng ký bằng mã mời của người quản lý kho, đăng nhập cùng form với ① | Hàng của tôi (chỉ xem, có hướng dẫn cơ bản) · Tài khoản |
+| ③ Nhà cung cấp | liên kết `#/ncc/<mã>`, không cần tài khoản | Xem đơn, xác nhận, báo ngày giao |
+| ④ Admin | đăng nhập riêng ở `#/quan-tri` | Khách & gia hạn · Thanh toán & liên hệ · Tài khoản · Trợ lý AI (chỉ dữ liệu gói) |
 
-Mọi vai trò đều có trang **Hướng dẫn & sơ đồ**: các sơ đồ bấm được (cách dùng từng bước, luồng giữa các bên, app tính thế nào,
-sơ đồ mã nguồn).
+Trang **Hướng dẫn & sơ đồ** chỉ có ở người quản lý kho. Chủ hàng có hướng dẫn cơ bản ngay trên màn hình của họ.
+
+## Gói dịch vụ
+
+| Gói | Giá | Có gì |
+|---|---|---|
+| Dùng thử | 0 đ, 14 ngày | Như Nâng cao |
+| Cơ bản | 179.000 đ/tháng | Nhập liệu, tình trạng, khuyến nghị, chọn mức yên tâm, bản tin; tối đa 50 mặt hàng |
+| Nâng cao | 349.000 đ/tháng | Thêm đơn hàng + cổng nhà cung cấp, tài khoản chủ hàng, trợ lý AI, nhận diện ảnh; không giới hạn mặt hàng |
+| Doanh nghiệp | Liên hệ | Theo hợp đồng (admin gia hạn tay) |
+
+Trả 12 tháng chỉ tính 10 tháng. Mua gói: Gói dịch vụ → chọn gói → chuyển khoản đúng nội dung `SS <mã>` → admin bấm "Đã nhận tiền".
+Hết hạn: vẫn xem được, không ghi thêm được. Giá là giả thuyết của đề tài, cần kiểm chứng.
 
 ## Luồng tính
 
@@ -83,7 +104,8 @@ flowchart TD
 ## Giới hạn hiện tại
 
 - Dữ liệu mẫu là mô phỏng; chưa có dữ liệu thật của quầy hàng nào.
-- Đăng nhập là tài khoản demo, chưa nối dịch vụ xác thực thật; chưa có thanh toán.
+- Đăng nhập bằng mật khẩu do app tự lưu (đã băm PBKDF2); chưa có quên mật khẩu / xác minh email, chưa đăng nhập bằng Google / Zalo.
+- Thanh toán là chuyển khoản + admin xác nhận tay; chưa nối cổng thanh toán, chưa xuất hoá đơn.
 - Nhận diện ảnh chưa được đo độ chính xác trên ảnh thật; ảnh được gửi tới dịch vụ AI bên ngoài.
 - Chưa xử lý: số lượng đặt tối thiểu (MOQ), chiết khấu số lượng, nhiều nhà cung cấp cho một mặt hàng, hàng thay thế.
 - Giai đoạn 3 của đặc tả (bản đồ kệ 2D, chuyển hàng giữa chi nhánh, giá giảm động, hỏi đáp BI) chưa làm.

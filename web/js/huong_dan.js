@@ -1,6 +1,7 @@
-// HƯỚNG DẪN & SƠ ĐỒ: mọi thứ ở đây là sơ đồ bấm được. Bấm một ô → hiện cách dùng / giải thích chi tiết của ô đó.
-//   1. Cách dùng theo từng bước   (theo vai trò đang đăng nhập)
-//   2. Luồng giữa các bên         (4 bên + hệ thống)
+// HƯỚNG DẪN & SƠ ĐỒ (chỉ người quản lý kho có trang này; chủ hàng có hướng dẫn cơ bản ngay trên màn hình của họ).
+// Mọi thứ ở đây là sơ đồ bấm được. Bấm một ô → hiện cách dùng / giải thích chi tiết của ô đó.
+//   1. Cách dùng theo từng bước   (của người quản lý kho)
+//   2. Luồng giữa các bên         (quản lý kho, chủ hàng, nhà cung cấp, admin)
 //   3. App tính thế nào           (dữ liệu → dự báo → SS, ROP, Q* → khuyến nghị → người duyệt)
 //   4. Sơ đồ mã nguồn             (các tầng và file; muốn sửa gì thì vào đâu)
 import { e, tt } from "./nen_tang.js";
@@ -13,7 +14,9 @@ const BUOC = {
         "Mở <b>Nhập liệu › Nhà cung cấp</b>: thêm nơi bạn lấy hàng, hàng thường về sau mấy ngày, sớm muộn khoảng mấy ngày.",
         "Mở <b>Nhập liệu › Mặt hàng</b>: thêm từng mặt hàng với giá vốn, hạn dùng, của ai, nhập từ đâu.",
         "Có file doanh số cũ thì tải lên ở <b>Tải file doanh số</b>. Chưa có thì nhập <b>ước lượng bán mỗi ngày</b> (ít nhất, thường, nhiều nhất) trong biểu mẫu mặt hàng.",
-        "Mở <b>Tồn kho theo lô</b>: đếm hàng đang có và thêm thành lô kèm hạn sử dụng."],
+        "Mở <b>Tồn kho theo lô</b>: đếm hàng đang có và thêm thành lô kèm hạn sử dụng.",
+        "Kho giữ hàng cho người khác: ở <b>Nhập liệu › Chủ hàng</b> bấm <b>Tạo mã mời</b> và gửi mã cho họ để họ tự xem phần hàng của mình (gói Nâng cao).",
+        "Hết 14 ngày dùng thử: chọn gói ở màn hình <b>Gói dịch vụ</b> và chuyển khoản theo hướng dẫn; gói được kích hoạt khi nhóm vận hành xác nhận."],
       luu_y: "Mặt hàng tạo tự động từ file sẽ mang giá và hạn dùng mặc định, có nhãn “cần sửa thông số”. Sửa ngay, nếu không lượng đặt gợi ý sẽ sai." },
     { ten: "Nhập liệu", ngan: "Mỗi tối, vài phút", trang: "nhap", muc_dich: "Giữ cho sổ bán và sổ tồn kho đúng. Đây là việc duy nhất phải làm đều mỗi ngày.",
       buoc: ["Mở <b>Nhập liệu › Số bán cuối ngày</b>, chọn đúng ngày.", "Gõ số đã bán của từng mặt hàng. Mặt hàng nào không ghi thì để trống, đừng gõ 0 nếu bạn không chắc.",
@@ -41,53 +44,37 @@ const BUOC = {
         "Khi nhà cung cấp xác nhận, đơn chuyển sang “Nhà cung cấp đã xác nhận” với ngày giao họ báo.",
         "Hàng về: chọn ngày về thật rồi bấm <b>Đã nhận đủ hàng</b>. App tạo lô tồn kho mới và ghi lại số ngày hàng về."],
       luu_y: "App không tự gửi đơn. Sau khoảng 5 lần giao, số ngày hàng về sẽ dùng số đo thật thay cho số bạn nhập." },
+    { ten: "Trợ lý AI", ngan: "Hỏi, nhờ làm hộ", trang: "kho", muc_dich: "Hỏi tình hình kho bằng lời, nhờ soạn tin đặt hàng, hoặc nhờ AI chuẩn bị sẵn thao tác để bạn bấm xác nhận (gói Nâng cao / dùng thử).",
+      buoc: ["Bấm nút <b>✦ Trợ lý AI</b> ở góc dưới bên phải màn hình.", "Hỏi như nói chuyện: “hôm nay cần làm gì?”, “mặt hàng nào sắp hết hạn?”.",
+        "Nhờ làm hộ: “hôm nay bán 20 hộp bánh pía”, “gộp đơn cho hàng cần đặt”. AI hiện một <b>thẻ đề xuất</b>: bạn đọc lại rồi bấm <b>Xác nhận</b> mới được ghi.",
+        "Ở màn hình <b>Đơn hàng</b>, bấm <b>✦ AI soạn tin</b> để có tin nhắn gửi nhà cung cấp. Mỗi sáng, thẻ <b>Bản tin hôm nay</b> ở Tình trạng kho tóm tắt việc cần làm."],
+      luu_y: "AI không tự tính số và không tự ghi dữ liệu. Chưa có khoá AI thì bản tin và tin nhắn dùng câu mẫu; ô hỏi đáp báo cần bật AI." },
     { ten: "Chụp ảnh nhận diện", ngan: "Công cụ phụ", trang: "anh", muc_dich: "Không nhớ tên hay mã mặt hàng: chụp bao bì để app nhận ra rồi tra tồn kho và khuyến nghị.",
       buoc: ["Bấm chọn ảnh rồi chụp rõ nhãn sản phẩm.", "App đưa tối đa 3 ứng viên kèm độ chắc chắn. Chạm vào đúng mặt hàng để xác nhận.",
         "App chưa chắc thì sẽ hỏi lại; không khớp thì báo “không nhận ra” thay vì đoán.", "Sau khi chọn, thẻ 3 câu của mặt hàng hiện ra ngay bên dưới."],
       luu_y: "Ảnh chỉ để nhận ra tên, không đếm hàng. Ảnh được gửi tới dịch vụ AI bên ngoài và cần khoá API; chưa có khoá thì dùng ô tìm bằng tay." },
   ],
-  chu_hang: [
-    { ten: "Mở Hàng của tôi", ngan: "Bắt đầu", trang: "hang-cua-toi", muc_dich: "Xem phần hàng bạn gửi trong kho chung. Bạn không thấy hàng của người khác.",
-      buoc: ["Đăng nhập bằng tài khoản chủ hàng.", "Bốn ô số ở trên cho biết: mấy mặt hàng, bao nhiêu vốn nằm kho, mấy mặt hàng nên nhập thêm, có thể mất bao nhiêu vì hết hạn."], luu_y: "" },
-    { ten: "Đọc thẻ 3 câu", ngan: "Mỗi mặt hàng", trang: "hang-cua-toi", muc_dich: "Mỗi mặt hàng có một thẻ trả lời: tình trạng bây giờ, việc nên làm, vì sao.",
-      buoc: ["Màu đỏ: đã hết hoặc dưới mức dự phòng. Màu cam: nên nhập thêm. Màu xanh: ổn.", "Dòng <b>Việc nên làm</b> cho biết nên nhập bao nhiêu và chậm nhất ngày nào.", "Ô vàng (nếu có) báo lượng hàng có thể hết hạn trước khi bán kịp."], luu_y: "" },
-    { ten: "Xem chi tiết", ngan: "Khi muốn hiểu", trang: "hang-cua-toi", muc_dich: "Hiểu vì sao app gợi ý như vậy.",
-      buoc: ["Bấm <b>Xem chi tiết</b> trên thẻ.", "Thử ba mức yên tâm 90%, 95%, 99% để thấy hàng dự phòng thay đổi thế nào.", "Xem biểu đồ đã bán, dự báo và tồn kho dự kiến."], luu_y: "Bạn chỉ xem thử mức yên tâm, không lưu được; người lưu là chủ kho." },
-    { ten: "Báo chủ kho", ngan: "Ngoài app", trang: "hang-cua-toi", muc_dich: "Chủ hàng chỉ có quyền xem. Mọi thay đổi do chủ kho thực hiện.",
-      buoc: ["Số tồn không đúng với thực tế: báo chủ kho kiểm và sửa sổ.", "Muốn nhập thêm theo gợi ý: báo chủ kho đưa vào đơn của nhà cung cấp."], luu_y: "" },
-  ],
-  quan_tri: [
-    { ten: "Xem danh sách khách", ngan: "Mỗi ngày", trang: "khach", muc_dich: "Biết ai đang dùng dịch vụ, gói nào, bao giờ hết hạn.",
-      buoc: ["Ba ô số trên cùng: tổng số khách, số khách hết hạn trong 14 ngày, số khách đã hết hạn.", "Bảng xếp khách cần gia hạn lên trước."], luu_y: "" },
-    { ten: "Nhắc khách", ngan: "Thủ công", trang: "khach", muc_dich: "Bản đầu chưa có thanh toán tự động: nhắc khách qua Zalo hoặc điện thoại.",
-      buoc: ["Liên hệ khách đang ở trạng thái “Sắp hết hạn” hoặc “Đã hết hạn”.", "Bấm <b>Đã nhắc</b> để ghi lại ngày nhắc, tránh nhắc trùng."], luu_y: "" },
-    { ten: "Gia hạn", ngan: "Khi khách đồng ý", trang: "khach", muc_dich: "Kéo dài ngày hết hạn của gói.",
-      buoc: ["Chọn số tháng (1, 3, 6 hoặc 12).", "Bấm <b>Gia hạn</b>. Gói còn hạn thì cộng tiếp vào ngày hết hạn cũ; đã hết hạn thì tính từ hôm nay."], luu_y: "" },
-    { ten: "Tôn trọng dữ liệu khách", ngan: "Nguyên tắc", trang: "khach", muc_dich: "Doanh số, tồn kho và giá là dữ liệu nhạy cảm của tiểu thương.",
-      buoc: ["Màn hình quản trị chỉ có thông tin gói và số lượng tài khoản, mặt hàng.", "Tài khoản quản trị bị chặn ở mọi đường dẫn đọc số liệu kinh doanh."], luu_y: "" },
-  ],
 };
 
 // ---------------------------------------------------------------- 2. luồng giữa các bên
 const LAN = [
-  { ten: "① Quản trị", phu: "bên bán dịch vụ", nut: [
-    ["Mở gói cho khách", "Tạo khách mới với một gói (dùng thử, cơ bản, nâng cao) và ngày hết hạn. Mỗi khách là một kho riêng; dữ liệu các kho tách hẳn nhau bằng mã kho."],
-    ["Theo dõi hạn gói", "Dashboard xếp khách sắp hết hạn lên trước. Quản trị không đọc được doanh số hay tồn kho của khách."],
-    ["Nhắc và gia hạn", "Nhắc thủ công rồi gia hạn theo số tháng. Bản đầu chưa làm thanh toán."]] },
-  { ten: "② Chủ kho", phu: "người dùng chính", nut: [
+  { ten: "① Người quản lý kho", phu: "người dùng chính", nut: [
+    ["Đăng ký, chọn gói", "Tự đăng ký tài khoản và tạo kho: dùng thử 14 ngày đủ tính năng. Sau đó chọn gói Cơ bản hoặc Nâng cao ở màn hình Gói dịch vụ và chuyển khoản."],
     ["Nhập liệu", "Ghi số bán cuối ngày, tải file doanh số, cập nhật tồn kho theo lô. Mỗi mặt hàng ghi rõ của chủ hàng nào."],
-    ["Xem tình trạng", "Tình trạng kho (tổng quan) và tình trạng từng mặt hàng với màu xanh, cam, đỏ."],
-    ["Nhận khuyến nghị", "Mỗi mặt hàng: đặt bao nhiêu, muộn nhất ngày nào, vì sao. Thử mức yên tâm 90 / 95 / 99%."],
-    ["Duyệt và đặt đơn", "Gộp theo nhà cung cấp thành đơn nháp, sửa số lượng, xác nhận. App không tự gửi đơn."],
+    ["Nhận khuyến nghị", "Mỗi mặt hàng: đặt bao nhiêu, muộn nhất ngày nào, vì sao. Thử mức yên tâm 90 / 95 / 99%. Bản tin mỗi sáng tóm tắt việc cần làm."],
+    ["Duyệt và đặt đơn", "Gộp theo nhà cung cấp thành đơn nháp, sửa số lượng, xác nhận, gửi tin nhắn có liên kết. App không tự gửi đơn."],
     ["Nhận hàng", "Ghi ngày hàng về: tạo lô tồn kho mới và thêm một số đo “số ngày hàng về” cho nhà cung cấp."]] },
-  { ten: "③ Chủ hàng", phu: "gửi hàng trong kho", nut: [
-    ["Xem hàng của mình", "Chỉ thấy các mặt hàng mang tên mình: tồn kho, màu trạng thái, lô sắp hết hạn."],
-    ["Xem gợi ý nhập thêm", "Đọc cùng khuyến nghị mà chủ kho thấy, nhưng chỉ ở chế độ xem."],
-    ["Báo chủ kho", "Muốn sửa sổ hay nhập thêm thì báo chủ kho: việc này làm ngoài app."]] },
-  { ten: "④ Nhà cung cấp", phu: "vào bằng liên kết", nut: [
-    ["Nhận liên kết đơn", "Chủ kho gửi tin nhắn Zalo có liên kết. Mỗi liên kết chỉ mở đúng một đơn, không lộ giá vốn hay tồn kho của bên mua."],
-    ["Xác nhận, báo ngày giao", "Nhà cung cấp chọn ngày giao được và để lại lời nhắn. Đơn chuyển sang “đã xác nhận”, ngày dự kiến hàng về được cập nhật."],
-    ["Giao hàng", "Khi chủ kho ghi “đã nhận”, vòng lặp khép lại và quay về bước nhập liệu."]] },
+  { ten: "② Chủ hàng", phu: "gửi hàng trong kho", nut: [
+    ["Nhận mã mời", "Người quản lý kho tạo mã mời cho từng chủ hàng. Chủ hàng mở trang đăng nhập › “có mã mời” để tạo tài khoản."],
+    ["Xem hàng của mình", "Chỉ thấy các mặt hàng mang tên mình: tồn kho, màu trạng thái, gợi ý nhập thêm, lô sắp hết hạn."],
+    ["Báo quản lý kho", "Chủ hàng chỉ xem. Muốn sửa sổ hay nhập thêm thì báo người quản lý kho."]] },
+  { ten: "③ Nhà cung cấp", phu: "vào bằng liên kết", nut: [
+    ["Nhận liên kết đơn", "Mỗi liên kết chỉ mở đúng một đơn, không lộ giá vốn hay tồn kho của bên mua. Không cần tài khoản."],
+    ["Xác nhận, báo ngày giao", "Nhà cung cấp chọn ngày giao được và để lại lời nhắn. Ngày dự kiến hàng về được cập nhật."],
+    ["Giao hàng", "Khi người quản lý kho ghi “đã nhận”, vòng lặp khép lại và quay về bước nhập liệu."]] },
+  { ten: "④ Admin", phu: "nhóm vận hành dịch vụ", nut: [
+    ["Xác nhận thanh toán", "Thấy tiền chuyển khoản về đúng nội dung thì bấm “Đã nhận tiền”: gói của kho được kích hoạt và gia hạn ngay."],
+    ["Theo dõi hạn gói", "Danh sách khách xếp người sắp hết hạn lên trước; soạn tin nhắc gia hạn. Admin không đọc được doanh số hay tồn kho của khách."]] },
 ];
 
 // ---------------------------------------------------------------- 3. app tính thế nào
@@ -107,21 +94,26 @@ const TINH = [
 const TANG = [
   { ten: "web/  ·  giao diện chạy trong trình duyệt", phu: "HTML + CSS + JavaScript thuần, không cần bước build", tep: [
     ["index.html · kieu.css", "Trang duy nhất và toàn bộ kiểu dáng (màu, thẻ, bảng, sơ đồ). Sửa màu hay cỡ chữ: vào các biến đầu file kieu.css."],
-    ["js/ung_dung.js", "Điểm vào: trang đăng nhập xếp theo các bên, khung trang, MENU theo vai trò, định tuyến #/trang. Thêm một màn hình: thêm một dòng vào MENU."],
+    ["js/ung_dung.js", "Điểm vào: định tuyến #/trang (trang công khai, đăng nhập user, đăng nhập admin ở #/quan-tri), khung trang, MENU theo vai trò và theo gói. Thêm một màn hình: thêm một dòng vào MENU."],
+    ["js/tai_khoan.js", "Đăng nhập, đăng ký, đăng ký bằng mã mời, bảng giá công khai, màn hình Gói dịch vụ (mua / gia hạn bằng chuyển khoản), đổi mật khẩu."],
+    ["js/tro_ly.js", "Trợ lý AI nổi ở góc: hỏi đáp, thẻ đề xuất có nút Xác nhận (chỉ gọi các đường dẫn API được phép)."],
     ["js/nen_tang.js", "Dùng chung: goi() gọi API kèm token, định dạng số / tiền / ngày, thông báo, ngăn kéo, thẻ 3 câu hỏi."],
     ["js/chu_kho.js", "Sáu màn hình của chủ kho: nhập liệu (6 thẻ con), tình trạng kho, tình trạng hàng, khuyến nghị, đơn hàng, chụp ảnh."],
     ["js/chi_tiet.js", "Ngăn chi tiết một mặt hàng: chọn mức yên tâm, biểu đồ, công thức với số thật, bảng WAPE, mô phỏng."],
-    ["js/cac_ben.js", "Màn hình của chủ hàng, của quản trị, và cổng nhà cung cấp."],
+    ["js/cac_ben.js", "Màn hình của chủ hàng (có hướng dẫn cơ bản), của admin (khách, thanh toán), và cổng nhà cung cấp."],
     ["js/bieu_do.js", "Hai biểu đồ SVG vẽ tay: đã bán + dự báo, và tồn kho dự kiến."],
     ["js/huong_dan.js", "Chính trang này: nội dung hướng dẫn và các sơ đồ đều là dữ liệu ở đầu file."]] },
   { ten: "may_chu/  ·  máy chủ API (FastAPI)", phu: "mỗi yêu cầu: token → tài khoản → phạm vi một kho → dịch vụ → JSON", tep: [
-    ["ung_dung.py", "Khai báo đường dẫn /api/..., kiểm tra vai trò (chủ kho, chủ hàng, quản trị), phục vụ thư mục web/. Không chứa công thức."],
-    ["xac_thuc.py", "Tài khoản demo và phiên đăng nhập. Chuyển sang đăng nhập thật (Google, Zalo…): chỉ thay hàm dang_nhap."],
-    ["dich_vu.py", "Nghiệp vụ: danh mục, sổ bán, lô hàng, tính khuyến nghị cho từng mặt hàng, câu chữ hiển thị, đơn hàng, quản trị."],
+    ["ung_dung.py", "Khai báo đường dẫn /api/..., kiểm tra vai trò và gói dịch vụ (tính năng, hết hạn chỉ xem), phục vụ thư mục web/. Không chứa công thức."],
+    ["xac_thuc.py", "Tài khoản: mật khẩu băm PBKDF2, khoá 5 phút sau 5 lần sai, hai cổng đăng nhập (user / admin), đăng ký, mã mời chủ hàng, phiên 30 ngày."],
+    ["goi_dich_vu.py", "Bảng giá, tính năng của từng gói, kiểm tra quyền, yêu cầu mua gói → admin xác nhận → gia hạn; danh sách khách cho admin."],
+    ["dich_vu.py", "Nghiệp vụ: danh mục, sổ bán, lô hàng, tính khuyến nghị cho từng mặt hàng, câu chữ hiển thị, đơn hàng."],
+    ["cong_cu_ai.py", "Công cụ cho trợ lý AI (đọc số liệu, tạo thẻ đề xuất) và câu mẫu dự phòng: bản tin, tin đặt hàng, tin nhắc gia hạn."],
     ["kho_du_lieu.py", "Lưu dữ liệu (MongoDB hoặc file JSON) và lớp PhamVi tự gắn mã kho vào mọi lệnh: khách này không đọc được dữ liệu khách khác."],
     ["du_lieu_mau.py", "Dữ liệu mẫu mô phỏng cho ba khách và các tài khoản demo."]] },
   { ten: "tro_ly_ai/  ·  phần dùng AI bên ngoài", phu: "cần khoá API; AI không tự tính số", tep: [
     ["nhan_dien.py", "Nhận diện mặt hàng bằng ảnh (đối chiếu với danh mục, tối đa 3 ứng viên, có ngưỡng “không nhận ra”) và giải thích khuyến nghị bằng lời."],
+    ["tro_ly_web.py", "Trợ lý của bản web: vòng gọi công cụ cho người quản lý kho và admin, viết lại bản tin / tin nhắn. Không tự tính số, không tự ghi."],
     ["tro_ly.py", "Đọc khoá API và mô hình, tạo kết nối, đổi lỗi API thành câu tiếng Việt. Dùng chung với bản phân tích cũ."]] },
   { ten: "tinh_toan/  ·  lõi tính toán", phu: "numpy / pandas / scikit-learn, không phụ thuộc web, kiểm thử được riêng", tep: [
     ["du_bao_ai.py", "Dự báo theo mùa vụ: Gradient Boosting, so sánh WAPE ngoài mẫu với mô hình mùa vụ và trung bình, ước lượng phương sai."],
@@ -130,7 +122,8 @@ const TANG = [
     ["loi.py", "Lõi gốc: đọc và kiểm tra file doanh số, mô hình thống kê mùa vụ (Tết, Trung thu), mô phỏng tồn kho từng ngày."],
     ["nhieu_mat_hang.py · so_ghi.py", "Phần của bản phân tích cũ (nhập gộp nhiều mặt hàng, ràng buộc vốn và sức chứa, sổ kiểm kho); bản web dùng lại bộ sinh nhu cầu ngẫu nhiên."]] },
   { ten: "Nơi lưu dữ liệu", phu: "MongoDB database smartstock_ai · hoặc file du_lieu_cua_toi/smartstock.json khi MongoDB tắt", tep: [
-    ["khach · tai_khoan · phien", "Khách của dịch vụ (gói, hạn), tài khoản và phiên đăng nhập."],
+    ["khach · tai_khoan · phien", "Khách của dịch vụ (gói, hạn), tài khoản (mật khẩu đã băm) và phiên đăng nhập."],
+    ["ma_moi · yeu_cau_thanh_toan · lien_he · ban_tin", "Mã mời chủ hàng, yêu cầu mua gói chờ xác nhận, liên hệ gói Doanh nghiệp, bản tin AI đã viết trong ngày."],
     ["chu_hang · nha_cung_cap · mat_hang", "Danh mục của từng kho; mỗi mặt hàng ghi rõ của chủ hàng nào."],
     ["doanh_so · lo_hang · don_hang", "Số bán theo ngày, tồn kho theo lô có hạn dùng, đơn hàng và ngày hàng về."]] },
 ];
@@ -144,8 +137,8 @@ const o_sd = (stt, ten, phu, chon, khoa) => `<button class="nut-sd ${chon ? "cho
 const noi = (ds) => ds.join(`<span class="mui" aria-hidden="true">→</span>`);
 
 function ve_dung() {
-  const ds = BUOC[tt.toi.vai_tro], b = ds[tt_hd.dung];
-  const stt = (i) => (tt.toi.vai_tro === "chu_kho" ? (i === 0 ? "Chuẩn bị" : i === 6 ? "Công cụ" : "Bước " + i) : "Bước " + (i + 1));
+  const ds = BUOC.chu_kho, b = ds[tt_hd.dung];
+  const stt = (i) => (i === 0 ? "Chuẩn bị" : i >= 6 ? "Công cụ" : "Bước " + i);
   return `<p class="phu">Bấm vào từng ô theo thứ tự từ trái sang phải để xem cách dùng chi tiết.</p>
     <div class="so-do">${noi(ds.map((x, i) => o_sd(stt(i), x.ten, x.ngan, i === tt_hd.dung, i)))}</div>
     <div class="the chi-dan" style="margin-top:1rem"><h2 style="margin-top:0">${stt(tt_hd.dung)}: ${e(b.ten)}</h2><p>${e(b.muc_dich)}</p>
@@ -161,8 +154,8 @@ function ve_ben() {
     <div class="the">${LAN.map((l, a) => `<div class="lan"><div class="ten-lan">${e(l.ten)}<small class="phu">${e(l.phu)}</small></div>
       <div class="so-do">${noi(l.nut.map((x, b) => o_sd("", x[0], "", a === i && b === j, `${a}-${b}`)))}</div></div>`).join("")}</div>
     <div class="the chi-dan" style="margin-top:1rem"><h3>${e(LAN[i].ten)} · ${e(n[0])}</h3><p>${e(n[1])}</p></div>
-    <div class="bao tin"><b>Các bên nối với nhau thế nào:</b> quản trị mở gói → chủ kho nhập liệu và nhận khuyến nghị → chủ hàng xem phần của mình →
-      chủ kho đặt đơn và gửi liên kết → nhà cung cấp xác nhận ngày giao → chủ kho nhận hàng → số ngày hàng về thật quay lại làm khuyến nghị lần sau chính xác hơn.</div>`;
+    <div class="bao tin"><b>Các bên nối với nhau thế nào:</b> người quản lý kho đăng ký và chọn gói (admin xác nhận thanh toán) → nhập liệu và nhận khuyến nghị →
+      chủ hàng xem phần của mình bằng tài khoản mời → quản lý kho đặt đơn và gửi liên kết → nhà cung cấp xác nhận ngày giao → nhận hàng → số ngày hàng về thật quay lại làm khuyến nghị lần sau chính xác hơn.</div>`;
 }
 
 function ve_tinh() {

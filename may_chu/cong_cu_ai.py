@@ -1,0 +1,222 @@
+# -*- coding: utf-8 -*-
+"""
+CÔNG CỤ CHO TRỢ LÝ AI (máy chủ thực thi) + CÂU MẪU DỰ PHÒNG khi không có AI.
+
+  CongCuKho(pv, hn, ...)    : công cụ đọc số liệu của MỘT kho (qua PhamVi) và tạo thẻ ĐỀ XUẤT thao tác.
+                              Thẻ đề xuất chứa đúng đường dẫn API sẽ gọi khi người dùng bấm "Xác nhận"; ở đây không ghi gì.
+  CongCuQuanTri(kho, hn)    : công cụ của admin, chỉ đọc thông tin GÓI (goi_dich_vu), không đọc số liệu kinh doanh.
+  ban_tin_mau / tin_dat_hang_mau / tin_nhac_gia_han_mau : câu mẫu theo quy tắc, dùng khi không có AI và làm "bản mẫu" cho AI.
+
+Không import FastAPI (kiểm thử bằng hàm thường). Số liệu lấy từ dich_vu.tong_quan / ds_don, không tính lại.
+"""
+import difflib
+import hashlib
+import json
+import unicodedata
+
+import pandas as pd
+
+from . import dich_vu as dv
+from . import goi_dich_vu as gdv
+
+
+def _chuan(s):
+    """Bỏ dấu, viết thường: để "banh pia" khớp "Bánh pía (hộp)"."""
+    s = unicodedata.normalize("NFD", str(s or "").lower().replace("đ", "d"))
+    return " ".join("".join(c for c in s if unicodedata.category(c) != "Mn").split())
+
+
+def tim_theo_ten(ds, ten, nhan, khoa="ten"):
+    q = _chuan(ten)
+    if not q:
+        raise dv.LoiNhap(f"Cần nói rõ {nhan} nào.")
+    trung = [x for x in ds if _chuan(x[khoa]) == q] or [x for x in ds if q in _chuan(x[khoa])]
+    if len(trung) == 1:
+        return trung[0]
+    if len(trung) > 1:
+        raise dv.LoiNhap(f"Có nhiều {nhan} khớp “{ten}”: " + ", ".join(x[khoa] for x in trung[:5]) + ". Hãy nói rõ hơn.")
+    gan = difflib.get_close_matches(q, [_chuan(x[khoa]) for x in ds], n=3, cutoff=0.5)
+    goi_y = [x[khoa] for x in ds if _chuan(x[khoa]) in gan]
+    raise dv.LoiNhap(f"Không tìm thấy {nhan} “{ten}”." + (f" Có phải: {', '.join(goi_y)}?" if goi_y else ""))
+
+
+def _gon(r):
+    """Một dòng mặt hàng rút gọn cho AI (chỉ số liệu đã tính sẵn)."""
+    giu = ["ten", "don_vi", "ten_chu_hang", "ten_ncc", "mau", "ton_kho", "hang_dang_ve", "so_ngay_du_ban", "nen_dat", "so_luong_dat",
+           "tien_dat", "ngay_dat_muon_nhat", "cau_tinh_trang", "cau_viec", "cau_ly_do", "luong_sap_het_han", "tien_co_the_mat"]
+    return {k: r.get(k) for k in giu if k in r}
+
+
+def _de_xuat(loai, mo_ta, phuong_thuc, duong, than=None):
+    return {"de_xuat": {"loai": loai, "mo_ta": mo_ta, "goi": {"phuong_thuc": phuong_thuc, "duong": duong, "than": than or {}}}}
+
+
+# ------------------------------------------------------------------ câu mẫu (không cần AI)
+def ban_tin_mau(tq):
+    hn, k = pd.Timestamp(tq["hom_nay"]), tq["kpi"]
+    can = [m for m in tq["mat_hang"] if m.get("co_du_lieu") and m["mau"] in ("do", "cam")]
+    dong = [f"Hôm nay {dv.ngay_vn(hn)}: {k['so_can_dat']} mặt hàng nên đặt"
+            + (f" (khoảng {dv._so_gon(k['tien_can_dat'])} đ)" if k.get("tien_can_dat") else "")
+            + f", {k['so_nguy_cap']} mặt hàng đã hết hoặc dưới mức dự phòng."]
+    dong += [f"• {m['ten']}: {m['cau_viec']}." for m in can[:4]]
+    if len(can) > 4:
+        dong.append(f"• Và {len(can) - 4} mặt hàng khác ở màn hình Khuyến nghị đặt hàng.")
+    if k["so_sap_het_han"]:
+        dong.append(f"• {k['so_sap_het_han']} mặt hàng có lô sắp hết hạn"
+                    + (f", có thể mất khoảng {dv._so_gon(k['tien_co_the_mat'])} đ" if k["tien_co_the_mat"] >= 1000 else "")
+                    + ": bày ra trước hoặc bán kèm.")
+    chua_ghi = max((m.get("so_ngay_chua_ghi") or 0 for m in tq["mat_hang"]), default=0)
+    if chua_ghi >= 2:
+        dong.append(f"• Đã {chua_ghi} ngày chưa ghi số bán: hãy ghi để tồn kho trong sổ còn đúng.")
+    dong += [f"• {s['ten']} còn {s['con_ngay']} ngày: dự báo đã tính mức bán tăng." for s in tq["su_kien"][:2]]
+    if not can and not k["so_sap_het_han"]:
+        dong.append("Kho đang ổn, chưa có mặt hàng nào cần đặt hôm nay.")
+    return "\n".join(dong)
+
+
+def tin_dat_hang_mau(don, ten_nguoi, ten_kho, lien_ket):
+    return (f"Chào anh/chị {don['ten_ncc']}, em là {ten_nguoi} ({ten_kho}). Em gửi đơn đặt hàng ngày {dv.ngay_vn(don['ngay_dat'])}:\n"
+            + "\n".join(f"- {x['ten']}: {dv._so_gon(x['so_luong'])} {x.get('don_vi') or ''}".rstrip() for x in don["dong"])
+            + (f"\nAnh/chị xác nhận và báo ngày giao giúp em ở đây: {lien_ket}" if lien_ket else "\nAnh/chị xác nhận và báo ngày giao giúp em nhé.")
+            + "\nEm cảm ơn!")
+
+
+def tin_nhac_gia_han_mau(k):
+    het = pd.Timestamp(k["ngay_het_han"]).strftime("%d/%m/%Y")
+    co_ban, nang_cao = gdv.GOI["co_ban"]["gia_thang"], gdv.GOI["nang_cao"]["gia_thang"]
+    return (f"Chào {k.get('chu') or 'anh/chị'}, gói {k['ten_goi']} của {k['ten']} {'đã hết hạn' if k['con_ngay'] < 0 else 'sẽ hết hạn'} "
+            f"ngày {het}. Để tiếp tục nhận gợi ý đặt hàng mỗi ngày, anh/chị vào SmartStock › Gói dịch vụ để gia hạn "
+            f"(Cơ bản {dv._so_gon(co_ban)} đ/tháng, Nâng cao {dv._so_gon(nang_cao)} đ/tháng; trả 12 tháng chỉ tính 10 tháng). "
+            "Cần hỗ trợ anh/chị cứ nhắn lại. Cảm ơn anh/chị!")
+
+
+def dau_van_tay(du_lieu):
+    return hashlib.sha1(json.dumps(du_lieu, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+# ------------------------------------------------------------------ công cụ của người quản lý kho
+class CongCuKho:
+    def __init__(self, pv, hn, ten_nguoi="", ten_kho="", goc_url=""):
+        self.pv, self.hn, self.ten_nguoi, self.ten_kho, self.goc_url = pv, hn, ten_nguoi, ten_kho, goc_url.rstrip("/")
+        self._tq = self._don = None
+
+    @property
+    def tq(self):
+        if self._tq is None:
+            self._tq = dv.tong_quan(self.pv, self.hn)
+        return self._tq
+
+    @property
+    def don(self):
+        if self._don is None:
+            self._don = dv.sach(dv.ds_don(self.pv, self.hn))
+        return self._don
+
+    def thuc_thi(self, ten, ts):
+        ham = getattr(self, ten, None)
+        if ten.startswith("_") or ham is None or ten in ("thuc_thi", "tq", "don"):
+            return {"loi": f"Không có công cụ {ten}."}
+        return ham(**{k: v for k, v in (ts or {}).items() if k in ham.__code__.co_varnames})
+
+    # --- đọc
+    def tong_quan_kho(self):
+        return {"kpi": self.tq["kpi"], "su_kien": self.tq["su_kien"], "nganh": self.tq["nganh"]["ten"]}
+
+    def danh_sach_mat_hang(self, loc="tat_ca"):
+        ds = self.tq["mat_hang"]
+        if loc == "can_dat":
+            ds = [m for m in ds if m.get("nen_dat")]
+        elif loc == "nguy_cap":
+            ds = [m for m in ds if m["mau"] == "do"]
+        elif loc == "sap_het_han":
+            ds = [m for m in ds if m.get("so_lo_sap_het_han")]
+        return {"so_mat_hang": len(ds), "mat_hang": [_gon(m) for m in ds[:40]]}
+
+    def chi_tiet_mat_hang(self, mat_hang):
+        m = tim_theo_ten(self.tq["mat_hang"], mat_hang, "mặt hàng")
+        them = ["ss", "rop", "csl", "L", "xac_suat_het_hang", "ban_7_ngay", "cau_rui_ro", "cau_du_bao", "cau_het_han", "canh_bao",
+                "ten_mo_hinh", "gia_von", "gia_tri_ton"]
+        return dict(_gon(m), **{k: m.get(k) for k in them if k in m},
+                    ghi_chu="ss = hàng dự phòng, rop = mức báo đặt hàng, csl = mức yên tâm, L = số ngày hàng về")
+
+    def don_hang(self):
+        def gon(d):
+            return {"nha_cung_cap": d["ten_ncc"], "trang_thai": d["ten_trang_thai"], "ngay_dat": d.get("ngay_dat"),
+                    "ngay_giao_du_kien": d.get("ngay_giao_du_kien"), "tre_hen": d.get("tre_hen"), "tong_tien": d.get("tong_tien"),
+                    "dong": [{"ten": x["ten"], "so_luong": x["so_luong"], "don_vi": x.get("don_vi")} for x in d["dong"]]}
+        return {"don_nhap": [gon(d) for d in self.don if d["trang_thai"] == "nhap"],
+                "dang_ve": [gon(d) for d in self.don if d["trang_thai"] in dv.DON_DANG_VE],
+                "gan_day": [gon(d) for d in self.don if d["trang_thai"] in ("da_ve", "huy")][:5]}
+
+    def _don_cua(self, nha_cung_cap, trang_thai, nhan):
+        ds = [d for d in self.don if d["trang_thai"] in trang_thai]
+        if not ds:
+            raise dv.LoiNhap(f"Hiện không có {nhan} nào.")
+        return tim_theo_ten([dict(d, ten=d["ten_ncc"]) for d in ds], nha_cung_cap, f"{nhan} của nhà cung cấp")
+
+    def soan_tin_dat_hang(self, nha_cung_cap):
+        d = self._don_cua(nha_cung_cap, dv.DON_DANG_VE, "đơn đang về")
+        lk = f"{self.goc_url}/#/ncc/{d['ma_lien_ket']}" if d.get("ma_lien_ket") else ""
+        return {"tin_nhan": tin_dat_hang_mau(d, self.ten_nguoi, self.ten_kho, lk)}
+
+    # --- đề xuất (chưa ghi gì)
+    def de_xuat_ghi_so_ban(self, dong, ngay=None):
+        ngay = dv.chuoi_ngay(dv.doc_ngay(ngay or self.hn, "Ngày"))
+        if pd.Timestamp(ngay) > self.hn:
+            raise dv.LoiNhap("Không ghi số bán cho ngày trong tương lai.")
+        ds_mh, ra, mo_ta = self.pv.tim("mat_hang"), [], []
+        for x in dong or []:
+            m = tim_theo_ten(ds_mh, x.get("mat_hang"), "mặt hàng")
+            sl = dv._so(x.get("so_luong"), f"Số bán của {m['ten']}", 0)
+            ra.append({"ma": m["ma"], "so_luong": sl, "het_hang": bool(x.get("het_hang"))})
+            mo_ta.append(f"{m['ten']} {dv._so_gon(sl)} {m['don_vi']}" + (" (hết hàng)" if x.get("het_hang") else ""))
+        if not ra:
+            raise dv.LoiNhap("Chưa có mặt hàng nào để ghi.")
+        return _de_xuat("ghi_so_ban", f"Ghi số bán ngày {dv.ngay_vn(ngay)}: " + "; ".join(mo_ta), "POST", "/so-ban",
+                        {"ngay": ngay, "dong": ra})
+
+    def de_xuat_tao_don_nhap(self):
+        can = [m for m in self.tq["mat_hang"] if m.get("nen_dat") and m.get("ma_ncc")]
+        if not can:
+            raise dv.LoiNhap("Hiện không có mặt hàng nào cần đặt nên chưa có gì để gộp.")
+        so_ncc = len({m["ma_ncc"] for m in can})
+        return _de_xuat("tao_don_nhap", f"Gộp {len(can)} mặt hàng nên đặt thành {so_ncc} đơn nháp (mỗi nhà cung cấp một đơn); "
+                                        "đơn nháp cũ được làm mới", "POST", "/don-hang/tao-nhap")
+
+    def de_xuat_dat_don(self, nha_cung_cap):
+        d = self._don_cua(nha_cung_cap, ("nhap",), "đơn nháp")
+        return _de_xuat("dat_don", f"Xác nhận đặt đơn nháp gửi {d['ten_ncc']} ({len(d['dong'])} mặt hàng, "
+                                   f"{dv._so_gon(d['tong_tien'])} đ). Từ lúc đó hàng được tính là đang về", "POST", f"/don-hang/{d['ma']}/dat")
+
+    def de_xuat_nhan_hang(self, nha_cung_cap, ngay_ve=None):
+        d = self._don_cua(nha_cung_cap, dv.DON_DANG_VE, "đơn đang về")
+        ngay_ve = dv.chuoi_ngay(dv.doc_ngay(ngay_ve or self.hn, "Ngày hàng về"))
+        return _de_xuat("nhan_hang", f"Ghi đã nhận đủ hàng của {d['ten_ncc']} ngày {dv.ngay_vn(ngay_ve)} và nhập kho "
+                                     f"{len(d['dong'])} mặt hàng", "POST", f"/don-hang/{d['ma']}/nhan", {"ngay_ve": ngay_ve})
+
+
+# ------------------------------------------------------------------ công cụ của admin
+class CongCuQuanTri:
+    def __init__(self, kho, hn):
+        self.kho, self.hn = kho, hn
+
+    def thuc_thi(self, ten, ts):
+        ham = {"thong_ke_dich_vu": self.thong_ke_dich_vu, "danh_sach_khach": self.danh_sach_khach,
+               "yeu_cau_thanh_toan": self.yeu_cau_thanh_toan, "soan_tin_nhac_gia_han": self.soan_tin_nhac_gia_han}.get(ten)
+        if ham is None:
+            return {"loi": f"Không có công cụ {ten}."}
+        return ham(**{k: v for k, v in (ts or {}).items() if k in ham.__code__.co_varnames})
+
+    def thong_ke_dich_vu(self):
+        return gdv.thong_ke(self.kho, self.hn)
+
+    def danh_sach_khach(self, loc="tat_ca"):
+        ds = gdv.ds_khach(self.kho, self.hn)
+        return {"khach": [k for k in ds if loc == "tat_ca" or k["trang_thai"] == loc]}
+
+    def yeu_cau_thanh_toan(self):
+        return {"yeu_cau": gdv.ds_yeu_cau(self.kho)}
+
+    def soan_tin_nhac_gia_han(self, khach):
+        k = tim_theo_ten(gdv.ds_khach(self.kho, self.hn), khach, "khách")
+        return {"tin_nhan": tin_nhac_gia_han_mau(k)}

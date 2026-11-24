@@ -118,7 +118,7 @@ Hệ số $a, b$ ước lượng ngoài mẫu (học trên khoảng 70% đầu, 
 
 * Đánh giá: so sánh WAPE của mô hình với trung bình đơn giản, hiển thị cho người dùng. Nếu mô hình không tốt hơn, app phải nói rõ và có thể quay về trung bình.
 * Dữ liệu tối thiểu: cảnh báo khi dưới 365 ngày, từ chối khi dưới 60 ngày.
-* **Hiệu chỉnh nhu cầu khi hết hàng:** ngày doanh số bằng 0 do hết hàng không được coi là không có nhu cầu. Cần cờ đánh dấu ngày hết hàng khi nhập dữ liệu, để loại hoặc điều chỉnh khi huấn luyện. **[chưa cài đặt trong code hiện tại]**
+* **Hiệu chỉnh nhu cầu khi hết hàng:** ngày doanh số bằng 0 do hết hàng không được coi là không có nhu cầu. Cờ đánh dấu ngày hết hàng khi nhập dữ liệu (ghi số bán cuối ngày, hoặc cột `het_hang` trong file); những ngày này bị loại khi huấn luyện. **[đã cài đặt ở bản web]**
 
 ### 2.2 Mức phục vụ mục tiêu (CSL) và hệ số an toàn
 
@@ -294,14 +294,15 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 
 | Màn hình | Ai dùng | Nội dung |
 |---|---|---|
-| Tạo tài khoản và đăng nhập | Mọi người | Dùng dịch vụ đăng nhập có sẵn, không tự lưu mật khẩu |
+| Tạo tài khoản và đăng nhập | Người quản lý kho, chủ hàng (một form); admin (trang riêng) | Email / SĐT + mật khẩu băm (V1.2); người quản lý kho tự đăng ký, chủ hàng đăng ký bằng mã mời |
+| Bảng giá, Gói dịch vụ | Mọi người / người quản lý kho | Xem giá; mua hoặc gia hạn gói bằng chuyển khoản (V1.2) |
 | Nhập liệu | Người dùng chính | Ghi nhanh số bán, tải file, nhập tồn kho và hàng đang về, nhập thông số mặt hàng |
 | Tình trạng kho | Người dùng chính | Tổng quan: số mặt hàng, giá trị tồn, hàng sắp hết, hàng sắp hết hạn |
 | Tình trạng hàng | Người dùng chính | Từng mặt hàng: tồn, đang về, hạn dùng, màu trạng thái, ngày bán hết dự kiến |
 | **Khuyến nghị đặt hàng** | Người dùng chính | Đặt bao nhiêu, muộn nhất ngày nào, vì sao; thanh trượt mức yên tâm |
 | Chụp ảnh nhận diện | Người dùng chính | Mục 3.3 |
-| Bên mua hàng | Bên mua hàng | Xem phần hàng của mình trong kho (xem mục 5) **[cần xác nhận]** |
-| Dashboard quản trị | Quản trị | Theo dõi bên mua dịch vụ, ngày hết hạn gói, ngày cần gia hạn |
+| Hàng của tôi | Chủ hàng gửi kho | Xem phần hàng của mình trong kho, có hướng dẫn cơ bản |
+| Dashboard quản trị | Admin | Khách, hạn gói, xác nhận thanh toán, liên hệ gói Doanh nghiệp, trợ lý AI chỉ với dữ liệu gói |
 
 ### 4.3 Các giao diện triển khai
 
@@ -320,18 +321,18 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 |---|---|---|
 | Quản trị (bên bán dịch vụ) | Nhóm vận hành app | Dashboard: ai đang dùng dịch vụ, ngày hết hạn, ngày gia hạn; không xem số liệu kinh doanh chi tiết của khách nếu không được cho phép |
 | Người dùng chính | Tiểu thương, chủ kho | Nhập liệu, xem tình trạng kho và hàng, nhận khuyến nghị |
-| Bên mua hàng | Khách có hàng gửi trong kho **[cần xác nhận]** | Chỉ xem phần hàng của mình |
+| Chủ hàng gửi kho | Người có hàng gửi trong kho (V1.2 đã chốt: tiểu thương gửi hàng vào kho của người quản lý kho) | Chỉ xem phần hàng của mình; tài khoản tạo bằng mã mời |
 | Nhà cung cấp | Đại lý, nhà phân phối | Qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản (giai đoạn 2) |
 
 **Mô hình dữ liệu:**
 
 * Mỗi bản ghi (doanh số, tồn kho, lệnh đặt, ngày hàng về) gắn một **mã người dùng**; người này không đọc được dữ liệu của người khác.
 * Nếu một kho giữ hàng cho nhiều chủ hàng, kho phải ghi rõ **hàng này của ai**.
-* Đăng nhập dùng dịch vụ xác thực có sẵn, không tự viết hệ thống mật khẩu.
+* V1.2 tự lưu mật khẩu nhưng chỉ dạng băm PBKDF2-SHA256 có muối, khoá 5 phút sau 5 lần sai, phiên 30 ngày. Có thể thay bằng Google / Zalo sau mà không đổi phần còn lại (chỉ sửa `xac_thuc.dang_nhap`).
 
 **Câu hỏi cần chốt:** "bên mua hàng" là khách mua hàng từ tiểu thương rồi gửi hàng lại ở kho, hay là chính các tiểu thương gửi hàng vào một kho dịch vụ? Nếu app chỉ phục vụ một tiểu thương, bỏ vai trò này khỏi giai đoạn 1.
 
-**Gia hạn dịch vụ:** giai đoạn đầu chỉ là danh sách khách kèm ngày hết hạn và nhắc thủ công; không làm thanh toán trong bản đầu.
+**Gia hạn dịch vụ (V1.2):** người quản lý kho tạo yêu cầu mua gói và chuyển khoản; admin xác nhận đã nhận tiền thì gói được kích hoạt. Chưa nối cổng thanh toán.
 
 ---
 
@@ -339,11 +340,11 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 
 Mức giá dưới đây là giả thuyết để kiểm chứng bằng khảo sát và dùng thử, không phải kết luận. Nguyên tắc: giá cho tiểu thương phải ngang hoặc thấp hơn phần mềm bán hàng thông dụng, vì app đứng cạnh chứ không thay chúng.
 
-| Gói | Dành cho | Nội dung | Giá giả thuyết |
+| Gói | Dành cho | Nội dung | Giá đã chốt cho V1.2 (vẫn cần kiểm chứng) |
 |---|---|---|---|
-| Dùng thử | Mọi người | Tải một file doanh số, nhận báo cáo chẩn đoán miễn phí | Miễn phí, có giới hạn thời gian |
-| Cơ bản | Tiểu thương 1 điểm bán | Nhập liệu, tình trạng hàng, khuyến nghị đặt hàng, CSL what-if | Khoảng 150.000đ đến 200.000đ mỗi tháng **[cần xác nhận]** |
-| Nâng cao | Cửa hàng nhiều mặt hàng, SME | Gộp đơn theo nhà cung cấp, cổng nhà cung cấp, nhiều ngành, nhiều người dùng | Khoảng 300.000đ đến 400.000đ mỗi tháng **[cần xác nhận]** |
+| Dùng thử | Mọi người | Đủ tính năng gói Nâng cao | Miễn phí 14 ngày |
+| Cơ bản | Tiểu thương 1 điểm bán | Nhập liệu, tình trạng hàng, khuyến nghị đặt hàng, CSL what-if, bản tin; tối đa 50 mặt hàng | 179.000đ mỗi tháng (1.790.000đ mỗi năm) |
+| Nâng cao | Cửa hàng nhiều mặt hàng, SME | Thêm đơn hàng + cổng nhà cung cấp, tài khoản chủ hàng, trợ lý AI, nhận diện ảnh; không giới hạn mặt hàng | 349.000đ mỗi tháng (3.490.000đ mỗi năm) |
 | Doanh nghiệp | Chuỗi nhiều chi nhánh | Giai đoạn 3: kệ 2D, chuyển hàng, giá giảm động, tích hợp riêng | Báo giá riêng |
 
 **Cách tiếp cận thị trường:**
@@ -389,7 +390,7 @@ Lưu ý: ROI ròng tính trên lợi ích đã trừ phí. Không dùng tỷ l�
 * **Dữ liệu mô phỏng:** dữ liệu hiện có là mô phỏng; tham số giá và hạn dùng là giả định minh hoạ. Cần dữ liệu thật của ít nhất một quầy hàng để kiểm chứng.
 * **Mô hình dự báo:** AI không luôn tốt hơn phương pháp đơn giản; app phải báo WAPE và quay về trung bình khi AI không tốt hơn.
 * **Nhận diện ảnh:** chưa có số đo độ chính xác; ảnh gửi ra dịch vụ bên ngoài nên cần thông báo và có chi phí theo lượt.
-* **Sổ tồn kho:** khuyến nghị chỉ đúng khi tồn kho nhập đúng; app hiện chưa lưu dữ liệu giữa các lần chạy.
+* **Sổ tồn kho:** khuyến nghị chỉ đúng khi tồn kho nhập đúng. Bản web đã lưu dữ liệu (MongoDB hoặc file JSON) giữa các lần chạy.
 * **Ngày mùa vụ:** bảng ngày Tết và Trung thu ở các năm xa cần đối chiếu; ngày của ngành khác phải do ngành đó cung cấp.
 * **Chưa xử lý:** MOQ, chiết khấu số lượng, nhiều nhà cung cấp cho cùng mặt hàng, hàng thay thế.
 * **Quyền riêng tư:** dữ liệu kinh doanh là dữ liệu nhạy cảm đối với tiểu thương; cần chính sách xuất và xoá dữ liệu, cách ly dữ liệu giữa người dùng.

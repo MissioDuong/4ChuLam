@@ -24,21 +24,28 @@ bao nhiêu, muộn nhất ngày nào*. Dự án có HAI giao diện dùng chung 
 ```mermaid
 flowchart TD
   subgraph WEB["web/ (trình duyệt)"]
-    UD["js/ung_dung.js<br/>đăng nhập, MENU theo vai trò, định tuyến"] --> CKJ["js/chu_kho.js<br/>6 màn hình chủ kho"]
-    UD --> CB["js/cac_ben.js<br/>chủ hàng, quản trị, nhà cung cấp"]
-    UD --> HD["js/huong_dan.js<br/>hướng dẫn + sơ đồ bấm được"]
+    UD["js/ung_dung.js<br/>định tuyến, MENU theo vai trò + gói"] --> CKJ["js/chu_kho.js<br/>6 màn hình người quản lý kho"]
+    UD --> TK["js/tai_khoan.js<br/>đăng nhập, đăng ký, mã mời, bảng giá, gói dịch vụ"]
+    UD --> TLJ["js/tro_ly.js<br/>trợ lý AI nổi, thẻ đề xuất"]
+    UD --> CB["js/cac_ben.js<br/>chủ hàng, admin, nhà cung cấp"]
+    UD --> HD["js/huong_dan.js<br/>hướng dẫn (chỉ quản lý kho)"]
     CKJ --> CT["js/chi_tiet.js + js/bieu_do.js"]
     CB --> CT
     CKJ --> NT["js/nen_tang.js: goi() API, định dạng, thẻ 3 câu"]
   end
   NT -->|"/api/... + Bearer token"| API
   subgraph MC["may_chu/ (FastAPI)"]
-    API["ung_dung.py<br/>đường dẫn + kiểm tra vai trò"] --> XT["xac_thuc.py<br/>token → tài khoản"]
+    API["ung_dung.py<br/>đường dẫn + kiểm tra vai trò, gói"] --> XT["xac_thuc.py<br/>mật khẩu, phiên, đăng ký, mã mời"]
+    API --> GDV["goi_dich_vu.py<br/>giá, quyền theo gói, thanh toán, khách"]
+    API --> CC["cong_cu_ai.py<br/>công cụ AI + câu mẫu"]
     API --> DV["dich_vu.py<br/>nghiệp vụ, câu chữ"]
+    CC --> DV
     DV --> KDL["kho_du_lieu.py<br/>PhamVi(ma_kho) → MongoDB / file"]
     DM["du_lieu_mau.py"] --> DV
   end
   API --> ND["tro_ly_ai/nhan_dien.py<br/>ảnh, giải thích"]
+  API --> TLW["tro_ly_ai/tro_ly_web.py<br/>chat có công cụ, viết lại văn bản"]
+  TLW --> TL
   DV --> DB1["tinh_toan/du_bao_ai.py"]
   DV --> KN["tinh_toan/khuyen_nghi.py"]
   DV --> NG["tinh_toan/nganh.py"]
@@ -96,18 +103,35 @@ stateDiagram-v2
 | Ước lượng số ngày hàng về từ đơn đã nhận | `khuyen_nghi.uoc_luong_lead_time` · `dich_vu.lead_time_ncc` |
 | Kiểm tra dữ liệu nhập, thông báo lỗi tiếng Việt | `may_chu/dich_vu.py` (`_so`, `_mat_hang_hop_le`, `LoiNhap`) · file doanh số: `tinh_toan/loi.py` (`chuan_hoa_ban_hang`) |
 | Thêm đường dẫn API, quyền của vai trò | `may_chu/ung_dung.py` (`CHU_KHO`, `XEM_KHO`, `QUAN_TRI`) |
-| Đăng nhập thật thay tài khoản demo | `may_chu/xac_thuc.py` (`dang_nhap`) |
+| Đăng nhập, mật khẩu, khoá khi sai, phiên, đăng ký, mã mời | `may_chu/xac_thuc.py` (`SO_VONG_BAM`, `SAI_TOI_DA`, `NGAY_PHIEN`, `NGAY_MA_MOI`) |
+| Trang đăng nhập / đăng ký / bảng giá / gói dịch vụ / đổi mật khẩu | `web/js/tai_khoan.js` |
+| Giá, tính năng của từng gói, giới hạn mặt hàng, ngày dùng thử | `may_chu/goi_dich_vu.py` (`GOI`, `TINH_NANG`, `NGAY_DUNG_THU`) |
+| Đường dẫn nào cần tính năng gì của gói | `may_chu/ung_dung.py` (`ghi("…")`, `dung("…")`) · menu: cột thứ 5 của `MENU` trong `web/js/ung_dung.js` |
+| Thanh toán: yêu cầu mua gói, admin xác nhận, tài khoản nhận tiền | `goi_dich_vu.py` (`tao_yeu_cau`, `xac_nhan_thanh_toan`, `thong_tin_chuyen_khoan`) · `cac_ben.js` (`ve_thanh_toan`) |
+| Trợ lý AI: lời dặn, danh sách công cụ | `tro_ly_ai/tro_ly_web.py` (`HE_THONG_KHO`, `HE_THONG_QUAN_TRI`, `CONG_CU_KHO`, `CONG_CU_QUAN_TRI`) |
+| Trợ lý AI: công cụ làm gì, thẻ đề xuất gọi đường dẫn nào | `may_chu/cong_cu_ai.py` (`CongCuKho`, `CongCuQuanTri`) · danh sách được phép: `DUONG_DUOC_PHEP` trong `web/js/tro_ly.js` |
+| Câu mẫu khi không có AI: bản tin, tin đặt hàng, tin nhắc gia hạn | `may_chu/cong_cu_ai.py` (`ban_tin_mau`, `tin_dat_hang_mau`, `tin_nhac_gia_han_mau`) |
 | Nơi lưu, thêm bảng dữ liệu | `may_chu/kho_du_lieu.py` · tên bảng trong `du_lieu_mau.BANG` |
-| Dữ liệu mẫu, tài khoản demo | `may_chu/du_lieu_mau.py` |
+| Dữ liệu mẫu, tài khoản mẫu + mật khẩu demo, nâng cấp dữ liệu V1.1 | `may_chu/du_lieu_mau.py` (`DINH_DANH_DEMO`, `MAT_KHAU_DEMO`, `nang_cap`) |
 | Nhận diện ảnh: lời dặn, ngưỡng tự tin | `tro_ly_ai/nhan_dien.py` (`LOI_DAN`, `NGUONG_*`) |
 
 ### 0.5 Quy tắc riêng của bản web
 
 - Phụ thuộc: `web → may_chu → tro_ly_ai → tinh_toan`. `tinh_toan/` không import `fastapi`; `dich_vu.py` không import `fastapi`
   (kiểm thử bằng hàm thường); `ung_dung.py` không chứa công thức.
-- **Cách ly dữ liệu**: tầng dịch vụ chỉ đọc / ghi qua `PhamVi(kho, ma_kho)`. Chỉ ba chỗ được dùng kho dữ liệu trần: đăng nhập,
-  quản trị (`ds_khach`, `gia_han`: chỉ thông tin gói) và cổng nhà cung cấp (tra theo `ma_lien_ket`).
+- **Cách ly dữ liệu**: tầng dịch vụ chỉ đọc / ghi qua `PhamVi(kho, ma_kho)`. Chỉ các chỗ sau được dùng kho dữ liệu trần: tài khoản
+  (`xac_thuc`: đăng nhập, đăng ký, kiểm tra mã mời), quản trị (`goi_dich_vu`: khách, gia hạn, thanh toán, liên hệ — chỉ thông tin gói)
+  và cổng nhà cung cấp (tra theo `ma_lien_ket`).
 - Chủ hàng chỉ được **xem** và chỉ thấy mặt hàng có `ma_chu_hang` của mình; quản trị bị chặn ở mọi đường dẫn số liệu kinh doanh.
+- **Đăng nhập (V1.2)**: hai cổng tách riêng (`/api/dang-nhap` cho quản lý kho + chủ hàng, `/api/quan-tri/dang-nhap` cho admin). Mật khẩu
+  chỉ lưu dạng băm (`xac_thuc.bam_mat_khau`); không bao giờ trả `mat_khau_bam` ra API. Tài khoản mẫu có `demo: True` và bị chặn khi
+  `SMARTSTOCK_DEMO=0`. Hướng dẫn & sơ đồ chỉ có trong `MENU.chu_kho`.
+- **Gói dịch vụ**: mọi đường dẫn GHI của người quản lý kho phải đi qua `ghi()` (gói hết hạn → chỉ xem) hoặc `ghi("tính_năng")`;
+  tính năng chỉ đọc nhưng thuộc gói (AI) dùng `dung("ai")`. Thiếu quyền ném `goi_dich_vu.LoiGoi` → 403 `{"loi", "can_nang_cap": true}`.
+  Giao diện ẩn / khoá theo `tt.toi.goi.tinh_nang` (`co()`, `khoa_goi()` trong `nen_tang.js`) nhưng máy chủ mới là nơi chặn thật.
+- **Trợ lý AI**: AI không tự ghi. Công cụ `de_xuat_*` chỉ trả thẻ; người dùng bấm Xác nhận thì giao diện gọi đường dẫn API thường
+  (thêm đường dẫn mới cho thẻ đề xuất thì phải thêm vào `DUONG_DUOC_PHEP`). Công cụ admin chỉ đọc `goi_dich_vu`, không đọc số liệu kho.
+  Không có khoá / lỗi API: `tro_ly_web.viet_lai` trả câu mẫu, `tro_ly` trả `san_sang: False`.
 - Giao diện không tự tính công thức tồn kho: mọi con số và câu chữ đến từ API. Thuật ngữ kỹ thuật (ROP, SS, EOQ, CSL) chỉ hiện
   trong mục "Xem chi tiết"; ngoài đó dùng tên thường (mức báo đặt hàng, hàng dự phòng, mức yên tâm, số ngày hàng về).
 - Người dùng nhập sai: ném `dich_vu.LoiNhap("câu tiếng Việt")` → API trả 400 `{"loi": ...}` → giao diện hiện nguyên văn.
@@ -123,7 +147,7 @@ stateDiagram-v2
 ## 1. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng ở mục 4 "Muốn sửa X thì vào đâu"; chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **135**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **161**).
 3. **Sửa** theo quy tắc ở mục 5 và 6. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần
    (test và trợ lý AI gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: thuật toán → `tests/test_<module>.py`; giao diện → `tests/test_giao_dien.py`.
@@ -190,7 +214,7 @@ aie_project/
 │   ├── trang_ke_hoach.py      │  Thiết lập › Kế hoạch & vốn (vẽ trước khi nạp dữ liệu)
 │   ├── trang_tro_ly.py        │  Trợ giúp › Trợ lý AI
 │   └── trang_huong_dan.py     │  Trợ giúp › Hướng dẫn (nội dung tĩnh)
-├── tests/                 ← pytest: test_khuyen_nghi, test_may_chu (bản web), test_loi, test_nhieu_mat_hang, test_so_ghi, test_giai_doan_2..6, test_tro_ly, test_giao_dien
+├── tests/                 ← pytest: bản web (test_may_chu, test_tai_khoan, test_goi_dich_vu, test_tro_ly_web, test_khuyen_nghi), lõi (test_loi, test_nhieu_mat_hang, test_so_ghi, test_giai_doan_2..6), bản cũ (test_tro_ly, test_giao_dien)
 ├── du_lieu_thu/           ← dữ liệu mẫu 8 mặt hàng cho người dùng tải lên VÀ cho test (không sửa tuỳ tiện)
 ├── output/                ← kết quả pipeline.py; app đọc output/du_lieu_lich_su_mo_phong_2023_2024.csv làm dữ liệu dùng thử
 ├── tai_lieu/              ← DAC_TA_V1.1.md (đặc tả bản web), DU_AN.md (hồ sơ dự án), NGHIEN_CUU_HANG_THUC_PHAM.md (tài liệu khoa học)

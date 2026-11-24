@@ -1,6 +1,6 @@
 // NGĂN CHI TIẾT một mặt hàng: 3 câu trả lời, rủi ro nói bằng lời, chọn "mức yên tâm" (CSL what-if),
 // biểu đồ, và mục "Xem chi tiết" (công thức với số thật, bảng sai số dự báo, số ngày hàng về, lô hàng).
-import { goi, e, so, tien, pt, ngay, mo_ngan, thu, the_ba_cau } from "./nen_tang.js";
+import { goi, e, so, tien, pt, ngay, mo_ngan, thu, the_ba_cau, co } from "./nen_tang.js";
 import { bieu_do_ban, bieu_do_ton } from "./bieu_do.js";
 
 const NGUON_LT = {
@@ -79,16 +79,17 @@ export async function mo_chi_tiet(ma, { duoc_sua = false, sau_khi_luu = null } =
       <details><summary>Các lô đang có và hàng đang về</summary>
         ${d.lo.length ? `<table><tr><th>Số lượng</th><th>Hạn dùng</th><th class="so">Còn</th></tr>${d.lo.map((b) => `<tr><td>${so(b.so_luong)} ${e(dv)}</td><td>${ngay(b.han_su_dung)}</td><td class="so">${b.con_ngay} ngày</td></tr>`).join("")}</table>` : `<p class="phu">Không còn lô nào trong sổ.</p>`}
         ${d.dang_ve.map((v) => `<p>Đang về: ${so(v.so_luong)} ${e(dv)}, dự kiến ${v.sau_ngay === 0 ? "hôm nay" : "sau " + v.sau_ngay + " ngày"}.</p>`).join("")}</details>
-      <details><summary>Nhờ AI giải thích bằng lời</summary>
+      ${co("ai") ? `<details><summary>Nhờ AI giải thích bằng lời</summary>
         <p class="phu">AI chỉ diễn đạt lại các con số app đã tính, không tự tính. Nội dung được gửi tới dịch vụ AI bên ngoài.</p>
-        <button class="nut phu2 nho" id="ai_gt">Giải thích khuyến nghị này</button><div id="ai_kq" style="white-space:pre-wrap;margin:.6rem 0"></div></details>`;
+        <button class="nut phu2 nho" id="ai_gt">Giải thích khuyến nghị này</button><div id="ai_kq" style="white-space:pre-wrap;margin:.6rem 0"></div></details>` : ""}`;
 
     ngan.querySelectorAll("[data-csl]").forEach((b) => (b.onclick = () => { csl = Number(b.dataset.csl); ve(); }));
     const luu = ngan.querySelector("#luu_csl");
     if (luu) luu.onclick = async () => {
       if (await thu(() => goi(`/mat-hang/${ma}`, { method: "PUT", body: { muc_phuc_vu: csl } }), "Đã lưu mức yên tâm mới") !== undefined) { csl = null; await ve(); if (sau_khi_luu) sau_khi_luu(); }
     };
-    ngan.querySelector("#ai_gt").onclick = async (ev) => {
+    const ai_gt = ngan.querySelector("#ai_gt");
+    if (ai_gt) ai_gt.onclick = async (ev) => {
       const o = ngan.querySelector("#ai_kq");
       ev.target.disabled = true; o.textContent = "Đang hỏi AI…";
       const r = await thu(() => goi("/ai/giai-thich", { method: "POST", body: { ma } }));

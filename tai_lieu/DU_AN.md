@@ -1,7 +1,7 @@
 # Hồ sơ dự án – EOQ Bánh Kẹo Chợ
 
 > Nguồn thông tin chính về dự án: mục tiêu, workflow, quy ước, tham số, kết quả và lịch sử chỉnh sửa.
-> Cập nhật lần cuối: **21/11/2026** (giai đoạn P14). Quy trình chỉnh sửa và bản đồ code: [`AGENTS.md`](../AGENTS.md).
+> Cập nhật lần cuối: **24/11/2026** (bản web V1.2). Quy trình chỉnh sửa và bản đồ code: [`AGENTS.md`](../AGENTS.md).
 > Kết quả mới nhất: `output/`. Kết quả chi tiết từng giai đoạn P0–P5, bản Vòng 1 và prompt nộp ban tổ chức đã đóng vào
 > `../aie_project_tai_lieu_ngoai_du_an.zip` (ngoài thư mục dự án).
 
@@ -24,7 +24,7 @@ cùng lúc, có tính hạn dùng, hư hỏng, nhiệt độ bảo quản, vốn
 | `tro_ly_ai/tro_ly.py` | Trợ lý AI: LLM + 6 công cụ đọc, 6 công cụ sửa dữ liệu (`BoSua`), phân tích số liệu biểu đồ (`phan_tich`) |
 | `pipeline.py` | Chạy toàn bộ luồng bằng dòng lệnh, xuất CSV / JSON / biểu đồ vào `output/` |
 | `app.py` + `giao_dien/` | Giao diện Streamlit: menu hai tầng (4 nhóm, 9 trang, mỗi trang một file `giao_dien/trang_*.py`), biểu đồ Altair (`bieu_do.py`) có AI phân tích bên cạnh |
-| `tests/` | 135 bài kiểm thử pytest (tính toán, sổ kiểm kho, MongoDB, trợ lý AI giả, test khói mọi trang) |
+| `tests/` | 161 bài kiểm thử pytest (tính toán, sổ kiểm kho, MongoDB, bản web: tài khoản, gói, trợ lý AI giả, test khói mọi trang) |
 | `du_lieu_thu/` | Dữ liệu thử: 8 mặt hàng, 01/2024–10/2025, kèm danh mục, nguồn hàng, khu bảo quản |
 | `tai_lieu/NGHIEN_CUU_HANG_THUC_PHAM.md` | Tổng quan tài liệu khoa học |
 
@@ -135,6 +135,7 @@ hết hạn, vốn theo dòng tiền; trợ lý AI **chưa chạy thật** vì t
 | P13 | Trang Biểu đồ thêm **sơ đồ tồn kho có Reorder Point**: tồn kho dự kiến (răng cưa) theo đúng quy tắc đặt hàng, đường ROP, tồn an toàn, điểm đặt ▼ và hàng về ▲, dải số ROP / tồn an toàn / Q. Mọi biểu đồ chuyển sang Altair (`giao_dien/bieu_do.py`): chữ trục và chú thích 15 px, màu đậm. Chốt pre-commit trong máy chặn commit có API key | 107 test |
 | P14 | **Dễ đọc và gọn**: bảng màu dịu (nền xám ấm nhạt, chữ xám đậm, bỏ làm mờ chữ ghi chú), chữ `baseFontSize` 18, bảng cao dòng 40 px và vừa khít số dòng (`cao_bang`), nội dung dàn hết chiều ngang. **Ô AI phân tích bên cạnh mọi biểu đồ** (`khung_ai.bieu_do_co_ai`: 6 biểu đồ trang Biểu đồ, 3 biểu đồ trang Mô phỏng), mỗi ô nhận số liệu tóm tắt riêng. Dọn code: xoá 11 hàm/hằng cũ không còn dùng trong `loi.py` (bản một mặt hàng), đổi `trang_thiet_lap.py` → `trang_mat_hang_kho.py`, hằng `MAT_HANG_KHO`, docstring trang theo "Nhóm › Trang", bỏ emoji thay tên trang; viết lại `AGENTS.md` theo thứ tự workflow | 109 test; kết quả số không đổi |
 | V1.1 web | **SmartStock AI V1.1** theo `DAC_TA_V1.1.md`: ứng dụng web FastAPI (`may_chu/`) + giao diện di động trước (`web/`), 4 bên (quản trị, chủ kho, chủ hàng gửi kho, nhà cung cấp qua liên kết), lưu MongoDB `smartstock_ai` cách ly theo mã kho. Lõi mới: `du_bao_ai.py` (Gradient Boosting, so sánh WAPE ngoài mẫu với mô hình mùa vụ và trung bình, chọn cách thấp nhất), `khuyen_nghi.py` (SS, ROP, Q* có trần hạn dùng và ngân sách, ngày đặt muộn nhất, what-if CSL, CSL thực tế và fill rate từ mô phỏng, lead time co về mặc định khi ít lần giao), `nganh.py` (gói cấu hình ngành; hoa tươi minh hoạ). Nhận diện mặt hàng bằng ảnh (`tro_ly_ai/nhan_dien.py`, cần khoá API, chưa đo độ chính xác). Trang hướng dẫn dạng sơ đồ bấm được. Bản Streamlit giữ nguyên | 135 test; trên dữ liệu mô phỏng AI ngang mô hình mùa vụ (WAPE chênh dưới 0,02), app tự chọn theo từng mặt hàng |
+| V1.2 web | **Đăng nhập thật, gói dịch vụ, AI nhiều việc** (nhánh `smartstock-v1.2`). Đăng nhập email / SĐT + mật khẩu băm PBKDF2, khoá 5 phút sau 5 lần sai, phiên 30 ngày; hai cổng: user (người quản lý kho + chủ hàng, một form) và admin (`#/quan-tri`). Người quản lý kho tự đăng ký (dùng thử 14 ngày), mời chủ hàng bằng mã 8 ký tự. Bảng giá công khai + trang Gói dịch vụ: Cơ bản 179.000 đ, Nâng cao 349.000 đ / tháng, trả năm = 10 tháng; mua bằng chuyển khoản, admin xác nhận thì kích hoạt; khoá tính năng theo gói, hết hạn chỉ xem (`may_chu/goi_dich_vu.py`). Trợ lý AI cho người quản lý kho (hỏi đáp, đề xuất ghi số bán / gộp đơn / đặt đơn / nhận hàng có nút Xác nhận, soạn tin đặt hàng, bản tin mỗi sáng) và admin (khách, gói, thanh toán, tin nhắc gia hạn; không đọc số liệu kho) — `tro_ly_ai/tro_ly_web.py`, `may_chu/cong_cu_ai.py`; không có khoá thì dùng câu mẫu. Hướng dẫn & sơ đồ chỉ ở người quản lý kho; chủ hàng có hướng dẫn cơ bản. Dữ liệu V1.1 đã lưu được bổ sung mật khẩu demo, không xoá | 161 test (thêm 26); đã chạy thử trọn luồng trên trình duyệt, kể cả 375 px; AI thật trả lời được (khoá OpenAI hiện dùng được) |
 
 ## 7. Checklist phản biện
 Tất cả đã xử lý (✅), trừ các mục ghi nhận là giới hạn (🟨):

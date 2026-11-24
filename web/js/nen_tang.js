@@ -13,6 +13,7 @@ export async function goi(duong, { method = "GET", body } = {}) {
   if (!r.ok) {
     const loi = new Error(d.loi || d.detail || "Có lỗi xảy ra. Hãy thử lại.");
     loi.ma = r.status;
+    loi.can_nang_cap = Boolean(d.can_nang_cap);
     throw loi;
   }
   return d;
@@ -23,8 +24,18 @@ export function dat_token(token) {
   if (token) localStorage.setItem("ss_token", token); else localStorage.removeItem("ss_token");
 }
 
+/** Gói của kho hiện tại có tính năng này không (gói hết hạn: không có tính năng nào để ghi). Admin / chủ hàng: false. */
+export const co = (tinh_nang) => Boolean(tt.toi?.goi?.tinh_nang?.includes(tinh_nang));
+
+/** Khối thay cho tính năng bị khoá theo gói: gói hết hạn thì mời gia hạn, gói thiếu tính năng thì nói cần gói nào. */
+export const khoa_goi = (viec, goi = "Nâng cao") => tt.toi?.goi?.het_han
+  ? `<div class="bao khoa">🔒 ${viec}: gói của bạn đã hết hạn nên tạm khoá. <a href="#/goi">Gia hạn ở trang Gói dịch vụ →</a></div>`
+  : `<div class="bao khoa">🔒 ${viec} có ở gói <b>${goi}</b>. <a href="#/goi">Xem gói dịch vụ →</a></div>`;
+
 // ---------- định dạng ----------
 export const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/** Chữ AI viết: thoát ký tự trước, rồi chỉ đổi **đậm** và gạch đầu dòng "- " (không chèn HTML nào khác). */
+export const chu_ai = (s) => e(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^\s*[-*] /gm, "• ");
 export const so = (x, le = 0) => (x == null ? "–" : Number(x).toLocaleString("vi-VN", { maximumFractionDigits: le }));
 export const tien = (x) => (x == null ? "–" : so(x) + " đ");
 export const pt = (x, le = 0) => (x == null ? "–" : so(x * 100, le) + "%");
@@ -49,7 +60,7 @@ export async function thu(viec, thanh_cong) {
     if (thanh_cong) bao(thanh_cong);
     return kq;
   } catch (x) {
-    bao(x.message, true);
+    bao(x.message + (x.can_nang_cap ? " (xem trang Gói dịch vụ)" : ""), true);
     return undefined;
   }
 }
