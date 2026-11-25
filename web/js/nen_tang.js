@@ -1,7 +1,9 @@
 // NỀN TẢNG dùng chung của giao diện: gọi API, định dạng số / ngày, thông báo, ngăn kéo chi tiết.
 // Mọi màn hình chỉ nói chuyện với máy chủ qua hàm goi(); không màn hình nào tự tính công thức tồn kho.
 
-export const tt = { token: localStorage.getItem("ss_token"), toi: null };
+// Phiên đăng nhập lưu theo TỪNG TAB (sessionStorage): mỗi tab giữ một tài khoản riêng, đóng tab là phải đăng nhập lại.
+localStorage.removeItem("ss_token");                                   // xoá phiên cũ còn lưu chung cho mọi tab (bản trước)
+export const tt = { token: sessionStorage.getItem("ss_token"), toi: null };
 
 export async function goi(duong, { method = "GET", body } = {}) {
   const r = await fetch("/api" + duong, {
@@ -21,7 +23,7 @@ export async function goi(duong, { method = "GET", body } = {}) {
 
 export function dat_token(token) {
   tt.token = token;
-  if (token) localStorage.setItem("ss_token", token); else localStorage.removeItem("ss_token");
+  if (token) sessionStorage.setItem("ss_token", token); else sessionStorage.removeItem("ss_token");
 }
 
 /** Gói của kho hiện tại có tính năng này không (gói hết hạn: không có tính năng nào để ghi). Admin / chủ hàng: false. */

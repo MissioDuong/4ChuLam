@@ -144,6 +144,8 @@ stateDiagram-v2
 - **Đăng nhập (V1.2)**: hai cổng tách riêng (`/api/dang-nhap` cho quản lý kho + chủ hàng, `/api/quan-tri/dang-nhap` cho admin). Mật khẩu
   chỉ lưu dạng băm (`xac_thuc.bam_mat_khau`); không bao giờ trả `mat_khau_bam` ra API. Tài khoản mẫu có `demo: True` và bị chặn khi
   `SMARTSTOCK_DEMO=0`. Hướng dẫn & sơ đồ chỉ có trong `MENU.chu_kho`.
+  Token phiên lưu ở `sessionStorage` (`dat_token` trong `nen_tang.js`): mỗi tab một tài khoản, đóng tab phải đăng nhập lại; đừng đổi lại
+  `localStorage` (mọi tab dùng chung một tài khoản, mở nhiều tài khoản để thử sẽ lẫn nhau).
 - **Gói dịch vụ**: mọi đường dẫn GHI của người quản lý kho phải đi qua `ghi()` (gói hết hạn → chỉ xem) hoặc `ghi("tính_năng")`;
   tính năng chỉ đọc nhưng thuộc gói (AI) dùng `dung("ai")`. Thiếu quyền ném `goi_dich_vu.LoiGoi` → 403 `{"loi", "can_nang_cap": true}`.
   Giao diện ẩn / khoá theo `tt.toi.goi.tinh_nang` (`co()`, `khoa_goi()` trong `nen_tang.js`) nhưng máy chủ mới là nơi chặn thật.
@@ -258,7 +260,8 @@ tương đối (`from . import loi`). `tro_ly_ai/` không import `may_chu` (côn
 - `.streamlit/secrets.toml` chứa OpenAI API key thật: **không đọc ra, không in, không chép** vào code, log, tài liệu, câu
   trả lời hay commit. Code chỉ lấy key qua `tro_ly_ai.ket_noi.doc_cau_hinh()`. Test **không gọi OpenAI thật** (client giả, hoặc
   thay `ket_noi.doc_cau_hinh`).
-- Repo git riêng, nhánh làm việc `main` (đã gộp V1.2 trên máy, chưa đẩy lên GitHub), remote `origin` = https://github.com/MissioDuong/Ai-project-inventory.
+- Repo git riêng, nhánh làm việc `main`. Remote chính: `smartstock` = https://github.com/MissioDuong/4-ch-l-m-_-SmartStock-AI-B-nh-k-o-ch-
+  (`main` theo dõi nhánh này, `git push` đẩy lên đây). `origin` (Ai-project-inventory) và `ecccc` là repo cũ còn bản Streamlit: không đẩy lên đó.
 - Chỉ commit / push khi người dùng yêu cầu. Trước khi commit: chạy test; `git status` không có `secrets.toml`, `.env`,
   `du_lieu_cua_toi/`; `git grep --cached -nE "sk-[A-Za-z0-9_-]{20,}"` phải rỗng. Máy này có hook `.git/hooks/pre-commit`
   tự chặn commit chứa key hoặc file bí mật (hook không nằm trong repo, máy khác cần tự cài).
