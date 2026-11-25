@@ -502,9 +502,9 @@ def chi_tiet(pv, ma, hn, csl=None):
     d, v = db["d_hat"], db["var"]
     them = max(0, 90 + loi.can_them_ngay(tp) - len(d))                       # hạn dùng dài: nối thêm mức trung bình
     d_mp, v_mp = np.r_[d, np.full(them, d.mean())], np.r_[v, np.full(them, v.mean())]
-    wi = []
+    wi, SO_LAN_MP = [], 60                                                  # 60 lần × ~90 ngày ≈ 200–300 lần nhập hàng mỗi mức
     for w in kn.what_if(d, v, tp):
-        mp = kn.do_muc_phuc_vu(d_mp, v_mp, tp, w["csl"], so_lan=12)
+        mp = kn.do_muc_phuc_vu(d_mp, v_mp, tp, w["csl"], so_lan=SO_LAN_MP)
         wi.append({"csl": w["csl"], "z": w["z"], "ss": w["ss"], "rop": w["rop"], "chi_phi_giu_ss_nam": w["chi_phi_giu_ss_nam"],
                    "trong_20_lan": int(round((1 - w["csl"]) * 20)), "mo_phong": mp})
     lich_su = y.iloc[-60:]
@@ -512,7 +512,8 @@ def chi_tiet(pv, ma, hn, csl=None):
     meta = db["meta"]
     return sach({
         "ket_qua": kq, "mat_hang": mh, "what_if": wi,
-        "mo_phong": kn.do_muc_phuc_vu(d_mp, v_mp, tp, kq["csl"], so_lan=20),
+        "mo_phong": next((w["mo_phong"] for w in wi if abs(w["csl"] - kq["csl"]) < 1e-9), None)
+        or kn.do_muc_phuc_vu(d_mp, v_mp, tp, kq["csl"], so_lan=SO_LAN_MP),
         "du_bao": {"mo_hinh": meta["mo_hinh"], "ten_mo_hinh": du_bao_ai.TEN_MO_HINH[meta["mo_hinh"]], "ghi_chu": meta.get("ghi_chu"),
                    "wape": [{"ma": k, "ten": du_bao_ai.TEN_MO_HINH[k], "wape": w} for k, w in meta.get("wape", {}).items()],
                    "so_ngay_do": meta.get("so_ngay_do"), "ngoai_mau": meta.get("ngoai_mau", False),

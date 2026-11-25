@@ -47,11 +47,12 @@ export async function mo_chi_tiet(ma, { duoc_sua = false, sau_khi_luu = null } =
         ${k.cau_het_han ? "" : `<p class="phu">Không thấy lô nào có nguy cơ hết hạn trước khi bán kịp.</p>`}</div>
 
       <h2>Mức yên tâm không hết hàng</h2>
-      <p class="phu">Yên tâm hơn thì phải giữ nhiều hàng dự phòng hơn, tốn thêm vốn. Bấm để thử từng mức.</p>
+      <p class="phu">Yên tâm hơn thì phải giữ nhiều hàng dự phòng hơn, tốn thêm vốn. Bấm để thử từng mức. Dòng "kiểm tra trên số liệu giả lập" chỉ cho biết công thức chạy đúng, chưa phải số đo ở kho thật (xem "Mức yên tâm đo trên mô phỏng" bên dưới).</p>
       <div class="muc-yt">${d.what_if.map((w) => `<button data-csl="${w.csl}" class="${Math.abs(w.csl - k.csl) < 1e-9 ? "chon" : ""}">
-        <b>${pt(w.csl)}</b><small>Trong 20 lần, khoảng ${w.trong_20_lan || "dưới 1"} lần hết hàng</small><br>
+        <b>${pt(w.csl)}</b><small>Mục tiêu: trong 20 lần nhập hàng, hết hàng khoảng ${w.trong_20_lan || "dưới 1"} lần</small><br>
         Dự phòng <b style="display:inline;font-size:1rem">${so(w.ss)}</b> ${e(dv)}<br><small>Mức báo đặt hàng ${so(w.rop)} · giữ dự phòng tốn ${tien(w.chi_phi_giu_ss_nam)}/năm</small>
-        ${w.mo_phong ? `<br><small>Thử trên mô phỏng: ${pt(w.mo_phong.csl_thuc_te)} chu kỳ không hết hàng · đáp ứng ${pt(w.mo_phong.fill_rate, 1)} lượng khách hỏi</small>` : ""}
+        ${w.mo_phong ? `<br><small>Kiểm tra trên số liệu giả lập (${so(w.mo_phong.so_chu_ky)} lần nhập): ${w.mo_phong.so_chu_ky_het
+          ? `${pt(w.mo_phong.csl_thuc_te)} lần không hết hàng (±${so(w.mo_phong.sai_so * 100)} điểm)` : "không lần nào hết hàng"} · bán đủ ${pt(w.mo_phong.fill_rate, 1)} lượng khách hỏi</small>` : ""}
       </button>`).join("")}</div>
       ${khac ? `<div class="bao tin">Đang xem thử mức ${pt(csl)} (mức đang lưu: ${pt(mh.muc_phuc_vu)}).
         ${duoc_sua ? `<button class="nut nho" id="luu_csl">Dùng mức ${pt(csl)} cho mặt hàng này</button>` : ""}</div>` : ""}
@@ -70,10 +71,15 @@ export async function mo_chi_tiet(ma, { duoc_sua = false, sau_khi_luu = null } =
           <p class="phu">WAPE = tổng sai lệch ÷ tổng lượng bán, đo trên 30% dữ liệu cuối mà mô hình chưa được học. Càng thấp càng tốt. App dùng cách thấp nhất; AI không tốt hơn thì không dùng AI.</p>`
         : `<p class="phu">Chưa đủ dữ liệu để đo sai số ngoài mẫu (cần khoảng 240 ngày số bán). Đã có ${so(d.du_bao.so_ngay_do)} ngày.</p>`}</details>
       <details><summary>Mức yên tâm đo trên mô phỏng</summary>
-        ${d.mo_phong ? `<p>Mục tiêu: <b>${pt(d.mo_phong.csl_muc_tieu)}</b> chu kỳ không hết hàng. Chạy thử ${d.mo_phong.so_lan} lần × ${d.mo_phong.so_ngay} ngày với nhu cầu và ngày giao ngẫu nhiên:</p>
-          <ul><li>Chu kỳ không hết hàng (CSL thực tế): <b>${pt(d.mo_phong.csl_thuc_te, 1)}</b> trên ${d.mo_phong.so_chu_ky} chu kỳ</li>
-          <li>Lượng khách hỏi được đáp ứng (fill rate): <b>${pt(d.mo_phong.fill_rate, 1)}</b></li></ul>
-          <p class="phu">Hai chỉ số này khác nhau: một chu kỳ bị tính là hết hàng dù chỉ thiếu vài ${e(dv)}. Đây là mô phỏng quanh chính dự báo của app nên có thể đẹp hơn thực tế.</p>` : `<p class="phu">Chưa đo được.</p>`}</details>
+        ${d.mo_phong ? `<p>Mục tiêu: <b>${pt(d.mo_phong.csl_muc_tieu)}</b> lần nhập hàng không bị hết hàng. App giả lập ${d.mo_phong.so_lan} lần × ${d.mo_phong.so_ngay} ngày:
+            lượng khách mua mỗi ngày bốc ngẫu nhiên quanh dự báo (độ lệch bằng sai số dự báo), ngày hàng về cũng ngẫu nhiên, và đặt hàng đúng theo quy tắc của app.</p>
+          <ul><li>Lần nhập hàng không hết hàng (CSL đo được): <b>${pt(d.mo_phong.csl_thuc_te, 1)}</b>, tức ${so(d.mo_phong.so_chu_ky_het)} / ${so(d.mo_phong.so_chu_ky)} lần có hết hàng
+            ${d.mo_phong.so_chu_ky_het ? ` (sai số khoảng ±${so(d.mo_phong.sai_so * 100, 1)} điểm)` : ""}</li>
+          <li>Lượng khách hỏi được bán đủ (fill rate): <b>${pt(d.mo_phong.fill_rate, 1)}</b></li></ul>
+          <p class="phu"><b>Cách đọc:</b> hai chỉ số khác nhau vì một lần nhập bị tính là hết hàng dù chỉ thiếu vài ${e(dv)}.
+            Số đo thường <b>cao hơn mục tiêu</b> một chút, nhất là ở mức thấp: app đặt nguyên lô nên tồn thường vượt mức báo, thành ra có thêm dự phòng ngoài công thức.
+            Lượng khách mua giả lập được sinh từ chính dự báo của app, nên phần này <b>chỉ kiểm tra công thức</b>; nếu dự báo sai có hệ thống (mùa này bán khác hẳn năm trước) thì giả lập không thấy.
+            Mức yên tâm thật phải đo trên số bán thật khi chạy thử ở kho.</p>` : `<p class="phu">Chưa đo được.</p>`}</details>
       <details><summary>Số ngày hàng về của ${e(k.ten_ncc)}</summary>
         <p>Trung bình <b>${so(d.lead_time.tb, 1)} ngày</b>, dao động ±${so(d.lead_time.do_lech, 1)} ngày. ${e(NGUON_LT[d.lead_time.nguon](d.lead_time.so_lan))}</p></details>
       <details><summary>Các lô đang có và hàng đang về</summary>

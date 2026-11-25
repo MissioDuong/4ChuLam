@@ -188,5 +188,7 @@ def do_muc_phuc_vu(d_hat, var, tp, csl=None, so_lan=20, so_ngay=90, seed=0):
         nhu_cau += float(sim["nhu_cau"].sum())
         ban += float(sim["ban"].sum())
         het_han += float(sim["het_han"].sum())
-    return {"csl_muc_tieu": tp["muc_phuc_vu"], "csl_thuc_te": 1 - het / max(chu_ky, 1), "fill_rate": ban / max(nhu_cau, 1e-9),
-            "so_chu_ky": chu_ky, "so_lan": so_lan, "so_ngay": T, "het_han_tb": het_han / so_lan}
+    p = 1 - het / max(chu_ky, 1)
+    return {"csl_muc_tieu": tp["muc_phuc_vu"], "csl_thuc_te": p, "fill_rate": ban / max(nhu_cau, 1e-9),
+            "so_chu_ky": chu_ky, "so_chu_ky_het": het, "so_lan": so_lan, "so_ngay": T, "het_han_tb": het_han / so_lan,
+            "sai_so": 1.96 * math.sqrt(p * (1 - p) / max(chu_ky, 1))}      # khoảng ±95% gần đúng của CSL đo được

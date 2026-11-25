@@ -76,6 +76,9 @@ def test_lead_time_it_lan_giao_thi_co_ve_mac_dinh():
 def test_do_muc_phuc_vu_tach_csl_va_fill_rate():
     mp = kn.do_muc_phuc_vu(D, V, TP, so_lan=8)
     assert 0 <= mp["csl_thuc_te"] <= 1 and mp["csl_thuc_te"] <= mp["fill_rate"] <= 1 and mp["so_chu_ky"] > 0
+    assert mp["csl_thuc_te"] == pytest.approx(1 - mp["so_chu_ky_het"] / mp["so_chu_ky"])
+    nhieu = kn.do_muc_phuc_vu(D, V, TP, so_lan=40)                       # chạy nhiều lần hơn thì khoảng sai số hẹp lại
+    assert nhieu["so_chu_ky"] > mp["so_chu_ky"] and (mp["sai_so"] == 0 or nhieu["sai_so"] < mp["sai_so"])
 
 
 def test_du_bao_so_sanh_ba_cach_va_chon_wape_thap_nhat():
