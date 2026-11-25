@@ -13,7 +13,8 @@ Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
 ```bash
 pip install -r requirements.txt
 python -m uvicorn may_chu.ung_dung:app --port 8600     # ứng dụng web: http://localhost:8600
-python -m pytest tests -q                               # 161 bài kiểm thử
+python -m pytest tests -q                               # 112 bài kiểm thử
+python -m nghien_cuu.pipeline --so-lan 1 --out <thư_mục_tạm>   # chạy thử phần mô phỏng nghiên cứu
 ```
 
 Lần chạy đầu app tự nạp dữ liệu mẫu và các tài khoản mẫu (mô phỏng). Trang đăng nhập có ô "Dùng thử với tài khoản mẫu" để điền sẵn.
@@ -92,18 +93,18 @@ flowchart TD
   M --> T["tinh_toan/ · dự báo, SS / ROP / Q*, mô phỏng"]
   AI --> T
   M --> DB[("MongoDB smartstock_ai<br/>hoặc file JSON")]
-  S["app.py + giao_dien/ · bản phân tích Streamlit cũ"] --> AI
-  S --> T
+  N["nghien_cuu/ · mô phỏng cho bài thi"] --> T
+  M -->|dữ liệu mẫu| N
 ```
 
 | Thư mục / tệp | Nội dung |
 |---|---|
 | `web/` | Giao diện web di động trước: `index.html`, `kieu.css`, `js/` (mỗi nhóm màn hình một file) |
-| `may_chu/` | `ung_dung.py` (đường dẫn API) · `xac_thuc.py` (tài khoản, vai trò) · `dich_vu.py` (nghiệp vụ) · `kho_du_lieu.py` (lưu, cách ly theo mã kho) · `du_lieu_mau.py` |
-| `tinh_toan/` | `du_bao_ai.py` · `khuyen_nghi.py` · `nganh.py` (bản V1.1) · `loi.py` · `nhieu_mat_hang.py` · `so_ghi.py` (lõi gốc) |
-| `tro_ly_ai/` | `nhan_dien.py` (ảnh, giải thích) · `tro_ly.py` (khoá API, trợ lý của bản cũ) |
-| `tests/` | pytest: lõi tính toán, máy chủ (vai trò, cách ly dữ liệu, đơn hàng), bản Streamlit |
-| `app.py`, `giao_dien/`, `pipeline.py` | Bản phân tích cũ (Streamlit) và mô phỏng dòng lệnh: `streamlit run app.py`, `python pipeline.py` |
+| `may_chu/` | `ung_dung.py` (đường dẫn API) · `xac_thuc.py` (tài khoản) · `goi_dich_vu.py` (gói, thanh toán, báo cáo admin) · `phe_duyet.py` · `thong_bao.py` · `nhat_ky.py` · `kiem_tra.py` · `dich_vu.py` (nghiệp vụ) · `cong_cu_ai.py` · `kho_du_lieu.py` (lưu, cách ly theo mã kho) · `du_lieu_mau.py` |
+| `tinh_toan/` | `du_bao_ai.py` · `khuyen_nghi.py` · `nganh.py` · `loi.py` · `nhieu_mat_hang.py` (mô phỏng cả cửa hàng, dùng cho phần nghiên cứu) |
+| `tro_ly_ai/` | `ket_noi.py` (khoá API, kết nối) · `tro_ly_web.py` (trợ lý có công cụ) · `nhan_dien.py` (ảnh, giải thích) |
+| `tests/` | pytest: lõi tính toán, máy chủ (vai trò, cách ly dữ liệu, đơn hàng, gói, phê duyệt, nhật ký, kiểm tra, thông báo, trợ lý AI giả) |
+| `nghien_cuu/` | `pipeline.py` (mô phỏng so sánh chính sách, độ nhạy, hình) và `output/` (kết quả chính thức cho bài thi): `python -m nghien_cuu.pipeline` |
 | `tai_lieu/` | Đặc tả V1.1, hồ sơ thuật toán, tài liệu khoa học |
 
 ## Giới hạn hiện tại

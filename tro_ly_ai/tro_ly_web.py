@@ -7,7 +7,7 @@ TRỢ LÝ AI CỦA BẢN WEB: nhiều việc cho Người quản lý kho và Adm
   Admin             : hỏi đáp về khách, gói, hạn, yêu cầu thanh toán · soạn tin nhắc gia hạn. KHÔNG có công cụ nào đọc
                       số liệu kinh doanh của khách.
 
-Nguyên tắc (giữ như tro_ly.py):
+Nguyên tắc:
   - LLM KHÔNG tự tính số: mọi con số đến từ công cụ. Công cụ do máy chủ (may_chu/cong_cu_ai.py) thực thi qua hàm
     `thuc_thi(ten, tham_so)` truyền vào, nên file này không import may_chu (đúng chiều phụ thuộc).
   - LLM KHÔNG tự ghi dữ liệu: công cụ "de_xuat_*" chỉ trả về một thẻ đề xuất; giao diện hiện thẻ, người dùng bấm
@@ -16,7 +16,7 @@ Nguyên tắc (giữ như tro_ly.py):
 """
 import json
 
-from . import tro_ly as tl
+from . import ket_noi as tl
 
 SO_VONG = 6
 

@@ -348,78 +348,7 @@ def dat_hang_gop(kh, ds, t, vi_the, dung_khu, von_con, bat_buoc_di=False):
 
 
 # ----------------------------------------------------------------------------
-# 5. KHUYẾN NGHỊ HÔM NAY CHO CẢ CỬA HÀNG
-# ----------------------------------------------------------------------------
-def gom_lo(ton, lo_them=None):
-    """Gom các lô hàng của từng mặt hàng (P6, E2).
-    ton: [mat_hang, ton_kho, han_con_lai, hang_dang_ve] (mỗi mặt hàng một dòng = lô chính);
-    lo_them: [mat_hang, so_luong, han_con_lai] (tuỳ chọn, các lô khác có hạn khác nhau).
-    Trả về (bảng ton với ton_kho = tổng các lô, {mặt hàng: [(số lượng, hạn còn), ...] xếp hạn ngắn trước})."""
-    ton = ton.copy()
-    lo = {r["mat_hang"]: [(float(r["ton_kho"]), float(r["han_con_lai"]))] if r["ton_kho"] > 0 else []
-          for _, r in ton.iterrows()}
-    if lo_them is not None and len(lo_them):
-        for _, r in lo_them.dropna(subset=["mat_hang"]).iterrows():
-            if r["mat_hang"] in lo and float(r.get("so_luong", 0) or 0) > 0:
-                lo[r["mat_hang"]].append((float(r["so_luong"]), float(r.get("han_con_lai", 0) or 0)))
-    lo = {m: sorted(x, key=lambda a: a[1]) for m, x in lo.items()}
-    ton["ton_kho"] = ton["mat_hang"].map(lambda m: sum(a[0] for a in lo[m]))
-    return ton, lo
-
-
-def ke_hoach_hom_nay(kh, k, ton, von, di_cho=(), lo_them=None):
-    """ton: DataFrame [mat_hang, ton_kho, han_con_lai, hang_dang_ve]; lo_them: các lô khác [mat_hang, so_luong, han_con_lai];
-    di_cho: các nguồn hàng chắc chắn đi hôm nay. Quy ước thời gian: kế hoạch cho đầu ngày k dùng điểm đặt hàng của
-    cuối ngày k−1 (ngày 0 dùng ngày 0). Trả về (bảng từng mặt hàng, {nguồn: (đơn hàng, thông tin)}, bảng sức chứa)."""
-    info, mh, khu = kh["info"], kh["mat_hang"], kh["khu"]
-    t = k - 1                                            # quyết định đầu ngày k = cuối ngày k-1
-    ton, lo = gom_lo(ton, lo_them)
-    tdf = ton.set_index("mat_hang")
-    vt, bo, dong = {}, {}, []
-    for i in tdf.index:
-        r, v = tdf.loc[i], mh[i]
-        d_tl = v["d_hat"][k:k + int(max([a[1] for a in lo[i]] + [info.loc[i, "han_con_khi_nhan"]])) + 1]
-        vt_e, bo[i] = vi_the_kha_dung(lo[i], float(r["hang_dang_ve"]),
-                                      d_tl, float(info.loc[i, "ty_le_hu_hong_ngay"]), int(info.loc[i, "L"]))
-        # P4: mặc định quyết định theo tồn + đang về; phần "có thể hết hạn" (bo) luôn được tính để cảnh báo
-        vt[i] = vt_e if DUNG_TON_KHA_DUNG else float(r["ton_kho"]) + float(r["hang_dang_ve"])
-    dung_truoc = {z: 0.0 for z in khu.index}                 # đang chiếm chỗ thật (tồn hiện tại)
-    dung = {z: 0.0 for z in khu.index}                       # dự phóng lúc hàng về (P4, B4)
-    for i in tdf.index:
-        z, vol = info.loc[i, "khu_bao_quan"], info.loc[i, "the_tich_lit"]
-        dung_truoc[z] += float(tdf.loc[i, "ton_kho"]) * vol
-        dl = ban_truoc_khi_ve(mh[i], max(t, 0), int(info.loc[i, "L"]))
-        dung[z] += max(0.0, float(tdf.loc[i, "ton_kho"]) + float(tdf.loc[i, "hang_dang_ve"]) - dl) * vol
-    dung_sau = dict(dung)
-    don, von_con = {}, float(von)
-    nhom_ng = {ng: list(g.index) for ng, g in info.loc[list(tdf.index)].groupby("nguon_hang")}
-    # P5 (B5): nguồn có mặt hàng sắp hết nhất được dùng vốn trước (thay cho thứ tự chữ cái)
-    for ng in sorted(nhom_ng, key=lambda n: muc_khan_cap(kh, nhom_ng[n], max(t, 0), vt)):
-        qs, tt = dat_hang_gop(kh, nhom_ng[ng], max(t, 0), vt, dung, von_con, bat_buoc_di=ng in di_cho)
-        if tt is not None:
-            don[ng] = (qs, tt)
-            von_con -= sum(q * info.loc[i, "gia_von"] for i, q in qs.items())
-            for i, q in qs.items():
-                dung[info.loc[i, "khu_bao_quan"]] += q * info.loc[i, "the_tich_lit"]
-                dung_sau[info.loc[i, "khu_bao_quan"]] += q * info.loc[i, "the_tich_lit"]
-    for i in tdf.index:
-        r, v = tdf.loc[i], mh[i]
-        ma, muc, nhan, giai_thich = loi.trang_thai(vt[i], float(r["ton_kho"]), v["rop"][max(t, 0)], v["ss"][max(t, 0)])
-        q = next((d[0].get(i, 0) for d in don.values() if i in d[0]), 0)
-        dong.append({"mat_hang": i, "nguon_hang": info.loc[i, "nguon_hang"], "khu": info.loc[i, "khu_bao_quan"],
-                     "trang_thai": nhan, "muc": muc, "giai_thich": giai_thich,
-                     "du_bao_ngay": float(v["d_hat"][k]), "ton_kho": float(r["ton_kho"]),
-                     "vi_the_kha_dung": vt[i], "rop": float(v["rop"][max(t, 0)]), "ss": float(v["ss"][max(t, 0)]),
-                     "sap_het_han": bo[i], "nhap": q, "von": q * float(info.loc[i, "gia_von"]),
-                     "han_dung_thuc": int(info.loc[i, "han_dung_thuc"]), "han_con_khi_nhan": int(info.loc[i, "han_con_khi_nhan"]),
-                     "so_lo": len(lo[i]), "han_ngan_nhat": min([a[1] for a in lo[i]], default=np.nan)})
-    suc_chua = pd.DataFrame([{"khu": z, "suc_chua": float(khu.loc[z, "suc_chua_lit"]), "dang_dung": dung_truoc[z],
-                              "sau_khi_nhap": dung_sau[z]} for z in khu.index])
-    return pd.DataFrame(dong), don, suc_chua
-
-
-# ----------------------------------------------------------------------------
-# 6. MÔ PHỎNG CẢ CỬA HÀNG
+# 5. MÔ PHỎNG CẢ CỬA HÀNG
 # ----------------------------------------------------------------------------
 TEN_CS = {"A": "A. Kinh nghiệm", "B": "B. EOQ cổ điển", "C": "C. EOQ động từng mặt hàng",
           "C+G": "C + gộp chuyến", "C+G+E": "C + gộp chuyến + tồn khả dụng",

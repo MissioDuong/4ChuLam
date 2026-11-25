@@ -2,7 +2,7 @@
 
 > Nguồn thông tin chính về dự án: mục tiêu, workflow, quy ước, tham số, kết quả và lịch sử chỉnh sửa.
 > Cập nhật lần cuối: **24/11/2026** (bản web V1.2). Quy trình chỉnh sửa và bản đồ code: [`AGENTS.md`](../AGENTS.md).
-> Kết quả mới nhất: `output/`. Kết quả chi tiết từng giai đoạn P0–P5, bản Vòng 1 và prompt nộp ban tổ chức đã đóng vào
+> Kết quả mới nhất của phần nghiên cứu: `nghien_cuu/output/`. Kết quả chi tiết từng giai đoạn P0–P5, bản Vòng 1 và prompt nộp ban tổ chức đã đóng vào
 > `../aie_project_tai_lieu_ngoai_du_an.zip` (ngoài thư mục dự án).
 
 ## 1. Tổng quan
@@ -19,12 +19,12 @@ cùng lúc, có tính hạn dùng, hư hỏng, nhiệt độ bảo quản, vốn
 | Thành phần | Vai trò |
 |---|---|
 | `tinh_toan/loi.py` | Đọc dữ liệu, dự báo mùa vụ + dự báo khởi động, kiểm định theo mùa, SS / ROP / EOQ, mô phỏng một mặt hàng |
-| `tinh_toan/nhieu_mat_hang.py` | Hàng dễ hỏng, nhập gộp can-order, ràng buộc vốn / sức chứa, kế hoạch hôm nay, mô phỏng |
-| `tinh_toan/so_ghi.py` | Sổ kiểm kho: suy ra lượng bán từ số đếm, ước lượng ban đầu, đọc/ghi sổ (MongoDB hoặc CSV) |
-| `tro_ly_ai/tro_ly.py` | Trợ lý AI: LLM + 6 công cụ đọc, 6 công cụ sửa dữ liệu (`BoSua`), phân tích số liệu biểu đồ (`phan_tich`) |
-| `pipeline.py` | Chạy toàn bộ luồng bằng dòng lệnh, xuất CSV / JSON / biểu đồ vào `output/` |
-| `app.py` + `giao_dien/` | Giao diện Streamlit: menu hai tầng (4 nhóm, 9 trang, mỗi trang một file `giao_dien/trang_*.py`), biểu đồ Altair (`bieu_do.py`) có AI phân tích bên cạnh |
-| `tests/` | 161 bài kiểm thử pytest (tính toán, sổ kiểm kho, MongoDB, bản web: tài khoản, gói, trợ lý AI giả, test khói mọi trang) |
+| `tinh_toan/nhieu_mat_hang.py` | Hàng dễ hỏng, nhập gộp can-order, ràng buộc vốn / sức chứa, mô phỏng cả cửa hàng (phần nghiên cứu) |
+| `tinh_toan/du_bao_ai.py` · `khuyen_nghi.py` · `nganh.py` | Lõi của ứng dụng web: dự báo chọn theo WAPE, SS / ROP / Q*, gói cấu hình ngành |
+| `tro_ly_ai/` | `ket_noi.py` (khoá API), `tro_ly_web.py` (trợ lý có công cụ của bản web), `nhan_dien.py` (ảnh, giải thích) |
+| `nghien_cuu/pipeline.py` | Chạy toàn bộ luồng mô phỏng bằng dòng lệnh, xuất CSV / JSON / biểu đồ vào `nghien_cuu/output/` |
+| `may_chu/` + `web/` | Ứng dụng web (sản phẩm): FastAPI + giao diện JS thuần, nhiều vai trò, MongoDB. Bản Streamlit cũ đã bỏ ở V1.2 (xem lịch sử git) |
+| `tests/` | 112 bài kiểm thử pytest (lõi tính toán, mô phỏng, bản web: tài khoản, gói, phê duyệt, nhật ký, kiểm tra, thông báo, trợ lý AI giả) |
 | `du_lieu_thu/` | Dữ liệu thử: 8 mặt hàng, 01/2024–10/2025, kèm danh mục, nguồn hàng, khu bảo quản |
 | `tai_lieu/NGHIEN_CUU_HANG_THUC_PHAM.md` | Tổng quan tài liệu khoa học |
 
@@ -151,3 +151,4 @@ Tất cả đã xử lý (✅), trừ các mục ghi nhận là giới hạn (�
 | Hàng dễ hỏng | ✅ C1 tuổi khi nhận · C2 θ theo nhiệt (🟨 độ ẩm) · C3 độ nhạy Q10 · C4 LIFO |
 | Dự báo | ✅ D1 kiểm định Tết · D2 dữ liệu kiểm duyệt · D3 xu hướng (🟨 ít mùa) |
 | Phần mềm | ✅ E1 109 test · E2 nhiều lô · E3 sổ kiểm kho + MongoDB · Q1–Q10 câu hỏi thường gặp (trang Hướng dẫn) · AI1 trợ lý LLM · AI2 AI sửa dữ liệu · AI3 AI phân tích biểu đồ (🟨 cả ba chờ nạp tín dụng để chạy thật) |
+| V1.2 dọn mã | **Bỏ bản Streamlit cũ** (`app.py`, `giao_dien/`, `tinh_toan/so_ghi.py`, chatbot cũ trong `tro_ly_ai/tro_ly.py`) và test của nó; phần còn dùng của `tro_ly.py` thành `tro_ly_ai/ket_noi.py`. `pipeline.py` + `output/` chuyển vào `nghien_cuu/` (chạy `python -m nghien_cuu.pipeline`). Xoá hàm không còn ai gọi (`nhieu_mat_hang.ke_hoach_hom_nay`, `gom_lo`, `loi.mau_ban_hang_csv`); bỏ `streamlit` khỏi requirements. Máy chủ gửi file giao diện kèm `Cache-Control: no-cache` (tránh màn hình trắng sau khi cập nhật). Gộp nhánh `smartstock-v1.2` vào `main` trên máy | 112 test (bỏ 64 test của bản cũ); kết quả số của phần nghiên cứu không đổi |

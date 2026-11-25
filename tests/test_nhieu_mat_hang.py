@@ -57,17 +57,6 @@ def test_D_khong_vuot_von_va_suc_chua(ke_hoach_mo_phong):
     assert c["von_lon_nhat_mot_ngay"] <= von + 1e-6
 
 
-def test_ke_hoach_hom_nay_tra_ve_du_lieu_hop_le(ke_hoach_mo_phong):
-    import pandas as pd
-    kh = ke_hoach_mo_phong
-    ds = list(kh["mat_hang"])
-    ton = pd.DataFrame({"mat_hang": ds, "ton_kho": [0] * len(ds), "han_con_lai": [30] * len(ds), "hang_dang_ve": [0] * len(ds)})
-    bang, don, suc_chua = nm.ke_hoach_hom_nay(kh, 5, ton, 1e7)
-    assert len(bang) == len(ds)
-    assert (bang["nhap"] > 0).all()                             # hết sạch hàng thì mặt hàng nào cũng phải nhập
-    assert sum(sum(q * kh["info"].loc[i, "gia_von"] for i, q in d[0].items()) for d in don.values()) <= 1e7 + 1e-6
-
-
 @pytest.mark.parametrize("cs", ["A", "B", "C", "C+G", "D"])
 def test_moi_chinh_sach_co_rang_buoc_khong_vuot(ke_hoach_mo_phong, cs):
     """P1 (A1): khi bật ràng buộc, mọi chính sách không vượt vốn mỗi ngày.

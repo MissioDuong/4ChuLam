@@ -106,24 +106,29 @@ const TANG = [
   { ten: "may_chu/  ·  máy chủ API (FastAPI)", phu: "mỗi yêu cầu: token → tài khoản → phạm vi một kho → dịch vụ → JSON", tep: [
     ["ung_dung.py", "Khai báo đường dẫn /api/..., kiểm tra vai trò và gói dịch vụ (tính năng, hết hạn chỉ xem), phục vụ thư mục web/. Không chứa công thức."],
     ["xac_thuc.py", "Tài khoản: mật khẩu băm PBKDF2, khoá 5 phút sau 5 lần sai, hai cổng đăng nhập (user / admin), đăng ký, mã mời chủ hàng, phiên 30 ngày."],
-    ["goi_dich_vu.py", "Bảng giá, tính năng của từng gói, kiểm tra quyền, yêu cầu mua gói → admin xác nhận → gia hạn; danh sách khách cho admin."],
+    ["goi_dich_vu.py", "Bảng giá theo số chủ hàng, tính năng từng gói, lượt AI, yêu cầu mua gói → admin xác nhận → gia hạn; báo cáo thu nhập và dữ liệu kho cho admin."],
+    ["phe_duyet.py · thong_bao.py", "Duyệt / từ chối / khoá tài khoản bên mua; thông báo riêng từng vai trò, tô màu theo nguồn."],
+    ["nhat_ky.py · kiem_tra.py", "Nhật ký giao dịch chỉ ghi thêm (ai, làm gì, lúc nào); kiểm tra cuối ngày tìm điểm bất thường và báo cáo doanh số."],
     ["dich_vu.py", "Nghiệp vụ: danh mục, sổ bán, lô hàng, tính khuyến nghị cho từng mặt hàng, câu chữ hiển thị, đơn hàng."],
     ["cong_cu_ai.py", "Công cụ cho trợ lý AI (đọc số liệu, tạo thẻ đề xuất) và câu mẫu dự phòng: bản tin, tin đặt hàng, tin nhắc gia hạn."],
     ["kho_du_lieu.py", "Lưu dữ liệu (MongoDB hoặc file JSON) và lớp PhamVi tự gắn mã kho vào mọi lệnh: khách này không đọc được dữ liệu khách khác."],
-    ["du_lieu_mau.py", "Dữ liệu mẫu mô phỏng cho ba khách và các tài khoản demo."]] },
+    ["du_lieu_mau.py", "Dữ liệu mẫu mô phỏng cho bốn khách và các tài khoản demo."]] },
   { ten: "tro_ly_ai/  ·  phần dùng AI bên ngoài", phu: "cần khoá API; AI không tự tính số", tep: [
     ["nhan_dien.py", "Nhận diện mặt hàng bằng ảnh (đối chiếu với danh mục, tối đa 3 ứng viên, có ngưỡng “không nhận ra”) và giải thích khuyến nghị bằng lời."],
     ["tro_ly_web.py", "Trợ lý của bản web: vòng gọi công cụ cho người quản lý kho và admin, viết lại bản tin / tin nhắn. Không tự tính số, không tự ghi."],
-    ["tro_ly.py", "Đọc khoá API và mô hình, tạo kết nối, đổi lỗi API thành câu tiếng Việt. Dùng chung với bản phân tích cũ."]] },
+    ["ket_noi.py", "Đọc khoá API và mô hình, tạo kết nối, đổi lỗi API thành câu tiếng Việt."]] },
   { ten: "tinh_toan/  ·  lõi tính toán", phu: "numpy / pandas / scikit-learn, không phụ thuộc web, kiểm thử được riêng", tep: [
     ["du_bao_ai.py", "Dự báo theo mùa vụ: Gradient Boosting, so sánh WAPE ngoài mẫu với mô hình mùa vụ và trung bình, ước lượng phương sai."],
     ["khuyen_nghi.py", "SS, ROP, Q* có trần hạn dùng và ngân sách, ngày đặt muộn nhất, what-if mức yên tâm, đo CSL thực tế và fill rate bằng mô phỏng, ước lượng số ngày hàng về."],
     ["nganh.py", "Gói cấu hình ngành: lịch sự kiện, tham số mặc định, ràng buộc. Thêm ngành mới: thêm một mục vào GOI."],
     ["loi.py", "Lõi gốc: đọc và kiểm tra file doanh số, mô hình thống kê mùa vụ (Tết, Trung thu), mô phỏng tồn kho từng ngày."],
-    ["nhieu_mat_hang.py · so_ghi.py", "Phần của bản phân tích cũ (nhập gộp nhiều mặt hàng, ràng buộc vốn và sức chứa, sổ kiểm kho); bản web dùng lại bộ sinh nhu cầu ngẫu nhiên."]] },
+    ["nhieu_mat_hang.py", "Mô phỏng cả cửa hàng (nhập gộp, ràng buộc vốn và sức chứa) cho phần nghiên cứu; bản web dùng lại bộ sinh nhu cầu ngẫu nhiên."]] },
+  { ten: "nghien_cuu/  ·  mô phỏng cho bài thi", phu: "chạy bằng python -m nghien_cuu.pipeline, không cần máy chủ", tep: [
+    ["pipeline.py", "Sinh dữ liệu mô phỏng, so sánh các chính sách đặt hàng qua nhiều lần chạy, ghi bảng và hình vào output/."]] },
   { ten: "Nơi lưu dữ liệu", phu: "MongoDB database smartstock_ai · hoặc file du_lieu_cua_toi/smartstock.json khi MongoDB tắt", tep: [
     ["khach · tai_khoan · phien", "Khách của dịch vụ (gói, hạn), tài khoản (mật khẩu đã băm) và phiên đăng nhập."],
-    ["ma_moi · yeu_cau_thanh_toan · lien_he · ban_tin", "Mã mời chủ hàng, yêu cầu mua gói chờ xác nhận, liên hệ gói Doanh nghiệp, bản tin AI đã viết trong ngày."],
+    ["ma_moi · yeu_cau_thanh_toan · lien_he · ban_tin · luot_ai", "Mã mời chủ hàng, yêu cầu mua gói chờ xác nhận, liên hệ gói Doanh nghiệp, bản tin AI đã viết trong ngày, lượt AI theo tháng."],
+    ["nhat_ky · thong_bao · kiem_tra", "Nhật ký giao dịch (chỉ ghi thêm), thông báo theo vai trò, kết quả kiểm tra cuối ngày."],
     ["chu_hang · nha_cung_cap · mat_hang", "Danh mục của từng kho; mỗi mặt hàng ghi rõ của chủ hàng nào."],
     ["doanh_so · lo_hang · don_hang", "Số bán theo ngày, tồn kho theo lô có hạn dùng, đơn hàng và ngày hàng về."]] },
 ];

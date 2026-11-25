@@ -12,8 +12,8 @@ LUỒNG END-TO-END CHO CẢ CỬA HÀNG (nhiều mặt hàng thực phẩm, khô
                            số ngày vượt vốn / vượt sức chứa
 
 Chạy:
-  python pipeline.py
-  python pipeline.py --du-lieu ban_hang.csv --mat-hang mat_hang.csv --nguon nguon.csv --khu khu.csv --von 10000000
+  python -m nghien_cuu.pipeline            (chạy từ thư mục gốc dự án)
+  python -m nghien_cuu.pipeline --du-lieu ban_hang.csv --mat-hang mat_hang.csv --nguon nguon.csv --khu khu.csv --von 10000000
 """
 import argparse
 import json
@@ -27,14 +27,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from tinh_toan import loi
-from tinh_toan import nhieu_mat_hang as nm
+if __package__ in (None, ""):                      # chạy thẳng file: thêm thư mục gốc để import được tinh_toan
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from tinh_toan import loi  # noqa: E402
+from tinh_toan import nhieu_mat_hang as nm  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):          # console Windows (cp1252) không in được tiếng Việt
     sys.stdout.reconfigure(encoding="utf-8")
 plt.rcParams["font.family"] = "DejaVu Sans"
 THU_MUC = os.path.dirname(os.path.abspath(__file__))
-MAU = {"A": "#9aa5b1", "B": "#e0a030", "C": "#7aa6e0", "D": "#1f6feb"}
 
 # ----------------------------------------------------------------------------
 # BỘ SINH DỮ LIỆU MÔ PHỎNG (chỉ dùng khi không có dữ liệu thật)
@@ -380,12 +382,13 @@ def main():
         print(f"          → chọn hệ số can-order = {tot}")
     tao = None
     if a.hoc_lai and nguon_dl == "mo_phong":
-        def tao(r):
+        def _tao(r):
             ngay = pd.date_range("2023-01-01", "2024-12-31")
             rng_h = np.random.default_rng(5000 + r)
             bh_r = pd.DataFrame({m: sinh_nhu_cau(m, ngay, rng_h) for m in MAT_HANG_MO_PHONG}, index=ngay)
             return nm.ke_hoach(bh_r, mh, nguon, khu, so_ngay, xu_huong=a.xu_huong)
         print("          (--hoc-lai: mỗi lần lặp dùng một lịch sử và một bộ dự báo mới)")
+        tao = _tao
     df, mau, theo_mh, mpv = mo_phong_lap(kh, nguon_dl, a.so_lan, a.von, bo_ngay_dau=a.bo_ngay_dau, tao_ke_hoach=tao,
                                          ty_le_lifo=a.ty_le_lifo)
 

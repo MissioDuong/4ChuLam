@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Lõi tính toán dùng chung cho app.py và pipeline.py (không phụ thuộc Streamlit, để dễ kiểm thử).
+Lõi tính toán dùng chung cho bản web (qua khuyen_nghi.py, du_bao_ai.py) và nghien_cuu/pipeline.py; không phụ thuộc web, dễ kiểm thử.
 
 LUỒNG END-TO-END:
   dữ liệu bán hàng -> dự báo nhu cầu (thống kê mùa vụ) -> tồn kho an toàn, ROP, EOQ động
@@ -164,13 +164,6 @@ def chuan_hoa_ban_hang(df):
     if rong.index.min() < NGAY_DAU or rong.index.max() > NGAY_CUOI:
         canh_bao.append("Có ngày nằm ngoài 2018–2030; bảng ngày Tết/Trung thu của ứng dụng chỉ có trong khoảng này.")
     return rong, canh_bao
-
-
-def mau_ban_hang_csv():
-    d = pd.DataFrame({"ngay": ["2025-01-01"] * 2 + ["2025-01-02"] * 2 + ["2025-01-03"] * 2,
-                      "mat_hang": ["Kẹo dừa Bến Tre (gói 200g)", "Bánh pía (hộp)"] * 3,
-                      "so_luong_ban": [18, 10, 20, 9, 25, 14]})
-    return d.to_csv(index=False).encode("utf-8-sig")
 
 
 # ----------------------------------------------------------------------------

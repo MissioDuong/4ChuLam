@@ -68,7 +68,7 @@ def _don_da_ve(pv, hn, ma_ncc, cac_lan):
 
 
 def _kho_banh_keo(kho, hn):
-    import pipeline                                            # bộ sinh doanh số mô phỏng của dự án
+    from nghien_cuu import pipeline                            # bộ sinh doanh số mô phỏng của dự án
     pv = PhamVi(kho, "kho-ben-thanh")
     kho.them("khach", {"ma_kho": pv.ma_kho, "ten": "Kho bánh kẹo chợ Bến Thành", "chu": "Cô Lan", "nganh": "banh_keo", "goi": "nang_cao",
                        "ngay_bat_dau": _ngay(hn, -160), "ngay_het_han": _ngay(hn, 172), "da_nhac": None})

@@ -12,7 +12,7 @@ LLM không tự tính số: phần giải thích chỉ diễn đạt lại các 
 """
 import json
 
-from . import tro_ly as tl
+from . import ket_noi as tl
 
 NGUONG_TU_TIN = 0.80           # từ mức này app đề xuất ứng viên đầu; vẫn cần người dùng chạm xác nhận
 NGUONG_NHAN_RA = 0.40          # dưới mức này coi như không nhận ra
@@ -80,6 +80,11 @@ def giai_thich(so_lieu, client=None, mo_hinh=None):
             return {"san_sang": False, "loi": "Chưa cấu hình khoá API cho AI."}
         client, mo_hinh = tl.tao_client(key), mo_hinh or mo_hinh_cfg
     try:
-        return {"san_sang": True, "van_ban": tl.phan_tich(client, mo_hinh, "khuyến nghị đặt hàng của một mặt hàng", so_lieu)}
+        msgs = [{"role": "system", "content": "Bạn giải thích khuyến nghị nhập hàng cho người buôn bán nhỏ, tiếng Việt ngắn gọn. Chỉ dùng con số "
+                                              "có trong dữ liệu, không tự tính thêm; tránh thuật ngữ ROP, SS, EOQ, CSL."},
+                {"role": "user", "content": "Viết tối đa 6 gạch đầu dòng: điều đáng chú ý nhất, vì sao, việc nên làm cụ thể. Số liệu (hệ thống tính):\n"
+                                            + json.dumps(so_lieu, ensure_ascii=False, default=str)}]
+        r = client.chat.completions.create(model=mo_hinh, messages=msgs, max_completion_tokens=700)
+        return {"san_sang": True, "van_ban": (r.choices[0].message.content or "").strip()}
     except Exception as e:                                   # noqa: BLE001
         return {"san_sang": True, "loi": tl.loi_than_thien(e)}

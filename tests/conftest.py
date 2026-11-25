@@ -18,14 +18,14 @@ DU_LIEU_THU = os.path.join(THU_MUC, "du_lieu_thu")
 
 @pytest.fixture(scope="session")
 def ban_hang_mo_phong(tmp_path_factory):
-    import pipeline
+    from nghien_cuu import pipeline
     return pipeline.du_lieu_mo_phong(str(tmp_path_factory.mktemp("mp")))
 
 
 @pytest.fixture(scope="session")
 def bo_thu():
     """Bộ dữ liệu thử trong du_lieu_thu/: (doanh số, mặt hàng, nguồn, khu)."""
-    import pipeline
+    from nghien_cuu import pipeline
     bh, _ = loi.chuan_hoa_ban_hang(loi.doc_file(os.path.join(DU_LIEU_THU, "doanh_so_thu.csv")))
     mh = pipeline._doc_bang(os.path.join(DU_LIEU_THU, "mat_hang_thu.csv"), None, nm.COT_MAT_HANG)
     ng = pipeline._doc_bang(os.path.join(DU_LIEU_THU, "nguon_hang_thu.csv"), None, nm.COT_NGUON)

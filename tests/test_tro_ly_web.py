@@ -12,7 +12,7 @@ from may_chu import cong_cu_ai as cc
 from may_chu import dich_vu as dv
 from may_chu import du_lieu_mau, ung_dung
 from may_chu.kho_du_lieu import KhoTep, PhamVi
-from tro_ly_ai import tro_ly as tl
+from tro_ly_ai import ket_noi as tl
 from tro_ly_ai import tro_ly_web as tlw
 
 

@@ -1,25 +1,29 @@
 # AGENTS.md: đọc file này TRƯỚC mỗi lần chỉnh sửa hoặc chạy test
 
-**SmartStock AI** gợi ý nhập hàng cho tiểu thương bán hàng có hạn dùng, có mùa vụ: *còn bao nhiêu, có cần đặt không, đặt
-bao nhiêu, muộn nhất ngày nào*. Dự án có HAI giao diện dùng chung lõi `tinh_toan/`:
+**SmartStock AI** gợi ý nhập hàng cho **kho dịch vụ giữ hàng của nhiều tiểu thương** (hàng có hạn dùng, có mùa vụ): *còn bao
+nhiêu, có cần đặt không, đặt bao nhiêu, muộn nhất ngày nào*. Dự án gồm:
 
-- **Bản web V1.1** (chính): FastAPI `may_chu/` + giao diện `web/`, nhiều vai trò, lưu MongoDB. Xem **mục 0**.
-- **Bản phân tích cũ**: Streamlit `app.py` + `giao_dien/` (nhập gộp nhiều mặt hàng, mô phỏng, trợ lý AI). Xem mục 1–6.
+- **Ứng dụng web** (sản phẩm): FastAPI `may_chu/` + giao diện `web/`, nhiều vai trò, lưu MongoDB. Xem **mục 1**.
+- **Lõi tính toán** `tinh_toan/` (dự báo, SS / ROP / Q*, mô phỏng) và **tầng AI** `tro_ly_ai/` dùng cho ứng dụng web.
+- **Phần nghiên cứu** `nghien_cuu/` (mô phỏng so sánh chính sách, số liệu và hình cho bài thi). Xem mục 3.
+
+Bản Streamlit cũ (`app.py`, `giao_dien/`) đã bỏ ở V1.2; nếu cần xem lại thì lấy từ lịch sử git (commit `4a889b8`).
 
 | Cần biết | Đọc ở đâu |
 |---|---|
 | Cách làm việc, quy tắc, sửa gì ở đâu | file này |
+| Đặc tả sản phẩm, mô hình kinh doanh | [tai_lieu/DAC_TA_V1.1.md](tai_lieu/DAC_TA_V1.1.md) |
 | Thuật toán, tham số, kết quả số, lịch sử chỉnh sửa | [tai_lieu/DU_AN.md](tai_lieu/DU_AN.md) |
 | Cơ sở khoa học (tài liệu tham khảo) | [tai_lieu/NGHIEN_CUU_HANG_THUC_PHAM.md](tai_lieu/NGHIEN_CUU_HANG_THUC_PHAM.md) |
 | Cách chạy cho người dùng | [README.md](README.md) |
 
 ---
 
-## 0. Bản web SmartStock AI V1.1
+## 1. Ứng dụng web
 
-Đặc tả: [tai_lieu/DAC_TA_V1.1.md](tai_lieu/DAC_TA_V1.1.md). Chạy: `python -m uvicorn may_chu.ung_dung:app --port 8600`.
+Chạy: `python -m uvicorn may_chu.ung_dung:app --port 8600`.
 
-### 0.1 Sơ đồ tầng (tầng trên chỉ gọi tầng dưới)
+### 1.1 Sơ đồ tầng (tầng trên chỉ gọi tầng dưới)
 
 ```mermaid
 flowchart TD
@@ -49,15 +53,17 @@ flowchart TD
   API --> ND["tro_ly_ai/nhan_dien.py<br/>ảnh, giải thích"]
   API --> TLW["tro_ly_ai/tro_ly_web.py<br/>chat có công cụ, viết lại văn bản"]
   TLW --> TL
+  NC["nghien_cuu/pipeline.py<br/>mô phỏng cho bài thi"] --> LOI
+  DM --> NC
   DV --> DB1["tinh_toan/du_bao_ai.py"]
   DV --> KN["tinh_toan/khuyen_nghi.py"]
   DV --> NG["tinh_toan/nganh.py"]
   DB1 --> LOI["tinh_toan/loi.py"]
   KN --> LOI
-  ND --> TL["tro_ly_ai/tro_ly.py (khoá API)"]
+  ND --> TL["tro_ly_ai/ket_noi.py (khoá API, client, lỗi tiếng Việt)"]
 ```
 
-### 0.2 Luồng một yêu cầu "tổng quan kho"
+### 1.2 Luồng một yêu cầu "tổng quan kho"
 
 ```mermaid
 sequenceDiagram
@@ -76,7 +82,7 @@ sequenceDiagram
   A-->>W: JSON
 ```
 
-### 0.3 Vòng đời đơn hàng
+### 1.3 Vòng đời đơn hàng
 
 ```mermaid
 stateDiagram-v2
@@ -91,7 +97,7 @@ stateDiagram-v2
 ```
 Đơn ở `da_dat` / `ncc_xac_nhan` được tính là **hàng đang về**.
 
-### 0.4 Muốn sửa X thì vào đâu (bản web)
+### 1.4 Muốn sửa X thì vào đâu
 
 | Cần sửa | File / vị trí |
 |---|---|
@@ -125,15 +131,16 @@ stateDiagram-v2
 | Dữ liệu mẫu, tài khoản mẫu + mật khẩu demo, nâng cấp dữ liệu V1.1 | `may_chu/du_lieu_mau.py` (`DINH_DANH_DEMO`, `MAT_KHAU_DEMO`, `nang_cap`) |
 | Nhận diện ảnh: lời dặn, ngưỡng tự tin | `tro_ly_ai/nhan_dien.py` (`LOI_DAN`, `NGUONG_*`) |
 
-### 0.5 Quy tắc riêng của bản web
+### 1.5 Quy tắc của bản web
 
 - Phụ thuộc: `web → may_chu → tro_ly_ai → tinh_toan`. `tinh_toan/` không import `fastapi`; `dich_vu.py` không import `fastapi`
   (kiểm thử bằng hàm thường); `ung_dung.py` không chứa công thức.
 - **Cách ly dữ liệu**: tầng dịch vụ chỉ đọc / ghi qua `PhamVi(kho, ma_kho)`. Chỉ các chỗ sau được dùng kho dữ liệu trần: tài khoản
   (`xac_thuc`: đăng nhập, đăng ký, kiểm tra mã mời), quản trị (`goi_dich_vu`: khách, gia hạn, thanh toán, liên hệ, báo cáo thu nhập,
-  dữ liệu kho & chủ hàng — chỉ thông tin gói, tiền dịch vụ và SỐ ĐẾM / mức hoạt động; không trả số bán, giá, giá trị tồn)
-  và cổng nhà cung cấp (tra theo `ma_lien_ket`).
-- Chủ hàng chỉ được **xem** và chỉ thấy mặt hàng có `ma_chu_hang` của mình; quản trị bị chặn ở mọi đường dẫn số liệu kinh doanh.
+  dữ liệu kho & chủ hàng — chỉ thông tin gói, tiền dịch vụ và SỐ ĐẾM / mức hoạt động), `phe_duyet`, `thong_bao`, `nhat_ky`,
+  `kiem_tra` (admin xem mọi kho để duyệt, báo và kiểm tra) và cổng nhà cung cấp (tra theo `ma_lien_ket`).
+- Chủ hàng chỉ **xem** mặt hàng có `ma_chu_hang` của mình và chỉ **gửi yêu cầu** cho kho (`/api/yeu-cau-chu-hang`). Admin xem nhật ký và số
+  lượng xuất / nhập (để kiểm tra) nhưng không bao giờ thấy giá vốn, giá bán, giá trị tồn hay mật khẩu.
 - **Đăng nhập (V1.2)**: hai cổng tách riêng (`/api/dang-nhap` cho quản lý kho + chủ hàng, `/api/quan-tri/dang-nhap` cho admin). Mật khẩu
   chỉ lưu dạng băm (`xac_thuc.bam_mat_khau`); không bao giờ trả `mat_khau_bam` ra API. Tài khoản mẫu có `demo: True` và bị chặn khi
   `SMARTSTOCK_DEMO=0`. Hướng dẫn & sơ đồ chỉ có trong `MENU.chu_kho`.
@@ -142,176 +149,99 @@ stateDiagram-v2
   Giao diện ẩn / khoá theo `tt.toi.goi.tinh_nang` (`co()`, `khoa_goi()` trong `nen_tang.js`) nhưng máy chủ mới là nơi chặn thật.
 - **Trợ lý AI**: AI không tự ghi. Công cụ `de_xuat_*` chỉ trả thẻ; người dùng bấm Xác nhận thì giao diện gọi đường dẫn API thường
   (thêm đường dẫn mới cho thẻ đề xuất thì phải thêm vào `DUONG_DUOC_PHEP`). Công cụ admin chỉ đọc `goi_dich_vu`, không đọc số liệu kho.
-  Không có khoá / lỗi API: `tro_ly_web.viet_lai` trả câu mẫu, `tro_ly` trả `san_sang: False`.
+  Không có khoá / lỗi API: `tro_ly_web.viet_lai` trả câu mẫu, `tro_ly_web.tro_ly` trả `san_sang: False`.
 - Giao diện không tự tính công thức tồn kho: mọi con số và câu chữ đến từ API. Thuật ngữ kỹ thuật (ROP, SS, EOQ, CSL) chỉ hiện
   trong mục "Xem chi tiết"; ngoài đó dùng tên thường (mức báo đặt hàng, hàng dự phòng, mức yên tâm, số ngày hàng về).
 - Người dùng nhập sai: ném `dich_vu.LoiNhap("câu tiếng Việt")` → API trả 400 `{"loi": ...}` → giao diện hiện nguyên văn.
 - Ngày lưu dạng chuỗi `YYYY-MM-DD`. "Hôm nay" lấy từ `dich_vu.hom_nay()` (test đặt `SMARTSTOCK_HOM_NAY`).
 - Dữ liệu SmartStock ở MongoDB database `smartstock_ai` (đổi bằng `SMARTSTOCK_MONGO_URI`). Test và chạy thử dùng `KhoTep()` trong
   bộ nhớ hoặc `SMARTSTOCK_THU_MUC` tới thư mục tạm; **không** chạy `du_lieu_mau --lam-lai` trên dữ liệu thật khi chưa hỏi.
-- Test máy chủ không gọi dịch vụ AI thật (client giả, hoặc thay `tro_ly.doc_cau_hinh`).
+- Test máy chủ không gọi dịch vụ AI thật (client giả, hoặc thay `ket_noi.doc_cau_hinh`).
 - JavaScript thuần dạng module, không thêm thư viện ngoài hay bước build. Chèn dữ liệu vào HTML luôn qua hàm `e()` (thoát ký tự).
 - Sửa giao diện web thì mở app xem đúng màn hình đó, cả ở bề ngang di động (375 px).
 
 ---
 
-## 1. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
+---
 
-1. **Xác định chỗ sửa**: tra bảng ở mục 4 "Muốn sửa X thì vào đâu"; chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **176**).
-3. **Sửa** theo quy tắc ở mục 5 và 6. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần
-   (test và trợ lý AI gọi theo tên).
-4. **Thêm / cập nhật test** cho hành vi mới: thuật toán → `tests/test_<module>.py`; giao diện → `tests/test_giao_dien.py`.
-5. **Chạy lại toàn bộ test**: phải qua hết, số test không giảm. Nên chạy thêm `python -m pyflakes app.py may_chu tinh_toan
-   giao_dien tro_ly_ai tests` (nếu máy có pyflakes) để bắt import thừa.
-6. **Sửa giao diện thì mở app xem**: `streamlit run app.py`, xem đúng trang đã sửa (test khói chỉ bắt lỗi, không bắt
-   bố cục xấu). Chạy thử với sổ kiểm kho thì đặt `EOQ_THU_MUC_SO` tới thư mục tạm (mục 6).
-7. **Đổi kết quả số** (thuật toán, tham số mặc định, hằng như `HE_SO_CAN_ORDER`, `DUNG_TON_KHA_DUNG`): chạy
-   `python pipeline.py` (ghi `output/`) rồi cập nhật bảng kết quả trong `tai_lieu/DU_AN.md`.
-8. **Cập nhật tài liệu**: thêm một dòng vào "Lịch sử chỉnh sửa" của `tai_lieu/DU_AN.md`; đổi file / thư mục / trang thì
-   sửa mục 3–4 của file này; đổi cách chạy hoặc trang thì sửa `README.md`; đổi số test thì sửa số ở bước 2 và trong
-   `README.md`, `tai_lieu/DU_AN.md`.
-9. **Commit / push chỉ khi người dùng yêu cầu** (mục 7).
+## 2. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
+
+1. **Xác định chỗ sửa**: tra bảng 1.4 (ứng dụng web) hoặc 3.2 (lõi tính toán, nghiên cứu); chỉ mở file liên quan.
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **112**).
+3. **Sửa** theo quy tắc ở mục 1.5 và 4. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần (test, trợ lý AI và
+   giao diện gọi theo tên).
+4. **Thêm / cập nhật test** cho hành vi mới: `tests/test_<module>.py`.
+5. **Chạy lại toàn bộ test**: phải qua hết, số test không giảm. Chạy thêm `python -m pyflakes may_chu tinh_toan tro_ly_ai nghien_cuu tests`.
+6. **Sửa giao diện thì mở app xem** đúng màn hình đó, cả ở bề ngang 375 px (chạy thử với `SMARTSTOCK_THU_MUC` tới thư mục tạm).
+7. **Đổi kết quả số của phần nghiên cứu** (thuật toán, tham số mặc định, hằng như `HE_SO_CAN_ORDER`): chạy
+   `python -m nghien_cuu.pipeline` (ghi `nghien_cuu/output/`) rồi cập nhật bảng kết quả trong `tai_lieu/DU_AN.md`.
+8. **Cập nhật tài liệu**: thêm một dòng vào "Lịch sử chỉnh sửa" của `tai_lieu/DU_AN.md`; đổi file / thư mục thì sửa mục 1.4, 3 của
+   file này; đổi cách chạy hoặc màn hình thì sửa `README.md`; đổi số test thì sửa số ở bước 2 và trong `README.md`.
+9. **Commit / push chỉ khi người dùng yêu cầu** (mục 5).
 
 ### Checklist trước khi báo xong
 - [ ] `python -m pytest tests -q` qua hết, số test không giảm
-- [ ] Không vi phạm quy tắc phụ thuộc (mục 5); không có key / bí mật trong thay đổi
-- [ ] Đã mở app xem trang đã sửa (nếu sửa giao diện)
-- [ ] Số liệu trong `tai_lieu/DU_AN.md` khớp `output/` (nếu đổi thuật toán / tham số)
+- [ ] Không vi phạm chiều phụ thuộc (mục 1.5, 4); không có khoá / bí mật trong thay đổi
+- [ ] Đã mở app xem màn hình đã sửa (nếu sửa giao diện)
+- [ ] Số liệu trong `tai_lieu/DU_AN.md` khớp `nghien_cuu/output/` (nếu đổi thuật toán / tham số của phần nghiên cứu)
 - [ ] Đã ghi lịch sử trong `tai_lieu/DU_AN.md`; bản đồ code ở mục 3 còn đúng
 
-## 2. Lệnh
-
-```bash
-pip install -r requirements.txt
-python -m pytest tests -q                       # toàn bộ test (~20 giây), gồm test khói mọi trang và test MongoDB
-python -m pytest tests -q -k "not giao_dien"    # chỉ tầng tính toán + AI (~8 giây)
-python -m uvicorn may_chu.ung_dung:app --port 8600   # bản web V1.1, http://localhost:8600
-streamlit run app.py                            # bản phân tích cũ, http://localhost:8501
-python pipeline.py --so-lan 1 --out <thư_mục_tạm>   # chạy thử nhanh, KHÔNG ghi đè output/
-python pipeline.py                              # chạy đầy đủ, ghi kết quả chính thức vào output/
-```
-Trên Windows, nếu in tiếng Việt bị lỗi mã hoá: đặt `PYTHONIOENCODING=utf-8` trước lệnh.
-
-## 3. Bản đồ code
+## 3. Bản đồ code và lệnh
 
 ```
 aie_project/
 ├── AGENTS.md · CLAUDE.md  ← hướng dẫn cho agent (CLAUDE.md chỉ trỏ về file này)
 ├── README.md              ← giới thiệu + cách chạy (cho người)
-├── app.py                 ← ĐIỂM VÀO Streamlit: chỉ điều phối thứ tự dựng dữ liệu và chọn trang
-├── pipeline.py            ← ĐIỂM VÀO dòng lệnh: dữ liệu mô phỏng, mô phỏng lặp, xuất CSV/JSON/PNG vào output/
-├── web/ · may_chu/        ← BẢN WEB V1.1 (xem mục 0)
-├── tinh_toan/             ← TẦNG TÍNH TOÁN (thêm cho V1.1: du_bao_ai.py, khuyen_nghi.py, nganh.py; xem mục 0)
-│   ├── loi.py             │  đọc/chuẩn hoá doanh số; dự báo mùa vụ + dự báo khởi động; kiểm định; SS/ROP/EOQ; mô phỏng 1 mặt hàng
-│   ├── nhieu_mat_hang.py  │  hàng dễ hỏng (Q10, θ), nhập gộp can-order, ràng buộc vốn/sức chứa, kế hoạch hôm nay, mô phỏng cửa hàng
-│   └── so_ghi.py          │  sổ kiểm kho: suy ra lượng bán, ước lượng ban đầu, đọc/ghi sổ + thiết lập (MongoDB hoặc CSV)
-├── tro_ly_ai/
-│   └── tro_ly.py          │  cấu hình key, CongCu (công cụ đọc), BoSua (công cụ sửa có kiểm tra), tra_loi, phan_tich
-├── giao_dien/             ← TẦNG GIAO DIỆN (nơi duy nhất import streamlit)
-│   ├── cau_hinh.py        │  đường dẫn, noi_luu_so(), TRANG + hằng tên trang, NHOM (menu hai tầng), nguồn dữ liệu
-│   ├── kieu.py            │  CSS (bảng màu dịu, chữ lớn), kpi_hang, tieu_de, CAO_BIEU_DO, DONG_BANG, cao_bang
-│   ├── bieu_do.py         │  biểu đồ Altair dùng chung: duong, cot, ton_kho_rop (sơ đồ tồn kho có Reorder Point)
-│   ├── tien_ich.py        │  hàm tính có cache (du_bao, kiem_dinh, mo_phong), tien, ghep_bang, dat_bang / bang_sua
-│   ├── thanh_ben.py       │  điều hướng: thanh nhóm ngang + menu theo nhóm; khởi tạo cài đặt kế hoạch → ctx ban đầu
-│   ├── du_lieu.py         │  nạp doanh số (mô phỏng / sổ kiểm kho / file), khởi tạo bảng thiết lập khi đổi dữ liệu
-│   ├── khung_ai.py        │  cầu nối UI ↔ AI: tồn kho hiện tại, bối cảnh AI, AI sửa + hoàn tác, bieu_do_co_ai, hop_phan_tich
-│   ├── trang_hom_nay.py       │  Hằng ngày › Hôm nay
-│   ├── trang_nhap_lieu.py     │  Hằng ngày › Nhập dữ liệu (vẽ trước khi nạp dữ liệu)
-│   ├── trang_du_doan.py       │  Phân tích › Dự đoán
-│   ├── trang_bieu_do.py       │  Phân tích › Biểu đồ
-│   ├── trang_mo_phong.py      │  Phân tích › Mô phỏng
-│   ├── trang_mat_hang_kho.py  │  Thiết lập › Mặt hàng & kho (3 hàm: ve_thiet_lap, ve_han_dung, ve_ai_sua)
-│   ├── trang_ke_hoach.py      │  Thiết lập › Kế hoạch & vốn (vẽ trước khi nạp dữ liệu)
-│   ├── trang_tro_ly.py        │  Trợ giúp › Trợ lý AI
-│   └── trang_huong_dan.py     │  Trợ giúp › Hướng dẫn (nội dung tĩnh)
-├── tests/                 ← pytest: bản web (test_may_chu, test_tai_khoan, test_goi_dich_vu, test_tro_ly_web, test_nhat_ky_kiem_tra, test_khuyen_nghi), lõi (test_loi, test_nhieu_mat_hang, test_so_ghi, test_giai_doan_2..6), bản cũ (test_tro_ly, test_giao_dien)
-├── du_lieu_thu/           ← dữ liệu mẫu 8 mặt hàng cho người dùng tải lên VÀ cho test (không sửa tuỳ tiện)
-├── output/                ← kết quả pipeline.py; app đọc output/du_lieu_lich_su_mo_phong_2023_2024.csv làm dữ liệu dùng thử
-├── tai_lieu/              ← DAC_TA_V1.1.md (đặc tả bản web), DU_AN.md (hồ sơ dự án), NGHIEN_CUU_HANG_THUC_PHAM.md (tài liệu khoa học)
-├── du_lieu_cua_toi/       ← (KHÔNG có trong git) nơi lưu dự phòng dạng CSV khi MongoDB không chạy
-└── .streamlit/            ← config.toml (theme: màu, baseFontSize 18) · secrets.toml (API KEY, BÍ MẬT, không có trong git)
+├── web/                   ← giao diện: index.html, kieu.css, js/ (mỗi nhóm màn hình một file; xem sơ đồ 1.1)
+├── may_chu/               ← máy chủ FastAPI (xem sơ đồ 1.1)
+├── tinh_toan/             ← LÕI TÍNH TOÁN (không phụ thuộc web)
+│   ├── du_bao_ai.py       │  dự báo: Gradient Boosting vs thống kê mùa vụ vs trung bình, chọn theo WAPE ngoài mẫu; phương sai
+│   ├── khuyen_nghi.py     │  SS, ROP (theo phân bố lead time rời rạc), Q*, ngày đặt muộn nhất, what-if CSL, đo CSL thực tế
+│   ├── nganh.py           │  gói cấu hình ngành (lịch sự kiện, tham số mặc định)
+│   ├── loi.py             │  đọc / chuẩn hoá doanh số; dự báo mùa vụ; kiểm định; chính sách và mô phỏng một mặt hàng
+│   └── nhieu_mat_hang.py  │  hàng dễ hỏng, nhập gộp can-order, ràng buộc vốn / sức chứa, mô phỏng cả cửa hàng (phần nghiên cứu)
+├── tro_ly_ai/             ← TẦNG AI: ket_noi.py (khoá, client, lỗi) · tro_ly_web.py (trợ lý có công cụ) · nhan_dien.py (ảnh, giải thích)
+├── nghien_cuu/            ← PHẦN NGHIÊN CỨU: pipeline.py (dữ liệu mô phỏng, mô phỏng lặp, độ nhạy, hình) · output/ (kết quả chính thức)
+├── tests/                 ← pytest: bản web (test_may_chu, test_tai_khoan, test_goi_dich_vu, test_tro_ly_web, test_nhat_ky_kiem_tra),
+│                             lõi (test_khuyen_nghi, test_loi, test_nhieu_mat_hang, test_giai_doan_2..5)
+├── du_lieu_thu/           ← dữ liệu thử 8 mặt hàng cho tải lên VÀ cho test (không sửa tuỳ tiện)
+├── tai_lieu/              ← DAC_TA_V1.1.md (đặc tả), DU_AN.md (hồ sơ dự án), NGHIEN_CUU_HANG_THUC_PHAM.md (tài liệu khoa học)
+├── du_lieu_cua_toi/       ← (KHÔNG có trong git) nơi lưu dự phòng dạng JSON khi MongoDB không chạy
+└── .streamlit/secrets.toml ← OPENAI_API_KEY (BÍ MẬT, không có trong git; tên thư mục giữ từ bản cũ để khoá đã đặt vẫn dùng được)
 ```
 
-**Luồng `app.py` mỗi lần Streamlit chạy lại** (xem docstring đầu file):
-1. `thanh_ben.ve()` → `ctx` (trang, số ngày, vốn, AI). Trang **Nhập dữ liệu** và **Kế hoạch & vốn** vẽ ngay rồi dừng.
-2. `du_lieu.nap_ban_hang` + `khoi_tao_thiet_lap` → `ctx.ban_hang, canh_bao, ten_nguon, uoc_luong, ton_dem, skus, sig`.
-3. Trang **Mặt hàng & kho** vẽ các bảng thiết lập TRƯỚC khi đọc bảng (để sửa có hiệu lực ngay).
-4. Đọc + kiểm tra thiết lập → `ctx.mh, nguon, khu, loi_tl` (lỗi thì dừng).
-5. Dự báo + kế hoạch → `ctx.db, kh, info, bat_dau`.
-6. Vẽ trang đang chọn (bảng định tuyến cuối `app.py`).
+```bash
+pip install -r requirements.txt
+python -m pytest tests -q                                  # toàn bộ test (~50 giây)
+python -m uvicorn may_chu.ung_dung:app --port 8600         # ứng dụng web, http://localhost:8600
+python -m nghien_cuu.pipeline --so-lan 1 --out <thư_mục_tạm>   # chạy thử nhanh phần nghiên cứu, KHÔNG ghi đè output/
+python -m nghien_cuu.pipeline                              # chạy đầy đủ, ghi kết quả chính thức vào nghien_cuu/output/
+```
+Trên Windows, nếu in tiếng Việt bị lỗi mã hoá: đặt `PYTHONIOENCODING=utf-8` trước lệnh.
 
-## 4. Muốn sửa X thì vào đâu
+### 3.2 Muốn sửa X thì vào đâu (lõi tính toán, nghiên cứu)
 
 | Cần sửa | File / vị trí |
 |---|---|
-| Công thức dự báo, hệ số mùa vụ, bảng ngày Tết/Trung thu | `tinh_toan/loi.py` (`TET`, `TRUNG_THU`, `hoc_mua_vu`, `du_bao_nhu_cau`, `kiem_dinh_theo_mua`) |
-| Dự báo khi chưa đủ ngày đo, trộn ước lượng với số đo | `tinh_toan/loi.py` (`NGAY_DAY_DU`, `TRONG_SO_UOC_LUONG`, `du_bao_khoi_dong`) |
-| SS / ROP / EOQ một mặt hàng, trạng thái tồn kho | `tinh_toan/loi.py` (`chinh_sach`, `chinh_sach_eoq_tinh`, `trang_thai`) |
-| Mô phỏng tồn kho một mặt hàng (biểu đồ Reorder Point), ngày chạm ROP | `tinh_toan/loi.py` (`mo_phong`, `ngay_cham_diem_dat`) |
-| Hạn dùng theo nhiệt độ (Q10), hư hỏng θ, chi phí giữ | `tinh_toan/nhieu_mat_hang.py` (`han_dung_hieu_dung`, `chuan_bi`, `_tp`) |
-| Tham số mặc định mặt hàng / nguồn / khu | `tinh_toan/nhieu_mat_hang.py` (`_MH`, `_NGUON`, `_KHU`, `COT_*`) |
-| Nhập gộp, can-order, cắt theo vốn / sức chứa | `tinh_toan/nhieu_mat_hang.py` (`chu_ky_chung`, `dat_hang_gop`, `cat_theo_rang_buoc`, `HE_SO_CAN_ORDER`) |
-| Danh sách đi chợ hôm nay (nhiều lô) | `tinh_toan/nhieu_mat_hang.py` (`ke_hoach_hom_nay`, `gom_lo`) |
-| Mô phỏng cửa hàng, chi phí, CSL, chính sách A/B/C/D | `tinh_toan/nhieu_mat_hang.py` (`mo_phong_cua_hang`, `chi_phi_cua_hang`, `TEN_CS`, `CAU_HINH`) |
-| Suy ra lượng bán từ sổ kiểm kho, kiểm tra sổ / ước lượng | `tinh_toan/so_ghi.py` (`suy_ra_ban`, `bang_ban_hang`, `chuan_hoa_*`) |
-| Lưu sổ / thiết lập vào MongoDB hoặc CSV; chọn nơi lưu | `tinh_toan/so_ghi.py` (`doc_so`, `ghi_so`, `*_thiet_lap`, `_COLLECTION`) · `giao_dien/cau_hinh.py` (`noi_luu_so`, `MONGO_MAC_DINH`) |
-| Dữ liệu mô phỏng, mô phỏng lặp, độ nhạy, biểu đồ PNG, tham số dòng lệnh | `pipeline.py` |
-| Lời dặn hệ thống cho LLM, danh sách mô hình | `tro_ly_ai/tro_ly.py` (`HUONG_DAN`, `MO_HINH_GOI_Y`) |
-| Công cụ AI đọc số liệu / trường AI được phép sửa | `tro_ly_ai/tro_ly.py` (`CongCu`, `TRUONG_*`, `DINH_NGHIA_SUA`, `BoSua`) |
-| Menu, nhóm trang, thêm / đổi tên trang | `giao_dien/cau_hinh.py` (`TRANG`, hằng tên trang, `MO_TA_TRANG`, `NHOM`) + bảng định tuyến cuối `app.py` |
-| Màu, cỡ chữ, khung, thẻ KPI, chiều cao bảng / biểu đồ | `giao_dien/kieu.py` (`CSS`, `DONG_BANG`, `cao_bang`, `CAO_BIEU_DO`) · `.streamlit/config.toml` |
-| Kiểu biểu đồ (cỡ chữ trục, chú giải, sơ đồ Reorder Point) | `giao_dien/bieu_do.py` |
-| Ô "AI phân tích" bên cạnh biểu đồ / dưới bảng; AI sửa + hoàn tác | `giao_dien/khung_ai.py` (`bieu_do_co_ai`, `hop_phan_tich`, `chay_ai_sua`, `nut_hoan_tac`) |
-| Kiểm kho, ước lượng ban đầu, chọn nguồn dữ liệu, tải file doanh số | `giao_dien/trang_nhap_lieu.py` · `giao_dien/du_lieu.py` (`chon_nguon_du_lieu`, `khung_tai_doanh_so`, `nap_ban_hang`) |
-| Bảng "khi nào cần đặt hàng", giải thích điểm đặt hàng | `giao_dien/trang_du_doan.py` |
-| Số ngày kế hoạch, vốn, tuỳ chọn dự báo | `giao_dien/trang_ke_hoach.py` (giá trị ở `ss["so_ngay"]`, `ss["von"]`, `ss["dung_tkd"]`, `ss["xu_huong"]`) |
-| Nội dung một trang | `giao_dien/trang_<tên>.py` |
+| Công thức dự báo mùa vụ, bảng ngày Tết / Trung thu | `tinh_toan/loi.py` (`TET`, `TRUNG_THU`, `hoc_mua_vu`, `du_bao_nhu_cau`, `kiem_dinh_theo_mua`) |
+| Đọc / kiểm tra file doanh số người dùng tải lên | `tinh_toan/loi.py` (`chuan_hoa_ban_hang`) |
+| SS / ROP / EOQ dùng trong mô phỏng một mặt hàng, ngày chạm ROP | `tinh_toan/loi.py` (`chinh_sach`, `mo_phong`, `ngay_cham_diem_dat`) |
+| Hạn dùng theo nhiệt độ (Q10), hư hỏng θ, tham số mặc định mặt hàng / nguồn / khu | `tinh_toan/nhieu_mat_hang.py` (`han_dung_hieu_dung`, `_MH`, `_NGUON`, `_KHU`, `COT_*`) |
+| Nhập gộp, can-order, cắt theo vốn / sức chứa; mô phỏng cửa hàng, chính sách A/B/C/D | `tinh_toan/nhieu_mat_hang.py` (`dat_hang_gop`, `HE_SO_CAN_ORDER`, `mo_phong_cua_hang`, `TEN_CS`) |
+| Bộ sinh doanh số mô phỏng (cũng dùng cho dữ liệu mẫu của app) | `nghien_cuu/pipeline.py` (`sinh_nhu_cau`, `du_lieu_mo_phong`) |
+| Mô phỏng lặp, độ nhạy, biểu đồ PNG, tham số dòng lệnh | `nghien_cuu/pipeline.py` |
 
-## 5. Kiến trúc và quy tắc phụ thuộc (bắt buộc)
+## 4. Quy ước và ràng buộc
 
-```
-app.py ──► giao_dien/ ──► tro_ly_ai/ ──► tinh_toan/
-pipeline.py ─────────────────────────► tinh_toan/
-```
-- `tinh_toan/` **không** import `streamlit`, `openai`, `giao_dien`, `tro_ly_ai`; import nội bộ dùng tương đối (`from . import loi`).
-  `pymongo` chỉ được import bên trong hàm của `so_ghi.py` (app vẫn chạy khi không dùng MongoDB).
-- `tro_ly_ai/` **không** import `streamlit`. LLM **không tự tính số**: mọi con số đến từ hàm trong `tinh_toan/` qua công cụ
-  (function calling) hoặc qua dict số liệu do giao diện tính sẵn. Công cụ sửa phải kiểm tra hợp lệ, làm trên bản sao (`BoSua`).
-- `giao_dien/` là nơi duy nhất import `streamlit`. Mỗi trang là hàm `ve(ctx)`; dữ liệu dùng chung đi qua `ctx`
-  (`SimpleNamespace`: `trang, so_ngay, von, xu_huong, ai_key, ai_mo_hinh, ds_mo_hinh, file_ban, ban_hang, canh_bao, ten_nguon,
-  uoc_luong, ton_dem, skus, sig, mh, nguon, khu, loi_tl, db, kh, info, bat_dau`). Không dùng biến toàn cục giữa các trang.
-  Trang Nhập dữ liệu và Kế hoạch & vốn chỉ có các trường của điều hướng.
-- `app.py` chỉ điều phối; không viết nội dung trang vào đây.
-- Import từ thư mục gốc: `from tinh_toan import loi`, `from tinh_toan import nhieu_mat_hang as nm`, `from tro_ly_ai import tro_ly as tl`.
-
-## 6. Quy ước và ràng buộc
-
-**Giao diện**
-- `st.set_page_config` là lệnh Streamlit đầu tiên trong `app.py`. Không để chuỗi / biểu thức đứng một mình trong code giao
-  diện (Streamlit "magic" in ra màn hình); docstring là dòng đầu của hàm.
-- Gọi trang bằng tên hằng (`HOM_NAY`, `NHAP_LIEU`, `DU_DOAN`, `BIEU_DO`, `MO_PHONG`, `MAT_HANG_KHO`, `KE_HOACH`, `TRO_LY`,
-  `HUONG_DAN`), không dùng chỉ số. Thêm trang: thêm vào `TRANG`, `MO_TA_TRANG`, một nhóm trong `NHOM`, bảng định tuyến
-  `app.py`, file `trang_<tên>.py`. Nút menu có khoá `nav_<vị trí trong TRANG>`, nút nhóm `nhom_<vị trí trong NHOM>`.
-- Trong chữ hiển thị, nhắc trang bằng tên (ví dụ "trang **Mặt hàng & kho**"), không dùng emoji thay tên trang.
-- **Biểu đồ**: vẽ bằng `giao_dien/bieu_do.py` (`duong`, `cot`, `ton_kho_rop`), không dùng `st.line_chart` / `st.bar_chart`.
-  **Mỗi biểu đồ đặt trong `khung_ai.bieu_do_co_ai(ctx, tiêu đề, khoá, chủ đề, dict số liệu)`**: biểu đồ bên trái, ô AI bên
-  phải (màn hình < 1100 px thì xuống dưới). Dict số liệu là tóm tắt của CHÍNH biểu đồ đó (min, max, ngày, trung bình...).
-- **Bảng**: mọi `st.dataframe` / `st.data_editor` có `row_height=DONG_BANG`; bảng chỉ đọc có `height=cao_bang(số dòng)`
-  để không cắt dòng, không thừa chỗ. Bảng sửa được dùng `tien_ich.dat_bang` / `bang_sua` (giữ chỉnh sửa khi chuyển trang).
-- **Màu**: dùng biến CSS trong `kieu.py` (`--chu`, `--phu`, `--xanh`, `--do`, `--vang`, `--la`) và bảng màu đã có; không thêm
-  màu bão hoà mạnh hay chữ đen tuyền / nền trắng tinh (gây loá).
-- `key` widget phải duy nhất. Đổi giá trị widget từ code (AI sửa, hoàn tác) thì đặt cờ trong `st.session_state` rồi
-  `st.rerun()`, như `_cho_von`. Cài đặt kế hoạch là khoá thường `so_ngay`, `von`, `dung_tkd`, `xu_huong`; ô nhập dùng khoá `w_*`.
+**Chiều phụ thuộc** (bắt buộc): `web → may_chu → tro_ly_ai → tinh_toan`; `nghien_cuu → tinh_toan`; `may_chu.du_lieu_mau` được
+gọi `nghien_cuu.pipeline.sinh_nhu_cau`. `tinh_toan/` không import `fastapi`, `openai`, `may_chu`, `tro_ly_ai`; import nội bộ dùng
+tương đối (`from . import loi`). `tro_ly_ai/` không import `may_chu` (công cụ được truyền vào qua hàm `thuc_thi`).
 
 **Dữ liệu**
-- Không sửa `du_lieu_thu/` trừ khi được yêu cầu (test phụ thuộc). Không xoá `output/du_lieu_lich_su_mo_phong_2023_2024.csv`.
-- Sổ thật của người dùng: MongoDB `mongodb://127.0.0.1:27017/eoq_banh_keo` (đổi bằng `EOQ_MONGO_URI`), dự phòng
-  `du_lieu_cua_toi/` khi MongoDB tắt. **Không sửa, không xoá, không commit**. MongoDB trên máy còn database của dự án khác:
-  không đụng vào.
-- Test và chạy thử phải đặt `EOQ_THU_MUC_SO` tới thư mục tạm (khi có biến này app không đụng MongoDB). Test MongoDB dùng
-  database `eoq_banh_keo_pytest` và xoá sau khi chạy; tự bỏ qua khi không có MongoDB.
-- Chạy thử pipeline thì dùng `--out` tới thư mục tạm; chỉ ghi `output/` khi cố ý cập nhật kết quả chính thức.
+- Không sửa `du_lieu_thu/` trừ khi được yêu cầu (test phụ thuộc). Không xoá `nghien_cuu/output/` (kết quả đã dùng trong bài thi).
+- Dữ liệu thật ở MongoDB database `smartstock_ai`; dự phòng `du_lieu_cua_toi/` khi MongoDB tắt. **Không sửa, không xoá, không
+  commit**. MongoDB trên máy còn database của dự án khác (vd. `eoq_banh_keo` của bản cũ): không đụng vào.
+- Chạy thử phần nghiên cứu thì dùng `--out` tới thư mục tạm; chỉ ghi `nghien_cuu/output/` khi cố ý cập nhật kết quả chính thức.
 - Dữ liệu mẫu và tham số mặc định là **giả định minh hoạ**; không trình bày như số liệu thật.
 
 **Code**
@@ -323,12 +253,12 @@ pipeline.py ──────────────────────�
 - Tài liệu ngoài phạm vi code (bản Vòng 1, PDF thuyết minh, prompt nộp ban tổ chức, kết quả giai đoạn P0–P5) nằm trong
   `../aie_project_tai_lieu_ngoai_du_an.zip`; không giải nén lại vào dự án.
 
-## 7. Bảo mật và Git
+## 5. Bảo mật và Git
 
 - `.streamlit/secrets.toml` chứa OpenAI API key thật: **không đọc ra, không in, không chép** vào code, log, tài liệu, câu
-  trả lời hay commit. Code chỉ lấy key qua `tro_ly.doc_cau_hinh()`. Test **không gọi OpenAI thật** (dùng client giả như
-  `tests/test_tro_ly.py`, hoặc thay `tl.doc_cau_hinh` như `tests/test_giao_dien.py`).
-- Repo git riêng, nhánh `main`, remote `origin` = https://github.com/MissioDuong/Ai-project-inventory.
+  trả lời hay commit. Code chỉ lấy key qua `tro_ly_ai.ket_noi.doc_cau_hinh()`. Test **không gọi OpenAI thật** (client giả, hoặc
+  thay `ket_noi.doc_cau_hinh`).
+- Repo git riêng, nhánh làm việc `main` (đã gộp V1.2 trên máy, chưa đẩy lên GitHub), remote `origin` = https://github.com/MissioDuong/Ai-project-inventory.
 - Chỉ commit / push khi người dùng yêu cầu. Trước khi commit: chạy test; `git status` không có `secrets.toml`, `.env`,
   `du_lieu_cua_toi/`; `git grep --cached -nE "sk-[A-Za-z0-9_-]{20,}"` phải rỗng. Máy này có hook `.git/hooks/pre-commit`
   tự chặn commit chứa key hoặc file bí mật (hook không nằm trong repo, máy khác cần tự cài).
