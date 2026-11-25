@@ -109,9 +109,39 @@ def test_dang_ky_quan_ly_kho_tao_kho_dung_thu(c):
     assert toi["vai_tro"] == "chu_kho" and toi["goi"]["ma"] == "dung_thu" and toi["goi"]["con_ngay"] == 30
     assert "ai" in toi["goi"]["tinh_nang"]
     assert c.post("/api/dang-ky", json=d).json()["loi"].startswith("Email / số điện thoại này đã có")
-    h = tieu_de(r)
-    assert c.get("/api/tong-quan", headers=h).json()["kpi"]["so_mat_hang"] == 0     # kho mới, trống, không thấy kho khác
     assert dn(c, "0909111222", "matkhau123").status_code == 200
+
+
+def test_dang_ky_cho_duyet_admin_thay_thong_tin_roi_duyet(c):
+    d = {"ten": "Anh Ba", "ten_kho": "Kho anh Ba", "nganh": "banh_keo", "dinh_danh": "ba@vi-du.vn", "mat_khau": "matkhau123",
+         "dia_chi": "Quận 5, TP.HCM", "sdt_lien_he": "0909 222 333", "so_chu_hang_du_kien": "8"}
+    r = c.post("/api/dang-ky", json=d)
+    h, kho_moi = tieu_de(r), r.json()["tai_khoan"]["kho"]
+    assert kho_moi["trang_thai_duyet"] == "cho_duyet" and "chờ" in kho_moi["cau_chan"]
+    assert c.get("/api/tong-quan", headers=h).status_code == 403                          # chưa duyệt: chưa dùng được
+    assert c.get("/api/toi", headers=h).status_code == 200                                # nhưng vẫn xem được trạng thái
+    qt = tieu_de(c.post("/api/quan-tri/dang-nhap", json={"dinh_danh": "admin@smartstock.demo", "mat_khau": "admin1234"}))
+    tb = c.get("/api/thong-bao", headers=qt).json()
+    assert tb["can_xu_ly"]["cho_duyet"] >= 1 and any("Kho anh Ba" in x["tieu_de"] for x in tb["thong_bao"])
+    ds = {k["ma_kho"]: k for k in c.get("/api/quan-tri/tai-khoan", headers=qt).json()["kho"]}
+    k = ds[kho_moi["ma_kho"]]
+    assert (k["chu"], k["dinh_danh"], k["sdt_lien_he"], k["dia_chi"], k["so_chu_hang_du_kien"]) == \
+        ("Anh Ba", "ba@vi-du.vn", "0909222333", "Quận 5, TP.HCM", 8)
+    assert k["lan_dang_nhap_cuoi"] and "mat_khau_bam" not in str(ds)                     # admin không bao giờ thấy mật khẩu
+    duong = f"/api/quan-tri/tai-khoan/{kho_moi['ma_kho']}"
+    assert c.post(f"{duong}/khoa", headers=qt, json={"ly_do": "thử"}).status_code == 400  # chưa duyệt thì chưa khoá được
+    assert c.post(f"{duong}/tu-choi", headers=qt, json={}).status_code == 400              # từ chối phải có lý do
+    assert c.post(f"{duong}/duyet", headers=h).status_code == 403                          # người quản lý kho không tự duyệt
+    assert c.post(f"{duong}/duyet", headers=qt).json()["trang_thai_duyet"] == "da_duyet"
+    assert c.get("/api/tong-quan", headers=h).json()["kpi"]["so_mat_hang"] == 0           # kho mới, trống, không thấy kho khác
+    tb_kho = c.get("/api/thong-bao", headers=h).json()
+    assert tb_kho["chua_doc"] == 1 and tb_kho["thong_bao"][0]["tieu_de"] == "Tài khoản đã được duyệt"
+    assert c.post("/api/thong-bao/da-doc", headers=h, json={}).json()["so"] == 1 and c.get("/api/thong-bao", headers=h).json()["chua_doc"] == 0
+    assert c.post(f"{duong}/khoa", headers=qt, json={"ly_do": "Thông tin giả"}).status_code == 200
+    r = c.get("/api/tong-quan", headers=h)
+    assert r.status_code == 403 and "Thông tin giả" in r.json()["detail"]
+    hd = [x["hanh_dong"] for x in c.get(f"/api/lich-su?ma_kho={kho_moi['ma_kho']}", headers=qt).json()["dong"]]
+    assert {"dang_ky", "dang_nhap", "duyet_tai_khoan", "khoa_tai_khoan"} <= set(hd)
 
 
 def test_ma_moi_chu_hang_dung_mot_lan_dung_kho(c):

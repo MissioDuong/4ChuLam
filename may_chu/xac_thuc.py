@@ -127,7 +127,8 @@ def dang_nhap(kho, dinh_danh, mat_khau, cong="user"):
     if (cong == "quan_tri") != la_admin:                       # mỗi cổng chỉ nhận đúng loại tài khoản của nó
         raise dv.LoiNhap("Tài khoản admin hãy đăng nhập ở trang quản trị." if la_admin
                          else "Trang này chỉ dành cho admin. Hãy đăng nhập ở trang chính.")
-    kho.sua("tai_khoan", {"ma": tk["ma"]}, {"sai_lien_tiep": 0, "khoa_den": None})
+    kho.sua("tai_khoan", {"ma": tk["ma"]}, {"sai_lien_tiep": 0, "khoa_den": None, "lan_dang_nhap_cuoi": bg.isoformat(timespec="minutes")})
+    tk = dict(tk, lan_dang_nhap_cuoi=bg.isoformat(timespec="minutes"))
     token = secrets.token_urlsafe(24)
     kho.them("phien", {"token": token, "ma_tai_khoan": tk["ma"], "het_han": (bg + timedelta(days=NGAY_PHIEN)).isoformat()})
     return token, tk
@@ -167,17 +168,26 @@ def ds_tai_khoan_demo(kho):
 
 # ------------------------------------------------------------------ đăng ký
 def dang_ky_quan_ly_kho(kho, d, hn):
-    """Tự đăng ký: tạo một kho mới (gói Dùng thử) + tài khoản Người quản lý kho + bản ghi chủ hàng cho chính họ."""
+    """Tự đăng ký: tạo một kho mới ở trạng thái CHỜ DUYỆT (gói Dùng thử, 30 ngày tính lại từ ngày admin duyệt)
+    + tài khoản Người quản lý kho + bản ghi chủ hàng cho chính họ. Thông tin thêm để admin xét: địa chỉ kho, SĐT liên hệ,
+    số chủ hàng dự kiến (không bắt buộc ở máy chủ; form bắt nhập)."""
     ten, ten_kho = _ten(d.get("ten"), "họ tên"), _ten(d.get("ten_kho"), "tên kho / cửa hàng")
     ma_nganh = d.get("nganh") or nganh.MAC_DINH
     if ma_nganh not in nganh.GOI:
         raise dv.LoiNhap("Ngành hàng không có trong danh sách.")
     dd, mk = chuan_dinh_danh(d.get("dinh_danh")), _mat_khau_hop_le(d.get("mat_khau"))
     _chua_dung(kho, dd)
+    sdt = str(d.get("sdt_lien_he") or "").strip()
+    sdt = chuan_dinh_danh(sdt) if sdt else ""
+    if sdt and "@" in sdt:
+        raise dv.LoiNhap("SĐT liên hệ chưa đúng dạng.")
+    so_ch = d.get("so_chu_hang_du_kien")
+    so_ch = int(dv._so(so_ch, "Số chủ hàng dự kiến", 0, 1000, nguyen=True)) if so_ch not in (None, "") else None
     ma_kho, ma_ch, ma_tk = dv._ma("kho"), dv._ma("ch"), dv._ma("tk")
     kho.them("khach", {"ma_kho": ma_kho, "ten": ten_kho, "chu": ten, "nganh": ma_nganh, "goi": "dung_thu",
                        "ngay_bat_dau": dv.chuoi_ngay(hn), "ngay_het_han": dv.chuoi_ngay(hn + gdv.thoi_gian_dung_thu()),
-                       "da_nhac": None, "lien_he": dd})
+                       "da_nhac": None, "lien_he": dd, "trang_thai_duyet": "cho_duyet", "ngay_dang_ky": dv.chuoi_ngay(hn),
+                       "dia_chi": str(d.get("dia_chi") or "").strip()[:200], "sdt_lien_he": sdt, "so_chu_hang_du_kien": so_ch})
     kho.them("chu_hang", {"ma_kho": ma_kho, "ma": ma_ch, "ten": f"{ten_kho} (chủ kho)", "dien_thoai": ""})
     kho.them("tai_khoan", {"ma": ma_tk, "ten": ten, "vai_tro": "chu_kho", "ma_kho": ma_kho, "ma_chu_hang": ma_ch,
                            "dinh_danh": dd, "mat_khau_bam": bam_mat_khau(mk), "demo": False})

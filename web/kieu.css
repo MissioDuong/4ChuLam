@@ -228,3 +228,20 @@ td:first-child { min-width: 8.5rem; }
   .muc-yt { grid-template-columns: 1fr; }
 }
 .nhom-ch td { background: var(--chinh-nhat); color: var(--chinh-dam); font-size: .9rem; padding-top: .35rem; padding-bottom: .35rem; }
+
+/* ---------- chuông thông báo, lịch sử, kiểm tra, tài khoản bên mua ---------- */
+.nut-chuong { position: relative; font-size: 1rem; line-height: 1; }
+.dem-chuong { position: absolute; top: -.35rem; right: -.35rem; background: var(--do); color: #fff6f3; border-radius: 99px; font-size: .7rem;
+  padding: .05rem .35rem; font-weight: 700; }
+.tb-dong { border-bottom: 1px solid var(--vien); padding: .6rem .2rem; }
+.tb-dong[data-lk] { cursor: pointer; }
+.tb-dong.moi { background: var(--chinh-nhat); border-radius: 8px; padding: .6rem .5rem; }
+.tb-dong p { margin: .25rem 0 0; white-space: pre-line; font-size: .93rem; }
+.o-muc { text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.o-muc.chon { outline: 2px solid var(--chinh); }
+table.tt-tk td:first-child { color: var(--phu); width: 11rem; }
+.nhan-mau.nk-hang { color: var(--chinh-dam); background: var(--chinh-nhat); }
+.nhan-mau.nk-don { color: var(--cam); background: var(--cam-nen); }
+.nhan-mau.nk-goi { color: var(--xanh); background: var(--xanh-nen); }
+.nhan-mau.nk-danh_muc, .nhan-mau.nk-tai_khoan, .nhan-mau.nk-khac { color: var(--xam); background: var(--xam-nen); }
+.tb-dong small { display: block; }

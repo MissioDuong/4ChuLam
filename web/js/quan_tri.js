@@ -1,8 +1,12 @@
 // MÀN HÌNH ADMIN (bên bán dịch vụ SmartStock):
 //   ve_tong_quan  thu nhập bán dịch vụ (doanh thu định kỳ, đã thu theo tháng, theo gói), gia hạn, chi phí AI
 //   ve_du_lieu    dữ liệu từng kho (người quản lý kho) và từng chủ hàng (sạp): lọc, sắp xếp theo cột, tải CSV
-// Admin chỉ thấy tiền dịch vụ, ĐẾM và MỨC HOẠT ĐỘNG; không có số bán, giá vốn, giá bán hay giá trị tồn của khách.
-import { goi, e, so, tien, pt, ngay } from "./nen_tang.js";
+//   ve_kiem_tra   kiểm tra cuối ngày: điểm bất thường trong kho / hệ thống (luật tìm, AI tóm tắt) + báo cáo doanh số ngày (số lượng)
+//   ve_tai_khoan_kh  tài khoản bên mua: thông tin đăng ký, phê duyệt / từ chối / khoá / mở khoá, các tài khoản trong kho
+//   ve_thong_bao_qt  gửi thông báo cho mọi kho hoặc một kho, xem lại thông báo đã gửi
+// Tổng quan và Dữ liệu chỉ có tiền dịch vụ, ĐẾM và MỨC HOẠT ĐỘNG; báo cáo doanh số ngày có số lượng xuất / bán, không có tiền hàng.
+import { goi, e, so, tien, pt, ngay, thu, bao } from "./nen_tang.js";
+import { loc_kho } from "./lich_su.js";
 
 const TT_GOI = { het_han: ["m-do", "Đã hết hạn"], sap_het: ["m-cam", "Sắp hết hạn"], con_han: ["m-xanh", "Còn hạn"] };
 const nhan_tt = (t) => `<span class="nhan-mau ${TT_GOI[t][0]}">${TT_GOI[t][1]}</span>`;
@@ -179,7 +183,7 @@ export async function ve_du_lieu(el) {
           || `<tr><td colspan="${cot.length + 1}" class="phu">Không có dòng nào khớp bộ lọc.</td></tr>`}
       </table></div>
       <div class="bao tin" style="margin-top:1rem"><b>Quyền riêng tư:</b> màn hình này chỉ có số đếm (chủ hàng, mặt hàng, lô), số ngày có ghi số bán và tiền dịch vụ đã trả.
-        Số lượng bán, giá vốn, giá bán và giá trị tồn của khách là dữ liệu kinh doanh nhạy cảm: admin không xem được.
+        Giá vốn, giá bán và giá trị tồn của khách là dữ liệu kinh doanh nhạy cảm: admin không xem được. Số lượng xuất / nhập từng lần chỉ có ở Lịch sử giao dịch và báo cáo ngày, dùng để kiểm tra.
         <br><b>Đọc cột "Ghi số bán":</b> ghi đều (từ 20/30 ngày) thì khuyến nghị đáng tin; ghi thưa hoặc gần như bỏ là kho có nguy cơ không gia hạn, nên gọi hỗ trợ sớm.</div>`;
     el.querySelectorAll("[data-xem]").forEach((b) => (b.onclick = () => { loc.xem = b.dataset.xem; ve(); }));
     el.querySelectorAll("[data-sap]").forEach((b) => (b.onclick = () => {
@@ -199,4 +203,109 @@ export async function ve_du_lieu(el) {
     el.querySelector("[data-csv]").onclick = () => tai_csv(ds);
   };
   ve();
+}
+
+// ---------------------------------------------------------------- Kiểm tra cuối ngày
+const MAU_MUC = { nghiem_trong: "m-do", canh_bao: "m-cam", luu_y: "m-xam" };
+let muc_loc = "";
+
+export async function ve_kiem_tra(el) {
+  const d = await goi("/quan-tri/kiem-tra"), b = d.gan_nhat;
+  const ds = b ? b.phat_hien.filter((p) => !muc_loc || p.muc === muc_loc) : [];
+  el.innerHTML = `<h1>Kiểm tra cuối ngày</h1>
+    <p class="phu">Mỗi ngày lúc ${d.gio_tu_dong}h app tự rà soát dữ liệu mọi kho và hệ thống, tìm chỗ bất thường hoặc phi logic (bán khi sổ đã hết hàng, lô quá hạn còn trong sổ,
+      kiểm kho hụt nhiều, số bán tăng vọt, ghi số ban đêm, kho ngừng ghi, thanh toán lệch giá gói…). Luật trong code tìm từng điểm; AI chỉ viết đoạn tóm tắt.</p>
+    <div class="hang-nut"><button class="nut" id="chay_kt">Chạy kiểm tra ngay</button>${b ? `<span class="phu">Lần gần nhất: ${e(b.luc.slice(11, 16))} ngày ${ngay(b.ngay)} · ${e(b.nguoi_chay)}</span>` : ""}</div>
+    ${b ? `<div class="luoi kpi" style="margin-top:.75rem">${Object.entries(d.muc).map(([m, t]) => `<button class="the o-muc ${muc_loc === m ? "chon" : ""}" data-muc="${m}">
+        <div class="so" style="color:var(--${m === "nghiem_trong" ? "do" : m === "canh_bao" ? "cam" : "xam"})">${b.dem[m]}</div><div class="nhan">${e(t)}</div></button>`).join("")}</div>
+      <div class="the ban-tin" style="margin-top:.75rem"><h3>Tóm tắt ${b.nguon === "ai" ? "(AI viết từ danh sách bên dưới)" : "(câu mẫu)"}</h3><div class="van-ban">${e(b.tom_tat)}</div></div>
+      <h2>Điểm cần xem${muc_loc ? ` · ${e(d.muc[muc_loc])} <button class="nut phu2 nho" id="bo_loc">Xem tất cả</button>` : ""}</h2>
+      ${ds.length ? `<div class="the cuon" style="padding:.3rem .6rem"><table class="bang-sap"><tr><th>Mức</th><th>Kho</th><th>Chuyện gì</th><th>Nên làm</th></tr>
+        ${ds.map((p) => `<tr><td><span class="nhan-mau ${MAU_MUC[p.muc]}">${e(p.ten_muc)}</span></td><td>${e(p.ten_kho)}</td><td>${e(p.mo_ta)}</td><td><small>${e(p.goi_y)}</small></td></tr>`).join("")}
+      </table></div>` : `<div class="bao tin">Không có điểm nào${muc_loc ? " ở mức này" : ""}.</div>`}
+      <h2>Báo cáo doanh số ngày (số lượng xuất / bán)</h2>
+      <div class="the cuon" style="padding:.3rem .6rem"><table><tr><th>Kho</th><th class="so">Hôm qua</th><th class="so">So với TB 28 ngày</th><th class="so">Hôm nay (tới lúc chạy)</th><th>Bán chạy hôm qua</th></tr>
+        ${b.bao_cao.map((r) => `<tr><td><b>${e(r.ten_kho)}</b><br><small>${r.ghi_hom_qua}/${r.so_mat_hang} mặt hàng có ghi</small></td><td class="so">${so(r.hom_qua)}</td>
+          <td class="so">${r.so_voi_tb == null ? "–" : `${r.so_voi_tb >= 0 ? "▲" : "▼"} ${pt(Math.abs(r.so_voi_tb))}`}</td><td class="so">${so(r.hom_nay)}</td><td>${e(r.ban_chay.join(", ") || "–")}</td></tr>`).join("")
+          || `<tr><td colspan="5" class="phu">Chưa có kho nào có mặt hàng.</td></tr>`}</table></div>
+      <p class="phu">Chỉ có số lượng, không có giá vốn, giá bán hay tiền hàng của khách. Chi tiết từng thao tác ở màn hình <a href="#/lich-su">Lịch sử giao dịch</a>.</p>
+      ${d.lich_su.length > 1 ? `<details><summary>Các ngày trước</summary><table><tr><th>Ngày</th><th class="so">Nghiêm trọng</th><th class="so">Cảnh báo</th><th class="so">Lưu ý</th></tr>
+        ${d.lich_su.map((x) => `<tr><td>${ngay(x.ngay)}</td><td class="so">${x.dem.nghiem_trong}</td><td class="so">${x.dem.canh_bao}</td><td class="so">${x.dem.luu_y}</td></tr>`).join("")}</table></details>` : ""}`
+      : `<div class="bao tin" style="margin-top:.75rem">Chưa có lần kiểm tra nào. Bấm <b>Chạy kiểm tra ngay</b> để xem.</div>`}`;
+  el.querySelector("#chay_kt").onclick = async (ev) => {
+    ev.target.disabled = true; ev.target.textContent = "Đang kiểm tra…";
+    if (await thu(() => goi("/quan-tri/kiem-tra/chay", { method: "POST" }), "Đã kiểm tra xong")) window.dispatchEvent(new HashChangeEvent("hashchange"));
+    else { ev.target.disabled = false; ev.target.textContent = "Chạy kiểm tra ngay"; }
+  };
+  el.querySelectorAll("[data-muc]").forEach((o) => (o.onclick = () => { muc_loc = muc_loc === o.dataset.muc ? "" : o.dataset.muc; ve_kiem_tra(el); }));
+  el.querySelector("#bo_loc")?.addEventListener("click", () => { muc_loc = ""; ve_kiem_tra(el); });
+}
+
+// ---------------------------------------------------------------- Tài khoản bên mua & phê duyệt
+const MAU_DUYET = { cho_duyet: "m-cam", da_duyet: "m-xanh", tu_choi: "m-do", khoa: "m-do" };
+const TEN_VAI_TK = { chu_kho: "Quản lý kho", chu_hang: "Chủ hàng" };
+let loc_duyet = "";
+
+export async function ve_tai_khoan_kh(el) {
+  const d = await goi("/quan-tri/tai-khoan");
+  const dem = Object.fromEntries(Object.keys(d.ten_trang_thai).map((t) => [t, d.kho.filter((k) => k.trang_thai_duyet === t).length]));
+  const ds = d.kho.filter((k) => !loc_duyet || k.trang_thai_duyet === loc_duyet);
+  const gio = (s) => (s ? `${s.slice(11, 16)} ${ngay(s)}` : "chưa đăng nhập");
+  el.innerHTML = `<h1>Tài khoản & phê duyệt</h1>
+    <p class="phu">Mỗi kho là một bên mua dịch vụ. Kho tự đăng ký phải được duyệt mới dùng được; dùng thử ${30} ngày tính từ ngày duyệt. Mật khẩu không bao giờ hiện ở đây.</p>
+    <div class="the-tab">${[["", `Tất cả · ${d.kho.length}`], ...Object.entries(d.ten_trang_thai).map(([t, ten]) => [t, `${ten} · ${dem[t]}`])].map(([t, ten]) =>
+      `<button data-loc-duyet="${t}" class="${loc_duyet === t ? "chon" : ""}">${e(ten)}</button>`).join("")}</div>
+    ${ds.map((k) => `<div class="the tk-kh" data-kho="${e(k.ma_kho)}" style="margin-bottom:.75rem">
+      <div class="dau-the"><div><h3>${e(k.ten_kho)}</h3><small>${e(k.nganh)} · gói ${e(k.ten_goi)}, hết hạn ${ngay(k.ngay_het_han)}</small></div>
+        <span class="nhan-mau ${MAU_DUYET[k.trang_thai_duyet]}">${e(k.ten_trang_thai)}</span></div>
+      <table class="tt-tk"><tr><td>Người đăng ký</td><td><b>${e(k.chu)}</b> · ${e(k.dinh_danh || "–")}</td></tr>
+        <tr><td>SĐT liên hệ</td><td>${e(k.sdt_lien_he || "–")}</td></tr><tr><td>Địa chỉ kho</td><td>${e(k.dia_chi || "–")}</td></tr>
+        <tr><td>Chủ hàng dự kiến</td><td>${k.so_chu_hang_du_kien ?? "–"}</td></tr>
+        <tr><td>Đăng ký</td><td>${ngay(k.ngay_dang_ky)}${k.cho_ngay != null ? ` · <b style="color:var(--cam)">chờ ${k.cho_ngay} ngày</b>` : ""}${k.ngay_duyet ? ` · duyệt ${ngay(k.ngay_duyet)}` : ""}</td></tr>
+        <tr><td>Đăng nhập gần nhất</td><td>${gio(k.lan_dang_nhap_cuoi)}</td></tr>
+        ${k.ly_do ? `<tr><td>Lý do</td><td>${e(k.ly_do)}</td></tr>` : ""}</table>
+      <details><summary>${k.tai_khoan.length} tài khoản trong kho</summary><div class="cuon"><table><tr><th>Tên</th><th>Vai trò</th><th>Đăng nhập bằng</th><th>Đăng nhập gần nhất</th></tr>
+        ${k.tai_khoan.map((t) => `<tr><td>${e(t.ten)}${t.demo ? ' <span class="nhan-mau m-xam">mẫu</span>' : ""}${t.dang_bi_khoa_mat_khau ? ' <span class="nhan-mau m-cam">sai mật khẩu nhiều lần</span>' : ""}</td>
+          <td>${e(TEN_VAI_TK[t.vai_tro] || t.vai_tro)}${t.ten_chu_hang && t.vai_tro === "chu_hang" ? `<br><small>${e(t.ten_chu_hang)}</small>` : ""}</td><td>${e(t.dinh_danh || "–")}</td><td>${gio(t.lan_dang_nhap_cuoi)}</td></tr>`).join("")}</table></div></details>
+      <div class="hang-nut" style="margin-top:.6rem">${{
+        cho_duyet: `<button class="nut nho" data-viec="duyet">Duyệt</button><button class="nut nguy nho" data-viec="tu-choi">Từ chối</button>`,
+        tu_choi: `<button class="nut nho" data-viec="duyet">Duyệt lại</button>`,
+        da_duyet: `<button class="nut nguy nho" data-viec="khoa">Khoá tài khoản</button>`,
+        khoa: `<button class="nut nho" data-viec="mo-khoa">Mở khoá</button>` }[k.trang_thai_duyet]}
+        <a class="nut phu2 nho" href="#/lich-su" data-ls="${e(k.ma_kho)}">Lịch sử giao dịch</a></div></div>`).join("") || `<div class="the phu">Không có tài khoản nào.</div>`}`;
+  el.querySelectorAll("[data-loc-duyet]").forEach((b) => (b.onclick = () => { loc_duyet = b.dataset.locDuyet; ve_tai_khoan_kh(el); }));
+  el.querySelectorAll("[data-ls]").forEach((a) => (a.onclick = () => loc_kho(a.dataset.ls)));
+  el.querySelectorAll("[data-viec]").forEach((b) => (b.onclick = async () => {
+    const the = b.closest("[data-kho]"), k = d.kho.find((x) => x.ma_kho === the.dataset.kho), viec = b.dataset.viec;
+    let ly_do = "";
+    if (viec === "tu-choi" || viec === "khoa") {
+      ly_do = window.prompt(viec === "khoa" ? `Lý do khoá ${k.ten_kho} (khách sẽ thấy):` : `Lý do từ chối ${k.ten_kho} (khách sẽ thấy):`, "");
+      if (ly_do === null) return;
+    } else if (!window.confirm(viec === "duyet" ? `Duyệt ${k.ten_kho}? Khách được dùng ngay, dùng thử tính từ hôm nay.` : `Mở khoá ${k.ten_kho}?`)) return;
+    if (await thu(() => goi(`/quan-tri/tai-khoan/${k.ma_kho}/${viec}`, { method: "POST", body: { ly_do } }), "Đã cập nhật và báo cho khách")) {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));                 // vẽ lại cả trang để chuông và số trên menu cập nhật
+    }
+  }));
+}
+
+// ---------------------------------------------------------------- Gửi thông báo
+export async function ve_thong_bao_qt(el) {
+  const d = await goi("/quan-tri/thong-bao/da-gui");
+  el.innerHTML = `<h1>Gửi thông báo</h1>
+    <p class="phu">Thông báo hiện ở chuông 🔔 của người quản lý kho (chưa gửi email / Zalo). Thông báo về khách mới, thanh toán, kiểm tra cuối ngày và báo cáo doanh số tới chuông của bạn tự động.</p>
+    <div class="the"><form class="bieu-mau" id="f_tb" style="grid-template-columns:1fr">
+      <label class="o">Gửi tới<select name="doi_tuong"><option value="tat_ca">Tất cả kho</option>${d.kho.map((k) => `<option value="${e(k.ma_kho)}">${e(k.ten)}</option>`).join("")}</select></label>
+      <label class="o">Tiêu đề<input name="tieu_de" maxlength="150" required placeholder="Ví dụ: Lịch bảo trì tối thứ Bảy"></label>
+      <label class="o">Nội dung<textarea name="noi_dung" rows="4" maxlength="2000" required></textarea></label>
+      <div><button class="nut">Gửi thông báo</button></div></form></div>
+    <h2>Đã gửi (${d.thong_bao.length})</h2>
+    ${d.thong_bao.length ? `<div class="the cuon" style="padding:.3rem .6rem"><table><tr><th>Lúc</th><th>Gửi tới</th><th>Tiêu đề</th><th class="so">Đã đọc</th></tr>
+      ${d.thong_bao.map((x) => `<tr><td style="white-space:nowrap">${e(x.luc.slice(11, 16))} ${ngay(x.luc)}</td><td>${e(x.gui_toi)}</td><td><b>${e(x.tieu_de)}</b><br><small>${e(x.noi_dung)}</small></td>
+        <td class="so">${x.so_da_doc}</td></tr>`).join("")}</table></div>` : `<div class="the phu">Chưa gửi thông báo nào.</div>`}`;
+  const f = el.querySelector("#f_tb");
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const body = { doi_tuong: f.doi_tuong.value, tieu_de: f.tieu_de.value, noi_dung: f.noi_dung.value };
+    if (await thu(() => goi("/quan-tri/thong-bao", { method: "POST", body }))) { bao("Đã gửi thông báo"); ve_thong_bao_qt(el); }
+  };
 }

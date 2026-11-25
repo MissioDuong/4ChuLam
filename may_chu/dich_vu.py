@@ -272,8 +272,9 @@ def so_ban_ngay(pv, ngay):
     return ra
 
 
-def ghi_so_ban(pv, ngay, dong, hn, tru_ton=True):
-    """Ghi số bán cuối ngày. dong = [{ma, so_luong, het_hang}]. Ghi lại cùng ngày thì chỉ trừ tồn phần chênh lệch."""
+def ghi_so_ban(pv, ngay, dong, hn, tru_ton=True, thay_doi=None):
+    """Ghi số bán cuối ngày. dong = [{ma, so_luong, het_hang}]. Ghi lại cùng ngày thì chỉ trừ tồn phần chênh lệch.
+    thay_doi: danh sách để nhận từng dòng đã đổi (cho nhật ký): {mh, ngay, cu, moi, ton_truoc}."""
     ngay = doc_ngay(ngay)
     if ngay > hn:
         raise LoiNhap("Không ghi số bán cho ngày chưa tới.")
@@ -284,7 +285,10 @@ def ghi_so_ban(pv, ngay, dong, hn, tru_ton=True):
             continue
         sl = _so(d["so_luong"], f"Số bán của '{mh['ten']}'", 0)
         doc = _so_ban_doc(pv, mh["ma"])
-        chenh = sl - float(doc["chuoi"].get(k) or 0)
+        cu = doc["chuoi"].get(k)
+        chenh = sl - float(cu or 0)
+        if thay_doi is not None and (cu is None or abs(chenh) > 1e-9):
+            thay_doi.append({"mh": mh, "ngay": k, "cu": cu, "moi": sl, "ton_truoc": sum(b["so_luong"] for b in lo_cua(pv, mh["ma"]))})
         doc["chuoi"][k] = sl
         doc["het_hang"] = [x for x in doc["het_hang"] if x != k] + ([k] if d.get("het_hang") else [])
         _so_ban_ghi(pv, doc)

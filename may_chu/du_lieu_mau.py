@@ -6,10 +6,14 @@ Ba khách của dịch vụ:
   1. Kho bánh kẹo chợ Bến Thành: kho dịch vụ có 3 chủ hàng gửi hàng (ngành chính, 6 mặt hàng, ~2 năm doanh số)
   2. Sạp hoa tươi Đà Lạt: ngành thứ hai minh hoạ gói cấu hình ngành; có một mặt hàng mới chỉ có ước lượng ban đầu
   3. Tạp hoá chị Sáu: gói dùng thử đã hết hạn, chưa có dữ liệu (để minh hoạ dashboard gia hạn)
+  4. Kho gửi hàng chợ Kim Biên: vừa tự đăng ký, ĐANG CHỜ ADMIN DUYỆT (minh hoạ phê duyệt tài khoản)
+Kho bánh kẹo có sẵn nhật ký giao dịch 2 ngày gần nhất và vài điểm bất thường cố ý (bán khi sổ hết hàng, kiểm kho hụt lúc nửa đêm,
+lô quá hạn còn trong sổ) để minh hoạ trang Kiểm tra cuối ngày.
 
 Tài khoản mẫu (chỉ dùng được khi SMARTSTOCK_DEMO khác "0"); mật khẩu chung MAT_KHAU_DEMO, admin MAT_KHAU_ADMIN_DEMO:
   admin@smartstock.demo (admin) · lan@smartstock.demo (quản lý kho bánh kẹo) · hung@ / mai@smartstock.demo (chủ hàng)
   minh@smartstock.demo (quản lý sạp hoa, gói Cơ bản) · sau@smartstock.demo (quản lý tạp hoá, gói dùng thử đã hết hạn)
+  tam@smartstock.demo (quản lý kho chợ Kim Biên, đang chờ duyệt)
 
 Chạy `python -m may_chu.du_lieu_mau --lam-lai` để XOÁ dữ liệu SmartStock hiện có và nạp lại dữ liệu mẫu.
 """
@@ -23,14 +27,17 @@ from tinh_toan import loi
 from tinh_toan import nganh
 
 from . import dich_vu as dv
+from . import nhat_ky as nk
+from . import thong_bao as tbao
 from . import xac_thuc
 from .kho_du_lieu import PhamVi, mo_kho
 
 BANG = ["khach", "tai_khoan", "phien", "chu_hang", "nha_cung_cap", "mat_hang", "doanh_so", "lo_hang", "don_hang",
-        "ma_moi", "yeu_cau_thanh_toan", "lien_he", "ban_tin", "luot_ai"]
+        "ma_moi", "yeu_cau_thanh_toan", "lien_he", "ban_tin", "luot_ai", "nhat_ky", "thong_bao", "kiem_tra"]
 MAT_KHAU_DEMO, MAT_KHAU_ADMIN_DEMO = "demo1234", "admin1234"
 DINH_DANH_DEMO = {"qt-van-hanh": "admin@smartstock.demo", "ck-lan": "lan@smartstock.demo", "ch-hung": "hung@smartstock.demo",
-                  "ch-mai": "mai@smartstock.demo", "ck-minh": "minh@smartstock.demo", "ck-sau": "sau@smartstock.demo"}
+                  "ch-mai": "mai@smartstock.demo", "ck-minh": "minh@smartstock.demo", "ck-sau": "sau@smartstock.demo",
+                  "ck-tam": "tam@smartstock.demo"}
 
 
 @functools.lru_cache(maxsize=2)
@@ -78,7 +85,7 @@ def _kho_banh_keo(kho, hn):
         ("Bánh pía (hộp)", "hộp", "ch-hung", "ncc-lo-pia", 28000, 40000, 30, 1, [(26, 3), (40, 24)]),
         ("Kẹo lạc / kẹo mè xửng", "gói", "ch-hung", "ncc-dau-moi", 10000, 15000, 90, 10, []),
         ("Mứt Tết (hộp)", "hộp", "ch-mai", "ncc-dau-moi", 45000, 70000, 120, 1, [(14, 90)]),
-        ("Bánh trung thu (cái)", "cái", "ch-mai", "ncc-trung-thu", 60000, 95000, 60, 1, [(18, 9)]),
+        ("Bánh trung thu (cái)", "cái", "ch-mai", "ncc-trung-thu", 60000, 95000, 60, 1, [(18, 9), (5, -2)]),   # lô thứ hai đã quá hạn
     ]
     ngay = pd.date_range(hn - pd.Timedelta(days=750), hn - pd.Timedelta(days=1))
     rng = np.random.default_rng(42)
@@ -106,6 +113,36 @@ def _kho_banh_keo(kho, hn):
     _da_tra(pv, hn, [("DEMOBT01", "nang_cao", 1, -130, "mua_moi"), ("DEMOBT02", "nang_cao", 3, -100, "gia_han"),
                      ("DEMOBT03", "nang_cao", 6, -12, "gia_han")])
     kho.them("luot_ai", {"ma_kho": pv.ma_kho, "thang": dv.chuoi_ngay(hn)[:7], "so_luot": 37})
+    _nhat_ky_mau(kho, pv, hn, ma_theo_ten)
+
+
+def _nhat_ky_mau(kho, pv, hn, ma_theo_ten):
+    """Nhật ký 2 ngày gần nhất của kho bánh kẹo (mô phỏng): ghi xuất cuối ngày theo phiếu từng chủ hàng, nhập lô, đặt đơn,
+    và hai điểm bất thường cố ý: Kẹo lạc ghi bán khi sổ đã hết hàng, kiểm kho Bánh quy hụt nhiều lúc 22h47."""
+    lan = {"ma_tai_khoan": "ck-lan", "ten_nguoi": "Cô Lan", "vai_tro": "chu_kho"}
+    nguoi_lay = {"ch-lan": "Cô Lan", "ch-hung": "Anh Hùng", "ch-mai": "Chị Mai"}
+    for lui in (2, 1):
+        ngay = _ngay(hn, -lui)
+        for i, (ten, ma) in enumerate(ma_theo_ten.items()):
+            mh = pv.tim_mot("mat_hang", ma=ma)
+            sl = float((pv.tim_mot("doanh_so", ma_mat_hang=ma) or {}).get("chuoi", {}).get(ngay) or 0)
+            ton = sum(b["so_luong"] for b in pv.tim("lo_hang", ma_mat_hang=ma))
+            ton_truoc = ton if mh["ma_chu_hang"] == "ch-hung" and "lạc" in ten else ton + sl * lui
+            nk.ghi(kho, pv.ma_kho, lan, "xuat_ban", f"Ghi xuất / bán {dv._so_gon(sl)} {mh['don_vi']} {ten} ngày {dv.ngay_vn(ngay)} · người lấy hàng: "
+                   f"{nguoi_lay[mh['ma_chu_hang']]}", hn, luc_ghi=f"{ngay}T18:{10 + 3 * i:02d}:00", ma_mat_hang=ma, ten_mat_hang=ten,
+                   ma_chu_hang=mh["ma_chu_hang"], so_luong=sl,
+                   chi_tiet={"ngay_ban": ngay, "cu": None, "moi": sl, "tang": sl, "ton_truoc": ton_truoc, "nguoi_lay": nguoi_lay[mh["ma_chu_hang"]],
+                             "tru_ton": True})
+    pia = pv.tim_mot("mat_hang", ma=ma_theo_ten["Bánh pía (hộp)"])
+    nk.ghi(kho, pv.ma_kho, lan, "nhap_lo", "Nhập lô 40 hộp Bánh pía (hộp), hạn " + dv.ngay_vn(_ngay(hn, 24)), hn,
+           luc_ghi=f"{_ngay(hn, -1)}T09:15:00", ma_mat_hang=pia["ma"], ten_mat_hang=pia["ten"], ma_chu_hang="ch-hung", so_luong=40.0)
+    quy = pv.tim_mot("mat_hang", ma=ma_theo_ten["Bánh quy / bánh gạo (gói)"])
+    nk.ghi(kho, pv.ma_kho, lan, "sua_lo", "Sửa lô Bánh quy / bánh gạo (gói) từ 400 thành 320 gói", hn, luc_ghi=f"{_ngay(hn, -1)}T22:47:00",
+           ma_mat_hang=quy["ma"], ten_mat_hang=quy["ten"], ma_chu_hang="ch-lan", so_luong=320.0, chi_tiet={"cu": 400.0, "moi": 320.0})
+    nk.ghi(kho, pv.ma_kho, lan, "dat_don", "Đặt hàng Chợ đầu mối Bình Tây: 40 hộp Mứt Tết (hộp) · hẹn giao " + dv.ngay_vn(_ngay(hn, 1)), hn,
+           luc_ghi=f"{_ngay(hn, 0)}T08:30:00", cac_chu_hang=["ch-mai"])
+    tbao.gui(kho, "kho", "Gói Nâng cao đã được kích hoạt", "Đã nhận 2.694.000 đ (mã DEMOBT03). Hạn mới: " + dv.ngay_vn(_ngay(hn, 172)) + ".",
+             "goi", hn, ma_kho=pv.ma_kho, nguoi_gui="Nhóm vận hành SmartStock", lien_ket="#/goi")
 
 
 def _da_tra(pv, hn, ds):
@@ -160,6 +197,20 @@ def nap(kho, hn=None):
                        "ngay_bat_dau": _ngay(hn, -35), "ngay_het_han": _ngay(hn, -5), "da_nhac": None})
     kho.them("chu_hang", {"ma_kho": "kho-chi-sau", "ma": "ch-sau", "ten": "Tạp hoá chị Sáu", "dien_thoai": ""})
     _tai_khoan(kho, "ck-sau", "Chị Sáu", "chu_kho", "kho-chi-sau", "ch-sau")
+    # Kho vừa tự đăng ký hôm qua, đang chờ admin duyệt
+    kho.them("khach", {"ma_kho": "kho-kim-bien", "ten": "Kho gửi hàng chợ Kim Biên", "chu": "Anh Tâm", "nganh": "banh_keo", "goi": "dung_thu",
+                       "ngay_bat_dau": _ngay(hn, -1), "ngay_het_han": _ngay(hn, 29), "da_nhac": None, "trang_thai_duyet": "cho_duyet",
+                       "ngay_dang_ky": _ngay(hn, -1), "dia_chi": "Gần chợ Kim Biên, Quận 5, TP.HCM (địa chỉ mẫu)", "sdt_lien_he": "0900000001",
+                       "so_chu_hang_du_kien": 12, "lien_he": "tam@smartstock.demo"})
+    kho.them("chu_hang", {"ma_kho": "kho-kim-bien", "ma": "ch-tam", "ten": "Kho gửi hàng chợ Kim Biên (chủ kho)", "dien_thoai": ""})
+    _tai_khoan(kho, "ck-tam", "Anh Tâm", "chu_kho", "kho-kim-bien", "ch-tam")
+    tbao.gui(kho, "quan_tri", "Tài khoản mới chờ duyệt: Kho gửi hàng chợ Kim Biên",
+             "Anh Tâm · tam@smartstock.demo · liên hệ 0900000001 · dự kiến 12 chủ hàng.", "dang_ky", hn, lien_ket="#/tai-khoan-kh")
+    tbao.gui(kho, "quan_tri", "Yêu cầu thanh toán mới: Sạp hoa tươi Đà Lạt", "Gói Nâng cao 3 tháng · 1.347.000 đ · nội dung CK SS DEMO0001.",
+             "thanh_toan", hn, lien_ket="#/thanh-toan")
+    tbao.gui(kho, "tat_ca_kho", "Chào mừng tới SmartStock AI",
+             "Mỗi tối hãy ghi hàng xuất / bán theo phiếu từng chủ hàng để khuyến nghị nhập hàng luôn đúng. Cần hỗ trợ, trả lời thông báo này qua Zalo nhóm vận hành.",
+             "chung", hn, nguoi_gui="Nhóm vận hành SmartStock")
 
 
 def nang_cap(kho):

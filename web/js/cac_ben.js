@@ -59,7 +59,7 @@ export async function ve_quan_tri(el) {
           ${k.trang_thai !== "con_han" ? `<button class="nut phu2 nho" data-viec="soan">Soạn tin nhắc</button><button class="nut phu2 nho" data-viec="nhac">Đã nhắc</button>` : ""}</div></td></tr>`).join("")}
     </table></div>
     <p class="phu">Gia hạn tay dùng cho trường hợp đặc biệt (gói Doanh nghiệp đã ký hợp đồng, tặng thêm ngày). Khách tự mua thì xác nhận ở màn hình Thanh toán.</p>
-    <div class="bao tin" style="margin-top:1rem"><b>Quyền riêng tư:</b> màn hình này chỉ có thông tin gói dịch vụ và số lượng tài khoản, mặt hàng. Doanh số, tồn kho và giá của khách là dữ liệu nhạy cảm; admin không xem được.
+    <div class="bao tin" style="margin-top:1rem"><b>Quyền riêng tư:</b> màn hình này chỉ có thông tin gói dịch vụ và số lượng tài khoản, mặt hàng. Admin thấy số lượng hàng xuất / nhập trong nhật ký và báo cáo ngày để kiểm tra, nhưng không thấy giá vốn, giá bán hay giá trị tồn của khách.
       <br>Dữ liệu đang lưu ở: ${e(d.noi_luu)}.</div>`;
   el.querySelectorAll("[data-viec]").forEach((b) => (b.onclick = async () => {
     const tr = b.closest("tr"), ma = tr.dataset.kho, viec = b.dataset.viec;

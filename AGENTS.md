@@ -28,7 +28,8 @@ flowchart TD
     UD --> TK["js/tai_khoan.js<br/>đăng nhập, đăng ký, mã mời, bảng giá, gói dịch vụ"]
     UD --> TLJ["js/tro_ly.js<br/>trợ lý AI nổi, thẻ đề xuất"]
     UD --> CB["js/cac_ben.js<br/>chủ hàng, admin, nhà cung cấp"]
-    UD --> QTJ["js/quan_tri.js<br/>admin: tổng quan thu nhập, dữ liệu kho & chủ hàng"]
+    UD --> QTJ["js/quan_tri.js<br/>admin: tổng quan, kiểm tra cuối ngày, dữ liệu, phê duyệt, gửi thông báo"]
+    UD --> LSJ["js/lich_su.js + js/chuong.js<br/>lịch sử giao dịch, chuông thông báo"]
     UD --> HD["js/huong_dan.js<br/>hướng dẫn (chỉ quản lý kho)"]
     CKJ --> CT["js/chi_tiet.js + js/bieu_do.js"]
     CB --> CT
@@ -39,6 +40,7 @@ flowchart TD
     API["ung_dung.py<br/>đường dẫn + kiểm tra vai trò, gói"] --> XT["xac_thuc.py<br/>mật khẩu, phiên, đăng ký, mã mời"]
     API --> GDV["goi_dich_vu.py<br/>giá theo số chủ hàng, quyền theo gói, lượt AI, thanh toán, báo cáo admin"]
     API --> CC["cong_cu_ai.py<br/>công cụ AI + câu mẫu"]
+    API --> NK["nhat_ky.py · thong_bao.py · phe_duyet.py · kiem_tra.py<br/>nhật ký chỉ ghi thêm, thông báo, duyệt tài khoản, kiểm tra cuối ngày"]
     API --> DV["dich_vu.py<br/>nghiệp vụ, câu chữ"]
     CC --> DV
     DV --> KDL["kho_du_lieu.py<br/>PhamVi(ma_kho) → MongoDB / file"]
@@ -110,6 +112,10 @@ stateDiagram-v2
 | Cách đếm "chủ hàng đang gửi", kiểm giới hạn khi thêm / sửa mặt hàng | `goi_dich_vu.py` (`chu_hang_dang_gui`, `kiem_them_mat_hang`) |
 | Đếm và chặn lượt AI | `goi_dich_vu.py` (`luot_ai`, `tieu_luot_ai`) · `ung_dung.py` (`_tieu_luot_ai`, gọi ở chat, nhận diện, giải thích, bản tin, soạn tin) |
 | Trang admin Tổng quan thu nhập, Dữ liệu kho & chủ hàng | `goi_dich_vu.py` (`bao_cao_tong`, `du_lieu_khach`) · `web/js/quan_tri.js` |
+| Duyệt / từ chối / khoá tài khoản bên mua, thông tin admin thấy | `may_chu/phe_duyet.py` · chặn kho chưa duyệt ở `ung_dung.tai_khoan` (`tai_khoan_tho` cho /toi, thông báo) · `quan_tri.js` (`ve_tai_khoan_kh`) · `tai_khoan.js` (`ve_cho_duyet`) |
+| Nhật ký giao dịch: thêm việc mới cần ghi, ai xem được dòng nào | `may_chu/nhat_ky.py` (`TEN_HANH_DONG`, `NHOM`, `xem`) · gọi `_nk(...)` ngay sau thao tác trong `ung_dung.py` · `web/js/lich_su.js`. Không thêm hàm sửa / xoá nhật ký |
+| Thông báo (ai nhận gì) | `may_chu/thong_bao.py` · nơi gửi: `ung_dung.py` (đăng ký, thanh toán, duyệt…), `kiem_tra.chay` · chuông: `web/js/chuong.js` |
+| Luật kiểm tra cuối ngày, giờ chạy tự động | `may_chu/kiem_tra.py` (`_kho`, `_he_thong`, `bao_cao_ngay`) · luồng chạy ở `ung_dung._kiem_tra_tu_dong` (`SMARTSTOCK_GIO_KIEM_TRA`, tắt bằng `SMARTSTOCK_KIEM_TRA_TU_DONG=0`) |
 | Đường dẫn nào cần tính năng gì của gói | `may_chu/ung_dung.py` (`ghi("…")`, `dung("…")`) · menu: cột thứ 5 của `MENU` trong `web/js/ung_dung.js` |
 | Thanh toán: yêu cầu mua gói, admin xác nhận, tài khoản nhận tiền | `goi_dich_vu.py` (`tao_yeu_cau`, `xac_nhan_thanh_toan`, `thong_tin_chuyen_khoan`) · `cac_ben.js` (`ve_thanh_toan`) |
 | Trợ lý AI: lời dặn, danh sách công cụ | `tro_ly_ai/tro_ly_web.py` (`HE_THONG_KHO`, `HE_THONG_QUAN_TRI`, `CONG_CU_KHO`, `CONG_CU_QUAN_TRI`) |
@@ -152,7 +158,7 @@ stateDiagram-v2
 ## 1. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng ở mục 4 "Muốn sửa X thì vào đâu"; chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **167**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **173**).
 3. **Sửa** theo quy tắc ở mục 5 và 6. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần
    (test và trợ lý AI gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: thuật toán → `tests/test_<module>.py`; giao diện → `tests/test_giao_dien.py`.
@@ -219,7 +225,7 @@ aie_project/
 │   ├── trang_ke_hoach.py      │  Thiết lập › Kế hoạch & vốn (vẽ trước khi nạp dữ liệu)
 │   ├── trang_tro_ly.py        │  Trợ giúp › Trợ lý AI
 │   └── trang_huong_dan.py     │  Trợ giúp › Hướng dẫn (nội dung tĩnh)
-├── tests/                 ← pytest: bản web (test_may_chu, test_tai_khoan, test_goi_dich_vu, test_tro_ly_web, test_khuyen_nghi), lõi (test_loi, test_nhieu_mat_hang, test_so_ghi, test_giai_doan_2..6), bản cũ (test_tro_ly, test_giao_dien)
+├── tests/                 ← pytest: bản web (test_may_chu, test_tai_khoan, test_goi_dich_vu, test_tro_ly_web, test_nhat_ky_kiem_tra, test_khuyen_nghi), lõi (test_loi, test_nhieu_mat_hang, test_so_ghi, test_giai_doan_2..6), bản cũ (test_tro_ly, test_giao_dien)
 ├── du_lieu_thu/           ← dữ liệu mẫu 8 mặt hàng cho người dùng tải lên VÀ cho test (không sửa tuỳ tiện)
 ├── output/                ← kết quả pipeline.py; app đọc output/du_lieu_lich_su_mo_phong_2023_2024.csv làm dữ liệu dùng thử
 ├── tai_lieu/              ← DAC_TA_V1.1.md (đặc tả bản web), DU_AN.md (hồ sơ dự án), NGHIEN_CUU_HANG_THUC_PHAM.md (tài liệu khoa học)

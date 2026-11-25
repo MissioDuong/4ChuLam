@@ -51,7 +51,9 @@ flowchart LR
 | ① Người quản lý kho dịch vụ (khách trả tiền) | tự đăng ký (dùng thử 30 ngày), đăng nhập ở `#/dang-nhap` | ① Nhập liệu → ② Tình trạng kho (có bản tin hôm nay) → ③ Tình trạng hàng → ④ Khuyến nghị → ⑤ Đơn hàng · Chụp ảnh · Gói dịch vụ · Tài khoản · Hướng dẫn & sơ đồ · Trợ lý AI |
 | ② Chủ hàng gửi kho | đăng ký bằng mã mời của người quản lý kho, đăng nhập cùng form với ① | Hàng của tôi (chỉ xem, có hướng dẫn cơ bản) · Tài khoản |
 | ③ Nhà cung cấp | liên kết `#/ncc/<mã>`, không cần tài khoản | Xem đơn, xác nhận, báo ngày giao |
-| ④ Admin | đăng nhập riêng ở `#/quan-tri` | Tổng quan thu nhập · Dữ liệu kho & chủ hàng (lọc, sắp xếp, tải CSV) · Khách & gia hạn · Thanh toán & liên hệ · Tài khoản · Trợ lý AI (chỉ dữ liệu gói) |
+| ④ Admin | đăng nhập riêng ở `#/quan-tri` | Tổng quan thu nhập · Kiểm tra cuối ngày · Dữ liệu kho & chủ hàng (lọc, sắp xếp, tải CSV) · Tài khoản & phê duyệt · Khách & gia hạn · Thanh toán & liên hệ · Gửi thông báo · Lịch sử giao dịch · chuông thông báo · Trợ lý AI (chỉ dữ liệu gói) |
+
+Kho tự đăng ký phải được admin **duyệt** mới dùng được (dùng thử 30 ngày tính từ ngày duyệt). Mọi thao tác ghi dữ liệu vào **nhật ký chỉ ghi thêm** (ai, làm gì, lúc mấy giờ); người quản lý kho xem cả kho, chủ hàng xem phần hàng của mình. Mỗi ngày 21h app **kiểm tra** dữ liệu tìm điểm bất thường và gửi admin kèm báo cáo doanh số ngày (đổi giờ bằng `SMARTSTOCK_GIO_KIEM_TRA`, tắt bằng `SMARTSTOCK_KIEM_TRA_TU_DONG=0`).
 
 Trang **Hướng dẫn & sơ đồ** chỉ có ở người quản lý kho. Chủ hàng có hướng dẫn cơ bản ngay trên màn hình của họ.
 

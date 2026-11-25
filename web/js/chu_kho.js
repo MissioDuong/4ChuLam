@@ -170,6 +170,7 @@ async function tab_ban(o, lai) {
   o.innerHTML = `<div class="the"><div class="hang-nut"><label class="o">Ngày<input type="date" id="ngay_ban" value="${e(ngay_ban)}" max="${e(tt.toi.hom_nay)}" style="width:auto"></label>
       ${cac_ch.length > 1 ? `<label class="o">Phiếu của chủ hàng<select id="ch_ban" style="width:auto"><option value="">Tất cả chủ hàng</option>${cac_ch.map(([m, t]) =>
         `<option value="${e(m)}" ${ch_ban === m ? "selected" : ""}>${e(t)}</option>`).join("")}</select></label>` : ""}
+      <label class="o">Người lấy hàng (ghi vào lịch sử)<input id="nguoi_lay" maxlength="80" placeholder="${ch_ban ? "Ví dụ: chủ sạp hoặc người được nhờ" : "Tên người nhận hàng ra"}" style="width:auto"></label>
       <label class="hang-nut"><input type="checkbox" id="tru_ton" checked> Tự trừ tồn kho (lấy lô gần hết hạn trước)</label></div>
     ${cac_ch.length > 1 && chua_ghi ? `<p class="phu">${chua_ghi}/${cac_ch.length} chủ hàng còn mặt hàng chưa ghi ngày này. Ghi theo từng chủ hàng giống phiếu xuất kho: chọn chủ hàng, điền, lưu.</p>` : ""}
     <div class="cuon"><table><tr><th>Mặt hàng</th><th class="so">Tồn trong sổ</th><th>Đã xuất / bán</th><th>Hôm đó hết hàng?</th></tr>
@@ -184,7 +185,7 @@ async function tab_ban(o, lai) {
   if (chon_ch) chon_ch.onchange = () => { ch_ban = chon_ch.value; lai(); };
   o.querySelector("#luu_ban").onclick = async () => {
     const dong = [...o.querySelectorAll("tr[data-ma]")].map((tr) => ({ ma: tr.dataset.ma, so_luong: tr.querySelector("input[type=number]").value, het_hang: tr.querySelector("input[type=checkbox]").checked }));
-    const r = await thu(() => goi("/so-ban", { method: "POST", body: { ngay: ngay_ban, dong, tru_ton: o.querySelector("#tru_ton").checked } }));
+    const r = await thu(() => goi("/so-ban", { method: "POST", body: { ngay: ngay_ban, dong, tru_ton: o.querySelector("#tru_ton").checked, nguoi_lay: o.querySelector("#nguoi_lay").value } }));
     if (r) { bao(`Đã lưu ${r.so_dong} dòng. Khuyến nghị sẽ được tính lại.`); lai(); }
   };
 }

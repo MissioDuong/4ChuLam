@@ -10,6 +10,8 @@ import * as huong_dan from "./huong_dan.js";
 import * as tai_khoan from "./tai_khoan.js";
 import * as tro_ly from "./tro_ly.js";
 import * as quan_tri from "./quan_tri.js";
+import * as lich_su from "./lich_su.js";
+import * as chuong from "./chuong.js";
 
 // Mỗi mục: [mã trang, tên, số bước hoặc biểu tượng, hàm vẽ, tính năng cần có trong gói (nếu có)]
 export const MENU = {
@@ -21,17 +23,20 @@ export const MENU = {
       ["khuyen-nghi", "Khuyến nghị đặt hàng", 4, chu_kho.ve_khuyen_nghi],
       ["don", "Đơn hàng", 5, chu_kho.ve_don, "don_hang"],
     ] },
-    { nhom: "Công cụ", muc: [["anh", "Chụp ảnh nhận diện", "📷", chu_kho.ve_anh, "ai"]] },
+    { nhom: "Công cụ", muc: [["anh", "Chụp ảnh nhận diện", "📷", chu_kho.ve_anh, "ai"], ["lich-su", "Lịch sử giao dịch", "🕘", lich_su.ve]] },
     { nhom: "Tài khoản", muc: [["goi", "Gói dịch vụ", "★", tai_khoan.ve_goi], ["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
     { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn & sơ đồ", "?", huong_dan.ve]] },
   ],
   chu_hang: [
-    { nhom: "Hàng gửi kho", muc: [["hang-cua-toi", "Hàng của tôi", 1, cac_ben.ve_chu_hang]] },
+    { nhom: "Hàng gửi kho", muc: [["hang-cua-toi", "Hàng của tôi", 1, cac_ben.ve_chu_hang], ["lich-su", "Lịch sử hàng của tôi", 2, lich_su.ve]] },
     { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
   ],
   quan_tri: [
-    { nhom: "Quản lý tổng", muc: [["tong-quan", "Tổng quan thu nhập", 1, quan_tri.ve_tong_quan], ["du-lieu", "Dữ liệu kho & chủ hàng", 2, quan_tri.ve_du_lieu]] },
-    { nhom: "Vận hành dịch vụ", muc: [["khach", "Khách & gia hạn", 3, cac_ben.ve_quan_tri], ["thanh-toan", "Thanh toán & liên hệ", 4, cac_ben.ve_thanh_toan]] },
+    { nhom: "Quản lý tổng", muc: [["tong-quan", "Tổng quan thu nhập", 1, quan_tri.ve_tong_quan], ["kiem-tra", "Kiểm tra cuối ngày", 2, quan_tri.ve_kiem_tra],
+      ["du-lieu", "Dữ liệu kho & chủ hàng", 3, quan_tri.ve_du_lieu]] },
+    { nhom: "Vận hành dịch vụ", muc: [["tai-khoan-kh", "Tài khoản & phê duyệt", 4, quan_tri.ve_tai_khoan_kh], ["khach", "Khách & gia hạn", 5, cac_ben.ve_quan_tri],
+      ["thanh-toan", "Thanh toán & liên hệ", 6, cac_ben.ve_thanh_toan], ["thong-bao", "Gửi thông báo", 7, quan_tri.ve_thong_bao_qt],
+      ["lich-su", "Lịch sử giao dịch", 8, lich_su.ve]] },
     { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
   ],
 };
@@ -64,6 +69,10 @@ async function ve() {
     if (trang !== "dang-nhap") return di_toi("dang-nhap");
     return tai_khoan.ve_dang_nhap(goc, sau_khi_vao);
   }
+  if (tt.toi.kho && tt.toi.kho.trang_thai_duyet && tt.toi.kho.trang_thai_duyet !== "da_duyet") {
+    tro_ly.go();
+    return tai_khoan.ve_cho_duyet(goc, dang_xuat);
+  }
   const menu = MENU[tt.toi.vai_tro];
   const muc = menu.flatMap((n) => n.muc).find((m) => m[0] === trang);
   if (!muc) return di_toi(trang === "bang-gia" && tt.toi.vai_tro === "chu_kho" ? "goi" : TRANG_DAU[tt.toi.vai_tro]);
@@ -74,14 +83,13 @@ async function ve() {
     : kho && tt.toi.vai_tro === "chu_hang" && kho.con_ngay < 0 ? `<div class="bao canh">Gói dịch vụ của kho đã hết hạn: số liệu có thể chưa được cập nhật.</div>` : "";
   goc.innerHTML = `<div class="khung">
     <header class="dau ${tt.toi.vai_tro === "quan_tri" ? "dau-qt" : ""}"><span class="ten">SmartStock AI</span><span class="vai">${e(tt.toi.ten_vai_tro)}</span><span class="gian"></span>
-      <span class="ai">${e(tt.toi.ten)}${kho ? `<br><small>${e(kho.ten)} · gói ${e(kho.ten_goi)}</small>` : ""}</span><button id="dang_xuat">Đăng xuất</button></header>
+      <span class="ai">${e(tt.toi.ten)}${kho ? `<br><small>${e(kho.ten)} · gói ${e(kho.ten_goi)}</small>` : ""}</span>
+      ${tt.toi.vai_tro !== "chu_hang" ? `<button id="chuong" class="nut-chuong" aria-label="Thông báo">🔔<span class="dem-chuong" hidden></span></button>` : ""}<button id="dang_xuat">Đăng xuất</button></header>
     <div class="giua"><nav class="menu" aria-label="Màn hình">${menu.map((n) => `<span class="nhan-nhom">${e(n.nhom)}</span>` + n.muc.map((m) =>
-      `<a href="#/${m[0]}" class="${m[0] === trang ? "chon" : ""} ${m[4] && !tinh_nang.includes(m[4]) ? "khoa" : ""}"><span class="buoc">${m[2]}</span>${e(m[1])}${m[4] && !tinh_nang.includes(m[4]) ? ` <span class="o-khoa" title="Không có trong gói hiện tại">🔒</span>` : ""}</a>`).join("")).join("")}</nav>
+      `<a href="#/${m[0]}" data-trang="${m[0]}" class="${m[0] === trang ? "chon" : ""} ${m[4] && !tinh_nang.includes(m[4]) ? "khoa" : ""}"><span class="buoc">${m[2]}</span>${e(m[1])}${m[4] && !tinh_nang.includes(m[4]) ? ` <span class="o-khoa" title="Không có trong gói hiện tại">🔒</span>` : ""}</a>`).join("")).join("")}</nav>
     <main class="than" id="than">${canh_bao_goi}<div id="noi_dung"><p class="phu">Đang tải…</p></div></main></div></div>`;
-  document.getElementById("dang_xuat").onclick = async () => {
-    await thu(() => goi("/dang-xuat", { method: "POST" }));
-    dat_token(null); tt.toi = null; tro_ly.go(); di_toi("dang-nhap");
-  };
+  document.getElementById("dang_xuat").onclick = dang_xuat;
+  chuong.gan(document.getElementById("chuong"));
   tro_ly.gan(tt.toi);
   const noi_dung = document.getElementById("noi_dung");
   try {
@@ -90,6 +98,11 @@ async function ve() {
     if (x.ma === 401) { dat_token(null); tt.toi = null; return ve(); }
     noi_dung.innerHTML = `<div class="bao loi">${e(x.message)}${x.can_nang_cap ? ` <a href="#/goi">Xem gói dịch vụ →</a>` : ""}</div>`;
   }
+}
+
+async function dang_xuat() {
+  await thu(() => goi("/dang-xuat", { method: "POST" }));
+  dat_token(null); tt.toi = null; tro_ly.go(); di_toi("dang-nhap");
 }
 
 /** Sau khi mua gói / admin xác nhận, đọc lại thông tin tài khoản (gói, tính năng) rồi vẽ lại. */

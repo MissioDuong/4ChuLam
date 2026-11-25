@@ -2,6 +2,7 @@
 //   Trang công khai (chưa đăng nhập): ve_dang_nhap (user: quản lý kho + chủ hàng), ve_dang_nhap_admin (đường dẫn riêng #/quan-tri),
 //     ve_dang_ky (người quản lý kho tự đăng ký → gói Dùng thử), ve_dang_ky_moi (chủ hàng đăng ký bằng mã mời), ve_bang_gia
 //   Trang trong app: ve_goi (người quản lý kho: gói hiện tại, mua / gia hạn bằng chuyển khoản), ve_tai_khoan (đổi mật khẩu)
+//   ve_cho_duyet: kho chưa được admin duyệt / bị từ chối / bị khoá: chỉ thấy lời báo, thông báo và nút đăng xuất
 import { tt, goi, dat_token, e, tien, ngay, thu, bao, doc_bieu_mau } from "./nen_tang.js";
 
 /** Khung chung của trang công khai: thanh trên có Bảng giá / Đăng nhập. */
@@ -69,17 +70,41 @@ export async function ve_dang_ky(goc, sau) {
   let d = { nganh: [], ngay_dung_thu: 30 };
   try { d = await goi("/demo"); } catch { /* vẫn cho đăng ký với ngành mặc định */ }
   const m = khung(goc, `<div class="the dn-the"><h1>Đăng ký người quản lý kho</h1>
-      <p class="phu">Tạo kho của bạn và dùng thử <b>miễn phí ${d.ngay_dung_thu} ngày</b> với đủ tính năng gói Nâng cao. Không cần thẻ ngân hàng.</p>
-      <form id="f_dk" class="dn-form">${o("Họ tên", "ten", 'autocomplete="name" required')}${o("Tên kho / cửa hàng", "ten_kho", 'required placeholder="Ví dụ: Sạp bánh kẹo cô Lan"')}
+      <p class="phu">Tạo kho của bạn và dùng thử <b>miễn phí ${d.ngay_dung_thu} ngày</b> với đủ tính năng gói Nâng cao. Không cần thẻ ngân hàng.
+        Nhóm vận hành <b>duyệt tài khoản</b> trong khoảng 1 ngày làm việc; ngày dùng thử tính từ lúc được duyệt.</p>
+      <form id="f_dk" class="dn-form">${o("Họ tên", "ten", 'autocomplete="name" required')}${o("Tên kho", "ten_kho", 'required placeholder="Ví dụ: Kho gửi hàng chợ Bến Thành"')}
+        ${o("Địa chỉ kho", "dia_chi", 'required maxlength="200" placeholder="Số nhà, đường, quận, tỉnh / thành"')}
+        ${o("Số điện thoại liên hệ", "sdt_lien_he", 'required inputmode="tel" autocomplete="tel"')}
+        ${o("Số chủ hàng (sạp) dự kiến gửi hàng", "so_chu_hang_du_kien", 'type="number" min="0" max="1000" inputmode="numeric" required')}
         <label class="o">Ngành hàng<select name="nganh">${d.nganh.map((n) => `<option value="${e(n.ma)}">${e(n.ten)}</option>`).join("") || `<option value="banh_keo">Bánh kẹo</option>`}</select></label>
-        ${O_DINH_DANH}${O_MAT_KHAU_MOI}<button class="nut">Tạo kho và bắt đầu dùng thử</button></form>
+        ${O_DINH_DANH}${O_MAT_KHAU_MOI}<button class="nut">Gửi đăng ký</button></form>
       <div class="dn-lk"><a href="#/dang-nhap">Đã có tài khoản? Đăng nhập</a><a href="#/bang-gia">Xem bảng giá</a></div></div>`);
   const f = m.querySelector("#f_dk");
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     const kq = await thu(() => goi("/dang-ky", { method: "POST", body: doc_bieu_mau(f) }));
-    if (kq) { bao("Đã tạo kho. Bắt đầu bằng việc thêm nhà cung cấp và mặt hàng ở màn hình Nhập liệu."); vao_app(kq, () => sau("huong-dan")); }
+    if (kq) { bao("Đã gửi đăng ký. Nhóm vận hành sẽ duyệt trong khoảng 1 ngày làm việc."); vao_app(kq, () => sau()); }
   };
+}
+
+// ---------------------------------------------------------------- kho chưa được duyệt / bị từ chối / bị khoá
+export async function ve_cho_duyet(goc, dang_xuat) {
+  const t = tt.toi, k = t.kho;
+  const mau = { cho_duyet: "canh", tu_choi: "loi", khoa: "loi" }[k.trang_thai_duyet] || "canh";
+  goc.onclick = null;
+  goc.innerHTML = `<div class="khung"><header class="dau"><span class="ten">SmartStock AI</span><span class="gian"></span>
+      <span class="ai">${e(t.ten)}<br><small>${e(k.ten)}</small></span><button id="dang_xuat">Đăng xuất</button></header>
+    <main class="than cong hep"><div class="the dn-the"><h1>${k.trang_thai_duyet === "cho_duyet" ? "Đang chờ duyệt" : k.trang_thai_duyet === "khoa" ? "Tài khoản đang khoá" : "Chưa được duyệt"}</h1>
+      <div class="bao ${mau}">${e(k.cau_chan)}</div>
+      <p class="phu">Kho: <b>${e(k.ten)}</b> · đăng nhập bằng ${e(t.dinh_danh || "")}. Khi có kết quả, thông báo sẽ hiện bên dưới; bạn có thể đăng xuất và quay lại sau.</p>
+      <div id="tb_cho"></div><button class="nut phu2" id="lam_moi">Kiểm tra lại</button></div></main></div>`;
+  goc.querySelector("#dang_xuat").onclick = dang_xuat;
+  goc.querySelector("#lam_moi").onclick = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+  try {
+    const d = await goi("/thong-bao");
+    goc.querySelector("#tb_cho").innerHTML = d.thong_bao.length ? `<h3>Thông báo</h3>${d.thong_bao.map((x) =>
+      `<div class="tb-dong"><b>${e(x.tieu_de)}</b><small>${e(x.luc.slice(11, 16))} ${ngay(x.luc)}</small><p>${e(x.noi_dung)}</p></div>`).join("")}` : "";
+  } catch { /* không có thông báo thì thôi */ }
 }
 
 // ---------------------------------------------------------------- chủ hàng đăng ký bằng mã mời

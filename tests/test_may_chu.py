@@ -135,6 +135,9 @@ def test_tai_file_doanh_so(c):
     r = c.post("/api/dang-ky", json={"ten": "Chị Tư", "ten_kho": "Tạp hoá chị Tư", "nganh": "banh_keo",
                                      "dinh_danh": "chitu@vi-du.vn", "mat_khau": "matkhau123"})
     sau = {"Authorization": "Bearer " + r.json()["token"]}                                  # kho mới đăng ký: gói dùng thử còn hạn
+    ma_kho = r.json()["tai_khoan"]["kho"]["ma_kho"]
+    assert c.get("/api/tong-quan", headers=sau).status_code == 403                          # chờ admin duyệt mới dùng được
+    assert c.post(f"/api/quan-tri/tai-khoan/{ma_kho}/duyet", headers=vao(c, "qt-van-hanh")).status_code == 200
 
     def gui(ten, noi_dung):
         return c.post("/api/doanh-so/tai-len", headers=sau, json={"ten_file": ten, "noi_dung_b64": base64.b64encode(noi_dung).decode()})

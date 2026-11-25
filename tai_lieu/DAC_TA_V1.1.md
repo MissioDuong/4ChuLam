@@ -340,6 +340,10 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 | Tổng quan thu nhập (admin) | Admin | Doanh thu định kỳ mỗi tháng, đã thu theo tháng (biểu đồ 12 tháng), theo gói, gia hạn và giữ chân, dùng thử chuyển trả phí, lượt AI và chi phí ước tính |
 | Dữ liệu kho & chủ hàng (admin) | Admin | Hai bảng lọc và sắp xếp theo cột: theo kho (người quản lý kho) và theo chủ hàng (sạp); số chủ hàng, mặt hàng, lô, lô sắp hết hạn, số ngày có ghi trong 30 ngày, lượt AI, tiền đã trả; tải CSV. Chỉ có số đếm, không có số bán hay tiền hàng |
 | Khách & gia hạn, Thanh toán (admin) | Admin | Hạn gói từng kho, soạn tin nhắc, gia hạn tay; xác nhận chuyển khoản; liên hệ gói Doanh nghiệp |
+| Tài khoản & phê duyệt (admin) | Admin | Thông tin bên mua: người đăng ký, email / SĐT đăng nhập, SĐT liên hệ, địa chỉ kho, số chủ hàng dự kiến, ngày đăng ký, lần đăng nhập cuối, các tài khoản trong kho; duyệt, từ chối (có lý do), khoá, mở khoá. Không bao giờ hiện mật khẩu |
+| Kiểm tra cuối ngày (admin) | Admin | Mỗi ngày 21h (hoặc bấm chạy): danh sách điểm bất thường theo 3 mức, tóm tắt do AI viết từ danh sách đó, báo cáo doanh số ngày theo kho (số lượng) |
+| Gửi thông báo (admin), chuông thông báo | Admin, người quản lý kho | Admin gửi cho mọi kho hoặc một kho; chuông hiện thông báo về đăng ký, thanh toán, duyệt, gói, kiểm tra, báo cáo |
+| Lịch sử giao dịch | Người quản lý kho (cả kho), chủ hàng (hàng của mình), admin (mọi kho) | Ai làm gì, lúc mấy giờ: xuất / bán (kèm người lấy hàng, số tồn trước khi ghi), nhập lô, kiểm kho, đặt / nhận / huỷ đơn, nhà cung cấp xác nhận, danh mục, đăng nhập, thanh toán, duyệt; lọc theo ngày, loại, người; tải CSV |
 
 ### 4.3 Các giao diện triển khai
 
@@ -358,7 +362,7 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 
 | Vai trò | Là ai | Thấy và làm được gì |
 |---|---|---|
-| Admin (bên bán dịch vụ) | Nhóm vận hành SmartStock, đăng nhập ở đường dẫn riêng | Thu nhập bán dịch vụ, gia hạn, xác nhận thanh toán; dữ liệu từng kho và từng chủ hàng ở mức **số đếm và mức hoạt động**. Không xem số bán, giá vốn, giá bán, giá trị tồn của khách |
+| Admin (bên bán dịch vụ) | Nhóm vận hành SmartStock, đăng nhập ở đường dẫn riêng | Thu nhập bán dịch vụ, gia hạn, xác nhận thanh toán; **duyệt / khoá tài khoản bên mua** và xem thông tin đăng ký; dữ liệu từng kho và từng chủ hàng ở mức số đếm và mức hoạt động; **nhật ký giao dịch và báo cáo doanh số ngày (số lượng)** để kiểm tra cuối ngày. Không xem giá vốn, giá bán, giá trị tồn của khách; không thấy mật khẩu |
 | Người quản lý kho dịch vụ | Khách trả tiền | Nhập liệu cho mọi chủ hàng, xem cả kho, khuyến nghị, đơn hàng, mời chủ hàng, mua gói |
 | Chủ hàng (sạp) | Tiểu thương gửi hàng trong kho | Chỉ xem phần hàng của mình và khuyến nghị nhập; muốn nhập thêm thì báo kho. Tài khoản tạo bằng mã mời (dùng một lần, hết hạn sau 7 ngày) |
 | Nhà cung cấp | Đại lý, nhà phân phối | Qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản |
@@ -368,6 +372,9 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 * Mỗi bản ghi gắn **mã kho**; một kho không đọc được dữ liệu của kho khác (lớp `PhamVi`).
 * Mỗi mặt hàng gắn **mã chủ hàng**; chủ hàng chỉ thấy mặt hàng của mình. Phần hàng của chính chủ kho là một chủ hàng riêng và không tính vào số chủ hàng của gói.
 * **Chủ hàng đang gửi** = chủ hàng có ít nhất một mặt hàng trong kho. Đây là số dùng để so với giới hạn của gói.
+* **Phê duyệt:** kho tự đăng ký ở trạng thái chờ duyệt (đăng nhập được nhưng chỉ thấy lời báo); admin duyệt thì dùng được và 30 ngày dùng thử tính từ ngày duyệt; từ chối hoặc khoá phải ghi lý do, khách thấy lý do. Chủ hàng theo trạng thái của kho.
+* **Nhật ký giao dịch (minh bạch):** mọi thao tác ghi dữ liệu được ghi một dòng: thời điểm (giờ:phút:giây), tài khoản, vai trò, việc, mặt hàng, chủ hàng, số lượng, chi tiết (vd. số tồn trong sổ trước khi ghi, người lấy hàng). Nhật ký **chỉ ghi thêm**: không có chức năng sửa hay xoá, kể cả admin. Nhà cung cấp xác nhận qua liên kết cũng được ghi với tên nhà cung cấp.
+* **Kiểm tra cuối ngày:** luật trong code tìm điểm bất thường (bán khi sổ hết hàng, lô quá hạn còn trong sổ, kiểm kho hụt nhiều, số bán tăng vọt, ghi lùi ngày, thao tác 22h–5h, kho ngừng ghi, đơn quá hẹn, giá bán dưới giá vốn, ghi dữ liệu khi gói đã hết hạn, thanh toán lệch giá gói, thanh toán chờ lâu, vượt giới hạn chủ hàng, chờ duyệt lâu, trùng số liên hệ, sai mật khẩu nhiều lần, gần hết lượt AI). AI chỉ viết tóm tắt từ danh sách, không tự tìm hay tự tính. Kho có điểm bất thường được báo qua chuông.
 * Mật khẩu chỉ lưu dạng băm PBKDF2-SHA256 có muối, khoá 5 phút sau 5 lần sai, phiên 30 ngày. Có thể thay bằng Google / Zalo sau mà không đổi phần còn lại (chỉ sửa `xac_thuc.dang_nhap`).
 
 **Gia hạn dịch vụ:** người quản lý kho tạo yêu cầu mua gói và chuyển khoản; admin xác nhận đã nhận tiền thì gói được kích hoạt. Mỗi lần xác nhận được ghi loại: mua mới (từ dùng thử), gia hạn, đổi gói, để đo chuyển đổi và giữ chân. Chưa nối cổng thanh toán.
@@ -460,7 +467,7 @@ Các chỉ số ghi số, đăng nhập, chuyển đổi và giữ chân đọc 
 * **Sổ tồn kho:** khuyến nghị chỉ đúng khi tồn kho nhập đúng. Bản web đã lưu dữ liệu (MongoDB hoặc file JSON) giữa các lần chạy.
 * **Ngày mùa vụ:** bảng ngày Tết và Trung thu ở các năm xa cần đối chiếu; ngày của ngành khác phải do ngành đó cung cấp.
 * **Chưa xử lý:** MOQ, chiết khấu số lượng, nhiều nhà cung cấp cho cùng mặt hàng, hàng thay thế.
-* **Quyền riêng tư:** dữ liệu kinh doanh là dữ liệu nhạy cảm đối với tiểu thương; cần chính sách xuất và xoá dữ liệu, cách ly dữ liệu giữa người dùng.
+* **Quyền riêng tư:** dữ liệu kinh doanh là dữ liệu nhạy cảm đối với tiểu thương; cần chính sách xuất và xoá dữ liệu, cách ly dữ liệu giữa người dùng. Từ V1.2 admin xem được nhật ký và số lượng xuất / nhập để kiểm tra, nên điều khoản sử dụng phải nói rõ điều này và khách đồng ý khi đăng ký (chưa làm màn hình điều khoản).
 * **Chatbot:** nội dung hội thoại và kết quả công cụ được gửi tới dịch vụ AI bên ngoài; khoá API không được đưa lên kho mã nguồn. Chi phí gọi API do SmartStock trả, giới hạn bằng hạn mức lượt mỗi gói (mục 6.3).
 * **Thị trường kho dịch vụ nhỏ chưa được đo:** chưa có số liệu công khai về số kho nhỏ giữ hàng cho tiểu thương và số chủ hàng mỗi kho; phần lớn giá kho, giá phần mềm kho phải xin báo giá. Phải phỏng vấn trước khi tin vào quy mô thị trường.
 * **Người hưởng lợi khác người trả tiền:** chủ hàng được lợi nhưng kho trả tiền; nếu kho không bán lại được giá trị cho chủ hàng thì kho sẽ thấy đây là chi phí. Cần đo xem chủ hàng có đăng nhập và có nhập theo khuyến nghị không.
