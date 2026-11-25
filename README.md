@@ -48,24 +48,27 @@ flowchart LR
 
 | Bên | Vào bằng | Màn hình |
 |---|---|---|
-| ① Người quản lý kho | tự đăng ký (dùng thử 14 ngày), đăng nhập ở `#/dang-nhap` | ① Nhập liệu → ② Tình trạng kho (có bản tin hôm nay) → ③ Tình trạng hàng → ④ Khuyến nghị → ⑤ Đơn hàng · Chụp ảnh · Gói dịch vụ · Tài khoản · Hướng dẫn & sơ đồ · Trợ lý AI |
+| ① Người quản lý kho dịch vụ (khách trả tiền) | tự đăng ký (dùng thử 30 ngày), đăng nhập ở `#/dang-nhap` | ① Nhập liệu → ② Tình trạng kho (có bản tin hôm nay) → ③ Tình trạng hàng → ④ Khuyến nghị → ⑤ Đơn hàng · Chụp ảnh · Gói dịch vụ · Tài khoản · Hướng dẫn & sơ đồ · Trợ lý AI |
 | ② Chủ hàng gửi kho | đăng ký bằng mã mời của người quản lý kho, đăng nhập cùng form với ① | Hàng của tôi (chỉ xem, có hướng dẫn cơ bản) · Tài khoản |
 | ③ Nhà cung cấp | liên kết `#/ncc/<mã>`, không cần tài khoản | Xem đơn, xác nhận, báo ngày giao |
-| ④ Admin | đăng nhập riêng ở `#/quan-tri` | Khách & gia hạn · Thanh toán & liên hệ · Tài khoản · Trợ lý AI (chỉ dữ liệu gói) |
+| ④ Admin | đăng nhập riêng ở `#/quan-tri` | Tổng quan thu nhập · Dữ liệu kho & chủ hàng (lọc, sắp xếp, tải CSV) · Khách & gia hạn · Thanh toán & liên hệ · Tài khoản · Trợ lý AI (chỉ dữ liệu gói) |
 
 Trang **Hướng dẫn & sơ đồ** chỉ có ở người quản lý kho. Chủ hàng có hướng dẫn cơ bản ngay trên màn hình của họ.
 
 ## Gói dịch vụ
 
+Mô hình đã chốt (V1.2): **kho dịch vụ**, một kho giữ hàng cho nhiều chủ hàng (sạp); người quản lý kho trả tiền, giá theo số chủ hàng
+đang gửi hàng (chủ hàng có ít nhất một mặt hàng trong kho, không tính phần hàng của chủ kho). Lý do và nguồn: `tai_lieu/DAC_TA_V1.1.md` mục 6.
+
 | Gói | Giá | Có gì |
 |---|---|---|
-| Dùng thử | 0 đ, 14 ngày | Như Nâng cao |
-| Cơ bản | 179.000 đ/tháng | Nhập liệu, tình trạng, khuyến nghị, chọn mức yên tâm, bản tin; tối đa 50 mặt hàng |
-| Nâng cao | 349.000 đ/tháng | Thêm đơn hàng + cổng nhà cung cấp, tài khoản chủ hàng, trợ lý AI, nhận diện ảnh; không giới hạn mặt hàng |
-| Doanh nghiệp | Liên hệ | Theo hợp đồng (admin gia hạn tay) |
+| Dùng thử | 0 đ, 30 ngày | Như Nâng cao, 100 lượt AI |
+| Cơ bản | 199.000 đ/tháng | Tối đa 5 chủ hàng, 150 mặt hàng; nhập liệu, tình trạng, khuyến nghị, chọn mức yên tâm, bản tin, tài khoản chủ hàng; không AI |
+| Nâng cao | 449.000 đ/tháng | Tối đa 20 chủ hàng, không giới hạn mặt hàng; thêm đơn hàng + cổng nhà cung cấp, trợ lý AI, nhận diện ảnh (300 lượt AI/tháng) |
+| Doanh nghiệp | Liên hệ | Trên 20 chủ hàng hoặc nhiều kho, theo hợp đồng (admin gia hạn tay) |
 
 Trả 12 tháng chỉ tính 10 tháng. Mua gói: Gói dịch vụ → chọn gói → chuyển khoản đúng nội dung `SS <mã>` → admin bấm "Đã nhận tiền".
-Hết hạn: vẫn xem được, không ghi thêm được. Giá là giả thuyết của đề tài, cần kiểm chứng.
+Hết hạn: vẫn xem được, không ghi thêm được. Hết lượt AI trong tháng: bản tin và tin nhắn dùng câu mẫu. Giá là giả thuyết của đề tài, cần kiểm chứng.
 
 ## Luồng tính
 

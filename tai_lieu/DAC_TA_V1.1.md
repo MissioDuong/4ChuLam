@@ -1,8 +1,8 @@
-# SMARTSTOCK AI - KIẾN TRÚC HỆ THỐNG & ĐẶC TẢ SẢN PHẨM (V1.1)
+# SMARTSTOCK AI - KIẾN TRÚC HỆ THỐNG & ĐẶC TẢ SẢN PHẨM (V1.2)
 
-## Công cụ gợi ý nhập hàng bằng AI cho tiểu thương và SME bán hàng có hạn dùng, có mùa vụ
+## Công cụ gợi ý nhập hàng bằng AI cho kho dịch vụ giữ hàng của nhiều tiểu thương, hàng có hạn dùng và có mùa vụ
 
-> **Trạng thái tài liệu:** bản cập nhật từ V1.0. Các mục đánh dấu **[cần xác nhận]** là giả định chưa kiểm chứng với khách hàng thật. Mọi con số về hiệu quả trong tài liệu này là **chỉ số cần đo**, không phải kết quả đã đạt.
+> **Trạng thái tài liệu:** bản V1.2, chốt mô hình **kho dịch vụ (cách B)** ngày 25/11/2026. Tên file giữ `DAC_TA_V1.1.md` để các liên kết cũ không gãy. Các mục đánh dấu **[cần xác nhận]** là giả định chưa kiểm chứng với khách hàng thật. Mọi con số về hiệu quả trong tài liệu này là **chỉ số cần đo**, không phải kết quả đã đạt.
 
 ### Những điểm thay đổi so với V1.0
 
@@ -18,24 +18,44 @@
 | 8 | Thêm CSL có thể chọn và đo thực tế, tách riêng với fill rate | Giúp người dùng hiểu đánh đổi giữa rủi ro hết hàng và chi phí giữ hàng |
 | 9 | Thêm mục khoảng trống nghiên cứu và mục giới hạn | Cần cho bài thi và để trung thực về điều chưa làm |
 
+### Những điểm thay đổi ở V1.2: chốt cách B (kho dịch vụ)
+
+Bản đánh giá mô hình kinh doanh (25/11/2026) chỉ ra sáu chỗ chưa hợp lý khi khách là từng chủ sạp tự trả tiền. V1.2 chốt **cách B**: người trả tiền là **người quản lý một kho dịch vụ** giữ hàng cho nhiều chủ hàng (sạp). Bảng dưới là cách mỗi chỗ được sửa; nguồn số liệu ở mục 10.
+
+| # | Chỗ chưa hợp lý | Điều chỉnh ở V1.2 | Đã làm trong app |
+|---|---|---|---|
+| 1 | Chủ sạp không quen ghi số bán mỗi tối, bỏ ghi thì khuyến nghị sai | Người ghi là **nhân viên kho**, vì kho vốn phải ghi phiếu nhập, phiếu xuất cho từng chủ hàng. Ghi số là việc vận hành của kho, không phụ thuộc thói quen của chủ sạp | Màn hình Nhập liệu ghi "hàng xuất / bán trong ngày" theo **phiếu của từng chủ hàng**; admin theo dõi số ngày có ghi trong 30 ngày của từng kho, từng chủ hàng |
+| 2 | Lợi ích một sạp (~2,3 triệu đồng/năm, mô phỏng) gần bằng phí gói | Một gói phục vụ tới 5 hoặc 20 chủ hàng. Với 15 chủ hàng, mỗi người chỉ cần tiết kiệm khoảng 30.000 đồng/tháng là kho hoà vốn tiền phần mềm (mục 6.3). Kho bán lại thành dịch vụ "báo tồn, nhắc nhập, báo sắp hết hạn" cho chủ hàng | Giá theo số chủ hàng đang gửi (mục 6) |
+| 3 | Thu theo tháng không khớp nhu cầu theo mùa | Tiền thuê kho là khoản thu đều hằng tháng, hợp đồng kho thường từ 1 năm, nên thu phần mềm theo tháng khớp với dòng tiền của kho. Mùa vụ nằm ở **số chủ hàng**: chỉ tính chủ hàng đang có hàng trong kho, chủ hàng thời vụ rút hết hàng thì tự thôi bị tính | Đếm "chủ hàng đang gửi" tự động; trả năm vẫn được giảm 2 tháng |
+| 4 | Phạm vi rộng, tính năng chủ hàng lệch với khách cũ | Tính năng chủ hàng thành **lõi** (có ở mọi gói). Cổng nhà cung cấp, gộp đơn, AI ở gói Nâng cao. Gói Doanh nghiệp chỉ nhận liên hệ, chưa làm tính năng riêng. Trợ lý AI cho admin giữ ở mức đọc số liệu gói, không mở rộng thêm | Gói Cơ bản có tài khoản chủ hàng; mục 3.1 tách "phải có / để sau" |
+| 5 | Chi phí gọi AI chưa tính | Mỗi gói có **hạn mức lượt AI mỗi tháng** (Cơ bản 0, dùng thử 100, Nâng cao 300); giữ mô hình rẻ (gpt-4o-mini, ~30 đồng/lượt, 300 lượt ≈ 9.000 đồng, khoảng 2% giá gói). Hết lượt thì dùng câu mẫu, app vẫn chạy | Đếm lượt theo kho theo tháng; admin xem lượt và chi phí ước tính |
+| 6 | Chưa có dữ liệu và khách thật | Dùng thử kéo dài 30 ngày để đủ một vòng nhập hàng; kế hoạch chạy thử ở 1–2 kho thật với chỉ số đạt / không đạt ghi sẵn (mục 7.1). Admin có trang đo mức dùng thật | Trang admin "Dữ liệu kho & chủ hàng" có cột ghi số bán, lượt AI, đã trả |
+
 ---
 
 ## 1. TỔNG QUAN & ĐỊNH VỊ
 
 ### 1.1 Mục tiêu chính
 
-> **Giúp tiểu thương biết mỗi ngày: còn bao nhiêu hàng, có cần đặt không, đặt bao nhiêu và muộn nhất ngày nào. Trước Tết và Trung thu, cho biết mỗi mặt hàng nên nhập bao nhiêu. Nhờ đó ít hết hàng, ít hàng hết hạn và ít tiền vốn nằm kho.**
+> **Giúp một kho dịch vụ và các chủ hàng gửi trong kho biết mỗi ngày: hàng của ai còn bao nhiêu, có cần nhập không, nhập bao nhiêu và muộn nhất ngày nào. Trước Tết và Trung thu, cho biết mỗi mặt hàng nên nhập bao nhiêu. Nhờ đó ít hết hàng, ít hàng hết hạn nằm trong kho và ít tiền vốn của chủ hàng bị kẹt.**
 
 AI chỉ là phương tiện: dự báo nhu cầu theo mùa vụ và độ bất định, rồi nối thẳng vào quyết định đặt hàng. Người dùng không cần hiểu mô hình để dùng kết quả.
 
-### 1.2 Khách hàng mục tiêu (ICP)
+### 1.2 Khách hàng mục tiêu (ICP): cách B, kho dịch vụ
 
-* **Nhóm chính (giai đoạn 1):** chủ sạp hoặc cửa hàng bánh kẹo ở chợ truyền thống, đại lý nhỏ.
-  * Quy mô: 1–3 điểm bán, vài chục đến vài trăm mặt hàng. **[cần xác nhận bằng khảo sát]**
-  * Đặc điểm: nhập từ đại lý hoặc nhà phân phối, hàng về sau 1–3 ngày, bán tăng mạnh vào Tết và Trung thu, hàng có hạn dùng.
-  * Thực tế dữ liệu: nhiều sạp chưa có máy POS; có thể chỉ ghi sổ tay hoặc Excel.
-* **Nhóm mở rộng (giai đoạn 2):** SME bán hàng có hạn dùng hoặc có mùa vụ ở ngành khác (ví dụ thực phẩm khô, hoa, văn phòng phẩm theo mùa khai giảng, nước giải khát). Mỗi ngành thay bằng một **gói cấu hình ngành** (mục 3.4).
-* **Nhóm sau cùng (giai đoạn 3):** chuỗi nhiều chi nhánh với hàng tươi sống, nhiều nhiệt độ bảo quản. Các tính năng V1.0 dành cho nhóm này (bản đồ kệ 2D, chuyển hàng giữa chi nhánh, giá giảm động) giữ ở mục 3.5 như hướng phát triển.
+**Ba vai trong một kho:**
+
+| Vai | Là ai | Quan hệ với dịch vụ |
+|---|---|---|
+| **Người quản lý kho dịch vụ** (khách trả tiền) | Chủ hoặc người vận hành một kho nhỏ gần chợ truyền thống, chợ đầu mối, nhận giữ hàng cho nhiều tiểu thương; hoặc kho ký gửi cho người bán hàng | Đăng ký, chọn gói theo số chủ hàng, trả tiền; nhân viên kho ghi nhập, xuất |
+| **Chủ hàng (sạp)** (người hưởng lợi, không trả tiền trực tiếp) | Tiểu thương gửi hàng trong kho, bán ở sạp hoặc bán online | Được mời bằng mã; chỉ xem phần hàng của mình, nhận khuyến nghị nhập |
+| Nhà cung cấp | Đại lý, nhà phân phối | Nhận liên kết đơn hàng, không cần tài khoản (gói Nâng cao) |
+
+* **Nhóm chính (giai đoạn 1):** kho giữ hàng bánh kẹo, thực phẩm khô có hạn dùng cho **3–20 chủ hàng**, cao điểm trước Tết và Trung thu. **[cần xác nhận bằng khảo sát: số kho như vậy ở TP.HCM, mỗi kho bao nhiêu chủ hàng]**
+* **Bối cảnh thị trường (tham khảo, mục 10):** kho cho thuê ở TP.HCM thường báo giá theo m², m³ hoặc pallet, theo ngày hoặc tháng [1][2]. Giá kho xây sẵn năm 2025 khoảng 5 USD/m²/tháng (CBRE), tức khoảng 130.000 đồng [1]; tin đăng kho nhỏ trong thành phố cũng quanh 130.000 đồng/m²/tháng, hợp đồng thường từ 1 năm [2]. Phần mềm kho cho đơn vị giữ hàng hộ (3PL) phải biết **chủ sở hữu của từng hàng hoá** và thường tính phí theo thời gian lưu, khối lượng xử lý, số đơn [3]; giá các phần mềm này phần lớn không công khai, phải xin báo giá [3][4].
+* **Vì sao chọn người quản lý kho thay vì từng chủ sạp:** kho vốn phải ghi phiếu nhập, xuất cho từng chủ hàng nên có sẵn số liệu; một hợp đồng phục vụ nhiều chủ hàng; tiền phần mềm nằm trong chi phí vận hành kho và có thể cộng vào phí gửi hàng.
+* **Nhóm mở rộng (giai đoạn 2):** kho ký gửi cho người bán online có hàng hạn dùng hoặc theo mùa (thực phẩm khô, hoa, văn phòng phẩm mùa khai giảng); mỗi ngành dùng một **gói cấu hình ngành** (mục 3.4). Tiểu thương tự giữ kho vẫn dùng được (coi như kho chỉ có phần hàng của chủ kho), nhưng không phải nhóm bán hàng chính.
+* **Nhóm sau cùng (giai đoạn 3):** doanh nghiệp nhiều kho, chuỗi nhiều chi nhánh (gói Doanh nghiệp, mục 3.5).
 
 ### 1.3 Vấn đề cần giải quyết
 
@@ -44,6 +64,12 @@ Người bán nhỏ phải tự đoán lượng nhập, nhất là trước mùa
 1. **Nhập thiếu:** hết hàng đúng lúc đắt khách, mất doanh thu.
 2. **Nhập thừa:** hàng tồn lâu, hết hạn (ví dụ bánh trung thu sau rằm), tiền vốn nằm kho.
 3. **Quyết định theo cảm tính hoặc sổ tay:** không tính được hàng đang về, thời gian giao hàng thay đổi, hay độ biến động của doanh số.
+
+Riêng với kho dịch vụ (cách B) còn ba vấn đề:
+
+4. **Chủ hàng hỏi tồn qua điện thoại, Zalo:** nhân viên kho phải tra sổ trả lời từng người; dễ lệch số và tranh cãi.
+5. **Hàng hết hạn của chủ hàng nằm trong kho:** chiếm chỗ, phải huỷ, và kho thường bị trách vì không báo sớm.
+6. **Kho không biết chủ hàng nào sắp nhập thêm:** khó xếp chỗ trước mùa cao điểm.
 
 ### 1.4 Khác biệt so với phần mềm bán hàng và quản lý kho thông thường
 
@@ -57,7 +83,7 @@ Người bán nhỏ phải tự đoán lượng nhập, nhất là trước mùa
 
 *Lưu ý: bảng trên mô tả xu hướng chung. Trước khi dùng câu "chưa có ai làm", cần kiểm tra trực tiếp từng sản phẩm.*
 
-**Câu định vị:** *Dành cho chủ sạp bánh kẹo ở chợ truyền thống phải tự đoán lượng nhập trước Tết và Trung thu, SmartStock AI là công cụ gợi ý nhập hàng. Khác với phần mềm bán hàng chỉ báo khi tồn dưới mức tự đặt, SmartStock AI dự báo nhu cầu theo mùa vụ và cho biết nên đặt bao nhiêu, muộn nhất ngày nào, có tính hạn dùng.*
+**Câu định vị:** *Dành cho kho nhỏ giữ hàng cho nhiều tiểu thương bánh kẹo, thực phẩm khô, SmartStock AI cho mỗi chủ hàng thấy hàng của mình và biết nên nhập bao nhiêu, muộn nhất ngày nào, có tính hạn dùng và mùa Tết, Trung thu. Khác với phần mềm kho chỉ ghi nhập xuất và phần mềm bán hàng chỉ báo khi tồn dưới mức tự đặt, kho dùng SmartStock AI bán thêm được dịch vụ "báo tồn, nhắc nhập, báo sắp hết hạn" cho chủ hàng.*
 
 ### 1.5 Khoảng trống nghiên cứu
 
@@ -84,6 +110,9 @@ Việc cần làm thêm: tìm nghiên cứu tiếng Việt về quản lý tồn
 | CSL thực tế (tỷ lệ chu kỳ không hết hàng) | Mô phỏng, so với CSL mục tiêu |
 | Fill rate (tỷ lệ nhu cầu được đáp ứng) | Mô phỏng và thực tế |
 | Sai số dự báo (WAPE) so với trung bình đơn giản | Bảng WAPE trong app |
+| Kho có ghi số đều (từ 20/30 ngày) | Trang admin "Dữ liệu kho & chủ hàng" |
+| Tỷ lệ dùng thử chuyển sang trả phí; tỷ lệ giữ chân 90 ngày | Trang admin "Tổng quan thu nhập" |
+| Chủ hàng có tài khoản trên tổng số chủ hàng đang gửi | Trang admin "Dữ liệu kho & chủ hàng" |
 
 ---
 
@@ -191,9 +220,11 @@ $$
 
 | Giai đoạn | Mô-đun | Mục tiêu |
 |---|---|---|
-| **1. MVP** | Lưu dữ liệu; tài khoản; nhập liệu; tình trạng hàng và kho; khuyến nghị đặt hàng; CSL và SS what-if; nhận diện mặt hàng bằng ảnh | Dùng được cho một tiểu thương; chứng minh lõi EOQ + dự báo |
-| **2. Mở rộng** | Gói cấu hình ngành; gộp đơn theo nhà cung cấp; cổng nhà cung cấp; dashboard quản trị và gia hạn; bên mua hàng | Mở sang ngành khác; vận hành như dịch vụ |
+| **1. MVP (cách B)** | Lưu dữ liệu; tài khoản; nhập liệu theo phiếu từng chủ hàng; **tài khoản chủ hàng chỉ thấy hàng của mình**; tình trạng hàng và kho; khuyến nghị đặt hàng; CSL và SS what-if; gói dịch vụ, gia hạn, trang admin đo mức dùng | Dùng được cho một kho dịch vụ có vài chủ hàng; chứng minh lõi EOQ + dự báo và đo khách có dùng thật |
+| **2. Mở rộng** | Gói cấu hình ngành; gộp đơn theo nhà cung cấp; cổng nhà cung cấp; trợ lý AI có hạn mức; nhận diện mặt hàng bằng ảnh | Mở sang ngành khác; tăng giá trị gói Nâng cao |
 | **3. Nâng cao** | Bản đồ kệ 2D và FEFO; chuyển hàng giữa chi nhánh; giá giảm động; nhật ký kiểm toán có ảnh; hỏi đáp BI bằng ngôn ngữ tự nhiên | Dành cho cửa hàng nhiều chi nhánh |
+
+**Để sau, chưa làm thêm cho tới khi có kho chạy thử:** tính năng riêng của gói Doanh nghiệp (nhiều kho), mở rộng trợ lý AI cho admin, tích hợp phần mềm bán hàng. Ưu tiên trước mắt là làm việc nhập liệu của nhân viên kho nhanh hơn (nhập theo phiếu, chụp phiếu xuất, đọc số bằng giọng nói).
 
 ### 3.2 Mô-đun 1: Nhập liệu và chuẩn hoá dữ liệu (giai đoạn 1)
 
@@ -296,13 +327,15 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 |---|---|---|
 | Tạo tài khoản và đăng nhập | Người quản lý kho, chủ hàng (một form); admin (trang riêng) | Email / SĐT + mật khẩu băm (V1.2); người quản lý kho tự đăng ký, chủ hàng đăng ký bằng mã mời |
 | Bảng giá, Gói dịch vụ | Mọi người / người quản lý kho | Xem giá; mua hoặc gia hạn gói bằng chuyển khoản (V1.2) |
-| Nhập liệu | Người dùng chính | Ghi nhanh số bán, tải file, nhập tồn kho và hàng đang về, nhập thông số mặt hàng |
+| Nhập liệu | Người quản lý kho, nhân viên kho | Ghi hàng xuất / bán trong ngày theo phiếu của từng chủ hàng, tải file, nhập tồn kho theo lô và hàng đang về, nhập thông số mặt hàng, mời chủ hàng |
 | Tình trạng kho | Người dùng chính | Tổng quan: số mặt hàng, giá trị tồn, hàng sắp hết, hàng sắp hết hạn |
 | Tình trạng hàng | Người dùng chính | Từng mặt hàng: tồn, đang về, hạn dùng, màu trạng thái, ngày bán hết dự kiến |
 | **Khuyến nghị đặt hàng** | Người dùng chính | Đặt bao nhiêu, muộn nhất ngày nào, vì sao; thanh trượt mức yên tâm |
 | Chụp ảnh nhận diện | Người dùng chính | Mục 3.3 |
 | Hàng của tôi | Chủ hàng gửi kho | Xem phần hàng của mình trong kho, có hướng dẫn cơ bản |
-| Dashboard quản trị | Admin | Khách, hạn gói, xác nhận thanh toán, liên hệ gói Doanh nghiệp, trợ lý AI chỉ với dữ liệu gói |
+| Tổng quan thu nhập (admin) | Admin | Doanh thu định kỳ mỗi tháng, đã thu theo tháng (biểu đồ 12 tháng), theo gói, gia hạn và giữ chân, dùng thử chuyển trả phí, lượt AI và chi phí ước tính |
+| Dữ liệu kho & chủ hàng (admin) | Admin | Hai bảng lọc và sắp xếp theo cột: theo kho (người quản lý kho) và theo chủ hàng (sạp); số chủ hàng, mặt hàng, lô, lô sắp hết hạn, số ngày có ghi trong 30 ngày, lượt AI, tiền đã trả; tải CSV. Chỉ có số đếm, không có số bán hay tiền hàng |
+| Khách & gia hạn, Thanh toán (admin) | Admin | Hạn gói từng kho, soạn tin nhắc, gia hạn tay; xác nhận chuyển khoản; liên hệ gói Doanh nghiệp |
 
 ### 4.3 Các giao diện triển khai
 
@@ -317,41 +350,61 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 
 ## 5. VAI TRÒ, QUYỀN & DỮ LIỆU NHIỀU NGƯỜI DÙNG
 
+**Đã chốt (V1.2): cách B, kho dịch vụ.** Một kho giữ hàng cho nhiều chủ hàng; người quản lý kho trả tiền, chủ hàng được mời vào xem phần hàng của mình.
+
 | Vai trò | Là ai | Thấy và làm được gì |
 |---|---|---|
-| Quản trị (bên bán dịch vụ) | Nhóm vận hành app | Dashboard: ai đang dùng dịch vụ, ngày hết hạn, ngày gia hạn; không xem số liệu kinh doanh chi tiết của khách nếu không được cho phép |
-| Người dùng chính | Tiểu thương, chủ kho | Nhập liệu, xem tình trạng kho và hàng, nhận khuyến nghị |
-| Chủ hàng gửi kho | Người có hàng gửi trong kho (V1.2 đã chốt: tiểu thương gửi hàng vào kho của người quản lý kho) | Chỉ xem phần hàng của mình; tài khoản tạo bằng mã mời |
-| Nhà cung cấp | Đại lý, nhà phân phối | Qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản (giai đoạn 2) |
+| Admin (bên bán dịch vụ) | Nhóm vận hành SmartStock, đăng nhập ở đường dẫn riêng | Thu nhập bán dịch vụ, gia hạn, xác nhận thanh toán; dữ liệu từng kho và từng chủ hàng ở mức **số đếm và mức hoạt động**. Không xem số bán, giá vốn, giá bán, giá trị tồn của khách |
+| Người quản lý kho dịch vụ | Khách trả tiền | Nhập liệu cho mọi chủ hàng, xem cả kho, khuyến nghị, đơn hàng, mời chủ hàng, mua gói |
+| Chủ hàng (sạp) | Tiểu thương gửi hàng trong kho | Chỉ xem phần hàng của mình và khuyến nghị nhập; muốn nhập thêm thì báo kho. Tài khoản tạo bằng mã mời (dùng một lần, hết hạn sau 7 ngày) |
+| Nhà cung cấp | Đại lý, nhà phân phối | Qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản |
 
 **Mô hình dữ liệu:**
 
-* Mỗi bản ghi (doanh số, tồn kho, lệnh đặt, ngày hàng về) gắn một **mã người dùng**; người này không đọc được dữ liệu của người khác.
-* Nếu một kho giữ hàng cho nhiều chủ hàng, kho phải ghi rõ **hàng này của ai**.
-* V1.2 tự lưu mật khẩu nhưng chỉ dạng băm PBKDF2-SHA256 có muối, khoá 5 phút sau 5 lần sai, phiên 30 ngày. Có thể thay bằng Google / Zalo sau mà không đổi phần còn lại (chỉ sửa `xac_thuc.dang_nhap`).
+* Mỗi bản ghi gắn **mã kho**; một kho không đọc được dữ liệu của kho khác (lớp `PhamVi`).
+* Mỗi mặt hàng gắn **mã chủ hàng**; chủ hàng chỉ thấy mặt hàng của mình. Phần hàng của chính chủ kho là một chủ hàng riêng và không tính vào số chủ hàng của gói.
+* **Chủ hàng đang gửi** = chủ hàng có ít nhất một mặt hàng trong kho. Đây là số dùng để so với giới hạn của gói.
+* Mật khẩu chỉ lưu dạng băm PBKDF2-SHA256 có muối, khoá 5 phút sau 5 lần sai, phiên 30 ngày. Có thể thay bằng Google / Zalo sau mà không đổi phần còn lại (chỉ sửa `xac_thuc.dang_nhap`).
 
-**Câu hỏi cần chốt:** "bên mua hàng" là khách mua hàng từ tiểu thương rồi gửi hàng lại ở kho, hay là chính các tiểu thương gửi hàng vào một kho dịch vụ? Nếu app chỉ phục vụ một tiểu thương, bỏ vai trò này khỏi giai đoạn 1.
-
-**Gia hạn dịch vụ (V1.2):** người quản lý kho tạo yêu cầu mua gói và chuyển khoản; admin xác nhận đã nhận tiền thì gói được kích hoạt. Chưa nối cổng thanh toán.
+**Gia hạn dịch vụ:** người quản lý kho tạo yêu cầu mua gói và chuyển khoản; admin xác nhận đã nhận tiền thì gói được kích hoạt. Mỗi lần xác nhận được ghi loại: mua mới (từ dùng thử), gia hạn, đổi gói, để đo chuyển đổi và giữ chân. Chưa nối cổng thanh toán.
 
 ---
 
-## 6. MÔ HÌNH THƯƠNG MẠI (GIẢ THUYẾT, CẦN KIỂM CHỨNG)
+## 6. MÔ HÌNH THƯƠNG MẠI (CÁCH B, GIẢ THUYẾT CẦN KIỂM CHỨNG)
 
-Mức giá dưới đây là giả thuyết để kiểm chứng bằng khảo sát và dùng thử, không phải kết luận. Nguyên tắc: giá cho tiểu thương phải ngang hoặc thấp hơn phần mềm bán hàng thông dụng, vì app đứng cạnh chứ không thay chúng.
+### 6.1 Ai trả, tính theo gì
 
-| Gói | Dành cho | Nội dung | Giá đã chốt cho V1.2 (vẫn cần kiểm chứng) |
+* **Người trả:** người quản lý kho dịch vụ. Chủ hàng không trả trực tiếp cho SmartStock; kho tự quyết có cộng vào phí gửi hàng hay không.
+* **Đơn vị tính:** số **chủ hàng đang gửi hàng**, giống cách phần mềm kho cho 3PL tính theo khách gửi và khối lượng [3]. Chủ hàng thời vụ (chỉ gửi trước Tết, Trung thu) rút hết hàng thì không còn bị tính, nên kho không phải trả cho chỗ trống ngoài mùa.
+* **Chu kỳ:** theo tháng, hoặc trả 12 tháng được tính 10 tháng. Thu theo tháng khớp với tiền thuê kho mà kho thu đều hằng tháng; hợp đồng thuê kho thường từ 1 năm [2].
+
+### 6.2 Bảng giá (đã có trong app)
+
+| Gói | Dành cho | Nội dung | Giá |
 |---|---|---|---|
-| Dùng thử | Mọi người | Đủ tính năng gói Nâng cao | Miễn phí 14 ngày |
-| Cơ bản | Tiểu thương 1 điểm bán | Nhập liệu, tình trạng hàng, khuyến nghị đặt hàng, CSL what-if, bản tin; tối đa 50 mặt hàng | 179.000đ mỗi tháng (1.790.000đ mỗi năm) |
-| Nâng cao | Cửa hàng nhiều mặt hàng, SME | Thêm đơn hàng + cổng nhà cung cấp, tài khoản chủ hàng, trợ lý AI, nhận diện ảnh; không giới hạn mặt hàng | 349.000đ mỗi tháng (3.490.000đ mỗi năm) |
-| Doanh nghiệp | Chuỗi nhiều chi nhánh | Giai đoạn 3: kệ 2D, chuyển hàng, giá giảm động, tích hợp riêng | Báo giá riêng |
+| Dùng thử | Mọi kho | Đủ tính năng Nâng cao, tối đa 20 chủ hàng, 100 lượt AI | Miễn phí **30 ngày** (đủ một vòng nhập hàng để so trước và sau) |
+| Cơ bản | Kho nhỏ | Tối đa **5 chủ hàng** gửi, 150 mặt hàng; nhập liệu, tình trạng hàng, khuyến nghị, CSL what-if, bản tin, **tài khoản chủ hàng**; không có AI | **199.000 đ/tháng** (1.990.000 đ/năm) |
+| Nâng cao | Kho dịch vụ | Tối đa **20 chủ hàng**, không giới hạn mặt hàng; thêm gộp đơn theo nhà cung cấp, cổng nhà cung cấp, trợ lý AI và nhận diện ảnh (**300 lượt AI/tháng**) | **449.000 đ/tháng** (4.490.000 đ/năm) |
+| Doanh nghiệp | Trên 20 chủ hàng hoặc nhiều kho | Hợp đồng riêng, tích hợp phần mềm bán hàng | Liên hệ |
 
-**Cách tiếp cận thị trường:**
+**So với thị trường:** phần mềm bán hàng phổ biến cho một cửa hàng có giá tham khảo 270.000–490.000 đ/tháng tuỳ gói [5][6]; phần mềm kho cho 3PL thường không công khai giá [3][4]. Giá gói Cơ bản thấp hơn phần mềm bán hàng một cửa hàng, dù phục vụ nhiều chủ hàng.
 
-1. **Chẩn đoán miễn phí:** khách đưa khoảng 90 ngày doanh số và tồn kho (CSV hoặc Excel); app chạy và cho biết ước tính hàng hết hạn và hàng hết sạch nếu theo khuyến nghị so với cách đang làm. Báo cáo ghi rõ đây là ước tính.
-2. **Thử nghiệm 30 ngày trên một điểm bán**, so sánh trước và sau.
-3. **Hợp tác với đại lý và nhà phân phối** để tiếp cận nhiều tiểu thương cùng lúc.
+### 6.3 Kinh tế đơn vị (ví dụ minh hoạ, không phải số đo)
+
+| Khoản | Cách tính | Kết quả |
+|---|---|---|
+| Tiền thuê kho mà kho thu | 15 chủ hàng × 20 m² × ~130.000 đ/m²/tháng [1][2] | ~39 triệu đ/tháng |
+| Phí SmartStock (Nâng cao) | 449.000 đ | ~1,2% tiền thuê kho thu được; ~30.000 đ mỗi chủ hàng mỗi tháng |
+| Ngưỡng hoà vốn cho kho | Tổng tiết kiệm của các chủ hàng ≥ phí gói | Mỗi chủ hàng tiết kiệm ~30.000 đ/tháng là đủ. Mô phỏng của dự án cho một sạp 6 mặt hàng là ~2,3 triệu đ/năm (~190.000 đ/tháng); con số này **vẫn là mô phỏng** |
+| Chi phí AI của SmartStock | 300 lượt × ~30 đ/lượt (gpt-4o-mini: 0,15 USD / 1 triệu token vào, 0,60 USD / 1 triệu token ra [7]; ~5.000 token vào + 500 token ra mỗi lượt) | ~9.000 đ/tháng, khoảng 2% giá gói. Nếu đổi sang mô hình đắt hơn ~17 lần (gpt-4o) thì ~150.000 đ, tức 1/3 giá gói: phải giữ mô hình rẻ và hạn mức lượt |
+
+Hằng số chi phí mỗi lượt (`CHI_PHI_LUOT_AI = 30` trong `may_chu/goi_dich_vu.py`) là ước tính; số thật lấy từ trang thanh toán của OpenAI sau khi chạy thử.
+
+### 6.4 Cách tiếp cận thị trường
+
+1. **Chẩn đoán miễn phí cho một kho:** kho đưa khoảng 90 ngày phiếu xuất và tồn kho (CSV, Excel hoặc ảnh sổ); app cho biết hàng sắp hết hạn và hàng sắp hết theo từng chủ hàng. Báo cáo ghi rõ đây là ước tính.
+2. **Dùng thử 30 ngày** trên một kho thật, đo theo mục 7.1.
+3. **Bán qua quan hệ chợ:** ban quản lý chợ, hội tiểu thương, nhà phân phối giao hàng tới nhiều kho. Hướng "nhà phân phối mua cho các sạp" để giai đoạn sau, khi đã có số đo.
 
 ---
 
@@ -383,6 +436,16 @@ Lưu ý: ROI ròng tính trên lợi ích đã trừ phí. Không dùng tỷ l�
 | Vốn tồn kho trung bình | chưa đo | chưa đo | mô phỏng / thử nghiệm |
 | CSL thực tế so với mục tiêu | chưa đo | chưa đo | mô phỏng |
 
+### 7.1 Kế hoạch chạy thử ở kho thật (đạt / không đạt ghi trước)
+
+| Bước | Việc | Ngưỡng đạt (giả thuyết, cần chốt với giảng viên hoặc nhà đầu tư) |
+|---|---|---|
+| Phỏng vấn | 10–15 kho nhỏ gần chợ và 10 chủ hàng: có trả tiền không, trả bao nhiêu, ai ghi phiếu | Ít nhất 5 kho nói sẽ dùng thử, 3 kho chấp nhận mức giá |
+| Dùng thử 30 ngày | 1–2 kho, mỗi kho từ 3 chủ hàng | Kho ghi số từ 20/30 ngày; ít nhất một nửa chủ hàng đăng nhập mỗi tuần |
+| Kết quả | So 30 ngày trước và trong khi dùng: số lần hết hàng, lượng hàng huỷ do hết hạn, số cuộc gọi hỏi tồn | Giảm được ít nhất một trong ba chỉ số; kho đồng ý trả tiền tháng tiếp theo |
+
+Các chỉ số ghi số, đăng nhập, chuyển đổi và giữ chân đọc trực tiếp ở hai trang admin mới.
+
 ---
 
 ## 8. GIỚI HẠN & RỦI RO
@@ -394,8 +457,10 @@ Lưu ý: ROI ròng tính trên lợi ích đã trừ phí. Không dùng tỷ l�
 * **Ngày mùa vụ:** bảng ngày Tết và Trung thu ở các năm xa cần đối chiếu; ngày của ngành khác phải do ngành đó cung cấp.
 * **Chưa xử lý:** MOQ, chiết khấu số lượng, nhiều nhà cung cấp cho cùng mặt hàng, hàng thay thế.
 * **Quyền riêng tư:** dữ liệu kinh doanh là dữ liệu nhạy cảm đối với tiểu thương; cần chính sách xuất và xoá dữ liệu, cách ly dữ liệu giữa người dùng.
-* **Chatbot:** nếu dùng dịch vụ AI bên ngoài, nội dung hội thoại và kết quả công cụ được gửi đi; khoá API không được đưa lên kho mã nguồn; cần quyết định ai trả chi phí gọi API khi có nhiều người dùng.
-* **Phạm vi:** làm quá nhiều tính năng làm loãng trọng tâm; ưu tiên chiều sâu ở EOQ, SS, CSL và khuyến nghị đặt hàng.
+* **Chatbot:** nội dung hội thoại và kết quả công cụ được gửi tới dịch vụ AI bên ngoài; khoá API không được đưa lên kho mã nguồn. Chi phí gọi API do SmartStock trả, giới hạn bằng hạn mức lượt mỗi gói (mục 6.3).
+* **Thị trường kho dịch vụ nhỏ chưa được đo:** chưa có số liệu công khai về số kho nhỏ giữ hàng cho tiểu thương và số chủ hàng mỗi kho; phần lớn giá kho, giá phần mềm kho phải xin báo giá. Phải phỏng vấn trước khi tin vào quy mô thị trường.
+* **Người hưởng lợi khác người trả tiền:** chủ hàng được lợi nhưng kho trả tiền; nếu kho không bán lại được giá trị cho chủ hàng thì kho sẽ thấy đây là chi phí. Cần đo xem chủ hàng có đăng nhập và có nhập theo khuyến nghị không.
+* **Phạm vi:** làm quá nhiều tính năng làm loãng trọng tâm; ưu tiên chiều sâu ở EOQ, SS, CSL, khuyến nghị đặt hàng và việc nhập liệu của nhân viên kho.
 
 ---
 
@@ -406,5 +471,20 @@ Lưu ý: ROI ròng tính trên lợi ích đã trừ phí. Không dùng tỷ l�
 3. **Tình trạng hàng, tình trạng kho, khuyến nghị đặt hàng** trên giao diện thuật ngữ thường. *Qua bước khi:* một người không rành công nghệ làm theo được mà không cần hướng dẫn.
 4. **Chụp ảnh nhận diện mặt hàng.** *Qua bước khi:* có tỷ lệ nhận đúng đo trên ảnh thật và app báo "không nhận ra" đúng với hàng lạ.
 5. **Gói cấu hình ngành** và ngành thứ hai minh hoạ. *Qua bước khi:* kết quả bánh kẹo không đổi sau khi tách cấu hình; ngành thứ hai chạy hết luồng và có bảng WAPE.
-6. **Dashboard quản trị, gia hạn, bên mua hàng, cổng nhà cung cấp.**
-7. **Giai đoạn 3** theo nhu cầu thật của khách.
+6. **Dashboard quản trị, gia hạn, tài khoản chủ hàng, cổng nhà cung cấp.** Đã làm ở V1.2 (cách B).
+7. **Chạy thử ở 1–2 kho thật** theo mục 7.1. *Qua bước khi:* đạt các ngưỡng đã ghi trước; nếu không đạt thì xem lại mô hình (ví dụ hướng bán qua nhà phân phối) trước khi làm thêm tính năng.
+8. **Giai đoạn 3** theo nhu cầu thật của khách.
+
+---
+
+## 10. NGUỒN THAM KHẢO (tra ngày 25/11/2026)
+
+Các số dưới đây là tham khảo thị trường để đặt giá giả thuyết, không phải số đo của dự án. Trước khi đưa vào bài thi, hãy mở lại từng liên kết để kiểm tra con số và ngày đăng.
+
+1. Thư viện Pháp luật, "Giá thuê kho xưởng phía Nam có xu hướng tiếp tục tăng?" (dẫn số liệu CBRE: giá thuê kho xây sẵn năm 2025 khoảng 5,0 USD/m²/tháng). https://thuvienphapluat.vn/phap-luat-nha-dat/gia-thue-kho-xuong-phia-nam-co-xu-huong-tiep-tuc-tang-6176.html
+2. Muaban.net, tin cho thuê kho nhỏ ở TP.HCM (giá theo m², m³, pallet; hợp đồng thường từ 1 năm). https://muaban.net/bat-dong-san/cho-thue-nha-xuong-nha-kho-ho-chi-minh?area=0-250 và https://muaban.net/bat-dong-san/cho-thue-nha-xuong-nha-kho-quan-tan-phu-ho-chi-minh/kho-dien-tich-nho-lon-co-o-ke-de-hang-si-le-tmdt-quan-ly-theo-barcodes-id68532744
+3. Lark, "10 hệ thống kho 3PL" (biết chủ sở hữu từng hàng hoá; tính phí theo thời gian lưu, xử lý, số đơn; nhiều hãng không công khai giá). https://www.larksuite.com/vi_vn/blog/3pl-warehouse-system
+4. Boxme, eFEX: dịch vụ lưu kho, giá lưu kho theo m³ mỗi ngày phải liên hệ. https://boxme.asia và https://efex.vn/en/pricing
+5. Quasa, so sánh Sapo và KiotViet (KiotViet: gói Hỗ trợ 270.000 đ, Chuyên nghiệp 330.000 đ, Cao cấp 490.000 đ mỗi tháng). https://quasa.io/vi/media/sapo-hay-kiotviet-ban-da-kenh-co-the-dang-them-phi-hon-gia-goi-re
+6. MISA eShop, bảng giá phần mềm quản lý bán hàng cho hộ kinh doanh. https://www.misaeshop.vn/?p=24283
+7. OpenAI, bảng giá API (gpt-4o-mini: 0,15 USD / 1 triệu token vào, 0,60 USD / 1 triệu token ra). https://developers.openai.com/api/docs/pricing

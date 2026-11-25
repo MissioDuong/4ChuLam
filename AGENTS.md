@@ -28,6 +28,7 @@ flowchart TD
     UD --> TK["js/tai_khoan.js<br/>đăng nhập, đăng ký, mã mời, bảng giá, gói dịch vụ"]
     UD --> TLJ["js/tro_ly.js<br/>trợ lý AI nổi, thẻ đề xuất"]
     UD --> CB["js/cac_ben.js<br/>chủ hàng, admin, nhà cung cấp"]
+    UD --> QTJ["js/quan_tri.js<br/>admin: tổng quan thu nhập, dữ liệu kho & chủ hàng"]
     UD --> HD["js/huong_dan.js<br/>hướng dẫn (chỉ quản lý kho)"]
     CKJ --> CT["js/chi_tiet.js + js/bieu_do.js"]
     CB --> CT
@@ -36,7 +37,7 @@ flowchart TD
   NT -->|"/api/... + Bearer token"| API
   subgraph MC["may_chu/ (FastAPI)"]
     API["ung_dung.py<br/>đường dẫn + kiểm tra vai trò, gói"] --> XT["xac_thuc.py<br/>mật khẩu, phiên, đăng ký, mã mời"]
-    API --> GDV["goi_dich_vu.py<br/>giá, quyền theo gói, thanh toán, khách"]
+    API --> GDV["goi_dich_vu.py<br/>giá theo số chủ hàng, quyền theo gói, lượt AI, thanh toán, báo cáo admin"]
     API --> CC["cong_cu_ai.py<br/>công cụ AI + câu mẫu"]
     API --> DV["dich_vu.py<br/>nghiệp vụ, câu chữ"]
     CC --> DV
@@ -92,7 +93,7 @@ stateDiagram-v2
 
 | Cần sửa | File / vị trí |
 |---|---|
-| Thêm / đổi màn hình, thứ tự menu của một vai trò | `web/js/ung_dung.js` (`MENU`, `TRANG_DAU`) + hàm `ve_*` trong `chu_kho.js` / `cac_ben.js` |
+| Thêm / đổi màn hình, thứ tự menu của một vai trò | `web/js/ung_dung.js` (`MENU`, `TRANG_DAU`) + hàm `ve_*` trong `chu_kho.js` / `cac_ben.js` / `quan_tri.js` |
 | Thẻ "3 câu hỏi", định dạng số / ngày, thông báo, ngăn kéo | `web/js/nen_tang.js` |
 | Câu chữ tình trạng / việc nên làm / lý do / rủi ro | `may_chu/dich_vu.py` (`_loi_noi`) |
 | Nội dung hướng dẫn và các sơ đồ trong app | `web/js/huong_dan.js` (hằng `BUOC`, `LAN`, `TINH`, `TANG` ở đầu file) |
@@ -105,7 +106,10 @@ stateDiagram-v2
 | Thêm đường dẫn API, quyền của vai trò | `may_chu/ung_dung.py` (`CHU_KHO`, `XEM_KHO`, `QUAN_TRI`) |
 | Đăng nhập, mật khẩu, khoá khi sai, phiên, đăng ký, mã mời | `may_chu/xac_thuc.py` (`SO_VONG_BAM`, `SAI_TOI_DA`, `NGAY_PHIEN`, `NGAY_MA_MOI`) |
 | Trang đăng nhập / đăng ký / bảng giá / gói dịch vụ / đổi mật khẩu | `web/js/tai_khoan.js` |
-| Giá, tính năng của từng gói, giới hạn mặt hàng, ngày dùng thử | `may_chu/goi_dich_vu.py` (`GOI`, `TINH_NANG`, `NGAY_DUNG_THU`) |
+| Giá, tính năng của từng gói, giới hạn mặt hàng / chủ hàng, lượt AI, ngày dùng thử | `may_chu/goi_dich_vu.py` (`GOI`, `TINH_NANG`, `NGAY_DUNG_THU`, `CHI_PHI_LUOT_AI`) |
+| Cách đếm "chủ hàng đang gửi", kiểm giới hạn khi thêm / sửa mặt hàng | `goi_dich_vu.py` (`chu_hang_dang_gui`, `kiem_them_mat_hang`) |
+| Đếm và chặn lượt AI | `goi_dich_vu.py` (`luot_ai`, `tieu_luot_ai`) · `ung_dung.py` (`_tieu_luot_ai`, gọi ở chat, nhận diện, giải thích, bản tin, soạn tin) |
+| Trang admin Tổng quan thu nhập, Dữ liệu kho & chủ hàng | `goi_dich_vu.py` (`bao_cao_tong`, `du_lieu_khach`) · `web/js/quan_tri.js` |
 | Đường dẫn nào cần tính năng gì của gói | `may_chu/ung_dung.py` (`ghi("…")`, `dung("…")`) · menu: cột thứ 5 của `MENU` trong `web/js/ung_dung.js` |
 | Thanh toán: yêu cầu mua gói, admin xác nhận, tài khoản nhận tiền | `goi_dich_vu.py` (`tao_yeu_cau`, `xac_nhan_thanh_toan`, `thong_tin_chuyen_khoan`) · `cac_ben.js` (`ve_thanh_toan`) |
 | Trợ lý AI: lời dặn, danh sách công cụ | `tro_ly_ai/tro_ly_web.py` (`HE_THONG_KHO`, `HE_THONG_QUAN_TRI`, `CONG_CU_KHO`, `CONG_CU_QUAN_TRI`) |
@@ -120,7 +124,8 @@ stateDiagram-v2
 - Phụ thuộc: `web → may_chu → tro_ly_ai → tinh_toan`. `tinh_toan/` không import `fastapi`; `dich_vu.py` không import `fastapi`
   (kiểm thử bằng hàm thường); `ung_dung.py` không chứa công thức.
 - **Cách ly dữ liệu**: tầng dịch vụ chỉ đọc / ghi qua `PhamVi(kho, ma_kho)`. Chỉ các chỗ sau được dùng kho dữ liệu trần: tài khoản
-  (`xac_thuc`: đăng nhập, đăng ký, kiểm tra mã mời), quản trị (`goi_dich_vu`: khách, gia hạn, thanh toán, liên hệ — chỉ thông tin gói)
+  (`xac_thuc`: đăng nhập, đăng ký, kiểm tra mã mời), quản trị (`goi_dich_vu`: khách, gia hạn, thanh toán, liên hệ, báo cáo thu nhập,
+  dữ liệu kho & chủ hàng — chỉ thông tin gói, tiền dịch vụ và SỐ ĐẾM / mức hoạt động; không trả số bán, giá, giá trị tồn)
   và cổng nhà cung cấp (tra theo `ma_lien_ket`).
 - Chủ hàng chỉ được **xem** và chỉ thấy mặt hàng có `ma_chu_hang` của mình; quản trị bị chặn ở mọi đường dẫn số liệu kinh doanh.
 - **Đăng nhập (V1.2)**: hai cổng tách riêng (`/api/dang-nhap` cho quản lý kho + chủ hàng, `/api/quan-tri/dang-nhap` cho admin). Mật khẩu
@@ -147,7 +152,7 @@ stateDiagram-v2
 ## 1. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng ở mục 4 "Muốn sửa X thì vào đâu"; chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **161**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **165**).
 3. **Sửa** theo quy tắc ở mục 5 và 6. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần
    (test và trợ lý AI gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: thuật toán → `tests/test_<module>.py`; giao diện → `tests/test_giao_dien.py`.

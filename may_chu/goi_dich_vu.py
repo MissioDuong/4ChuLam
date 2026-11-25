@@ -2,15 +2,25 @@
 """
 GÓI DỊCH VỤ, QUYỀN THEO GÓI, MUA GÓI BẰNG CHUYỂN KHOẢN và phần QUẢN TRỊ khách (bên bán dịch vụ).
 
-Không import FastAPI (kiểm thử bằng hàm thường). Giá đã chốt cho V1.2 (đặc tả mục 6), vẫn là giả thuyết cần kiểm chứng:
-  Dùng thử 14 ngày 0đ (quyền như Nâng cao) · Cơ bản 179.000đ/tháng · Nâng cao 349.000đ/tháng · Doanh nghiệp: liên hệ.
-  Trả 12 tháng = giá 10 tháng.
+Không import FastAPI (kiểm thử bằng hàm thường). Mô hình đã chốt: CÁCH B, KHO DỊCH VỤ (đặc tả mục 1.2, 6).
+  Người trả tiền là người quản lý kho dịch vụ (một kho cho nhiều chủ hàng / sạp gửi hàng). Giá theo SỐ CHỦ HÀNG ĐANG GỬI HÀNG,
+  giống cách phần mềm kho cho thuê (3PL) tính phí theo khách gửi; giá vẫn là giả thuyết cần kiểm chứng:
+  Dùng thử 30 ngày 0đ (quyền như Nâng cao, đủ một vòng nhập hàng để có số trước / sau)
+  Cơ bản 199.000đ/tháng: tối đa 5 chủ hàng gửi, 150 mặt hàng, không AI
+  Nâng cao 449.000đ/tháng: tối đa 20 chủ hàng gửi, không giới hạn mặt hàng, đơn hàng + cổng nhà cung cấp, 300 lượt AI / tháng
+  Doanh nghiệp: trên 20 chủ hàng hoặc nhiều kho, liên hệ. Trả 12 tháng = giá 10 tháng.
+  "Chủ hàng đang gửi" = chủ hàng có ít nhất một mặt hàng trong kho, không tính phần hàng của chính chủ kho. Chủ hàng thời vụ
+  (chỉ gửi trước Tết, Trung thu) rút hết hàng thì tự thôi bị tính.
+
+Lượt AI: mỗi câu hỏi trợ lý, lần nhận diện ảnh, lần giải thích, bản tin hay tin nhắn do AI viết là một lượt. Hết lượt thì
+câu mẫu thay cho AI viết; hỏi đáp và nhận diện ảnh báo hết lượt. Chỉ đếm khi AI thật sự dùng được (có khoá).
 
 Mua gói: người quản lý kho tạo YÊU CẦU (mã đơn + số tiền + nội dung chuyển khoản) → chuyển khoản → admin bấm
 "Đã nhận tiền" → gói được đặt và gia hạn. App không giữ tiền, không nối cổng thanh toán.
 Tài khoản nhận tiền đọc từ biến môi trường SMARTSTOCK_NGAN_HANG, SMARTSTOCK_SO_TAI_KHOAN, SMARTSTOCK_CHU_TAI_KHOAN.
 
-Quản trị chỉ thấy thông tin GÓI (tên khách, gói, hạn, số tài khoản, số mặt hàng): không đọc số liệu kinh doanh của khách.
+Quản trị thấy thông tin GÓI, TIỀN THU và MỨC HOẠT ĐỘNG (đếm: chủ hàng, mặt hàng, lô, số ngày có ghi, lượt AI).
+Không đọc số liệu kinh doanh của khách (số bán, giá vốn, giá bán, giá trị tồn).
 """
 import os
 from datetime import datetime
@@ -21,33 +31,41 @@ from tinh_toan import nganh
 
 from . import dich_vu as dv
 
-NGAY_DUNG_THU = 14
+NGAY_DUNG_THU = 30
 NGAY_SAP_HET = 14
 THANG_HOP_LE = (1, 3, 6, 12)
 
 TINH_NANG = {
-    "nhap_lieu": "Nhập liệu: ghi số bán cuối ngày, tải file doanh số, tồn kho theo lô",
+    "nhap_lieu": "Nhập liệu: ghi hàng xuất / bán theo phiếu từng chủ hàng, tải file doanh số, tồn kho theo lô",
     "khuyen_nghi": "Tình trạng kho, tình trạng hàng, khuyến nghị đặt bao nhiêu và muộn nhất ngày nào",
     "muc_yen_tam": "Chọn mức yên tâm 90% / 95% / 99% và xem chi phí giữ hàng dự phòng",
     "ban_tin": "Bản tin việc cần làm mỗi sáng",
+    "chu_hang": "Tài khoản cho từng chủ hàng: mời bằng mã, mỗi chủ hàng chỉ thấy hàng của mình",
     "don_hang": "Gộp đơn theo nhà cung cấp, theo dõi hàng đang về, đo số ngày hàng về",
     "cong_ncc": "Cổng nhà cung cấp: gửi liên kết để họ xác nhận đơn và ngày giao",
-    "chu_hang": "Tài khoản cho chủ hàng gửi kho (mời bằng mã)",
     "ai": "Trợ lý AI: hỏi đáp số liệu, thao tác hộ có xác nhận, soạn tin đặt hàng, nhận diện ảnh",
 }
-_CO_BAN = ["nhap_lieu", "khuyen_nghi", "muc_yen_tam", "ban_tin"]
+_CO_BAN = ["nhap_lieu", "khuyen_nghi", "muc_yen_tam", "ban_tin", "chu_hang"]
 _TAT_CA = list(TINH_NANG)
 
 GOI = {
-    "dung_thu": {"ten": "Dùng thử", "gia_thang": 0, "mua_duoc": False, "toi_da_mat_hang": None, "tinh_nang": _TAT_CA,
-                 "mo_ta": f"Miễn phí {NGAY_DUNG_THU} ngày, dùng đủ mọi tính năng của gói Nâng cao.", "danh_cho": "Mọi người"},
-    "co_ban": {"ten": "Cơ bản", "gia_thang": 179_000, "mua_duoc": True, "toi_da_mat_hang": 50, "tinh_nang": _CO_BAN,
-               "mo_ta": "Đủ để biết mỗi ngày nên đặt gì, bao nhiêu, muộn nhất ngày nào.", "danh_cho": "Tiểu thương 1 điểm bán"},
-    "nang_cao": {"ten": "Nâng cao", "gia_thang": 349_000, "mua_duoc": True, "toi_da_mat_hang": None, "tinh_nang": _TAT_CA,
-                 "mo_ta": "Thêm đơn hàng, cổng nhà cung cấp, chủ hàng gửi kho và trợ lý AI.", "danh_cho": "Kho nhiều mặt hàng, SME"},
-    "doanh_nghiep": {"ten": "Doanh nghiệp", "gia_thang": None, "mua_duoc": False, "toi_da_mat_hang": None, "tinh_nang": _TAT_CA,
-                     "mo_ta": "Nhiều chi nhánh, tích hợp riêng. Báo giá theo nhu cầu.", "danh_cho": "Chuỗi nhiều chi nhánh"},
+    "dung_thu": {"ten": "Dùng thử", "gia_thang": 0, "mua_duoc": False, "toi_da_chu_hang": 20, "toi_da_mat_hang": None, "luot_ai": 100,
+                 "tinh_nang": _TAT_CA, "danh_cho": "Mọi kho",
+                 "mo_ta": f"Miễn phí {NGAY_DUNG_THU} ngày, đủ tính năng gói Nâng cao: đủ một vòng nhập hàng để so trước và sau."},
+    "co_ban": {"ten": "Cơ bản", "gia_thang": 199_000, "mua_duoc": True, "toi_da_chu_hang": 5, "toi_da_mat_hang": 150, "luot_ai": 0,
+               "tinh_nang": _CO_BAN, "danh_cho": "Kho nhỏ, tối đa 5 chủ hàng gửi",
+               "mo_ta": "Mỗi chủ hàng xem được hàng của mình; kho biết mỗi ngày nên báo ai nhập gì, bao nhiêu, muộn nhất ngày nào."},
+    "nang_cao": {"ten": "Nâng cao", "gia_thang": 449_000, "mua_duoc": True, "toi_da_chu_hang": 20, "toi_da_mat_hang": None, "luot_ai": 300,
+                 "tinh_nang": _TAT_CA, "danh_cho": "Kho dịch vụ, tối đa 20 chủ hàng gửi",
+                 "mo_ta": "Thêm gộp đơn theo nhà cung cấp, cổng nhà cung cấp và trợ lý AI (300 lượt mỗi tháng)."},
+    "doanh_nghiep": {"ten": "Doanh nghiệp", "gia_thang": None, "mua_duoc": False, "toi_da_chu_hang": None, "toi_da_mat_hang": None,
+                     "luot_ai": None, "tinh_nang": _TAT_CA, "danh_cho": "Trên 20 chủ hàng hoặc nhiều kho",
+                     "mo_ta": "Nhiều kho, tích hợp phần mềm bán hàng, hợp đồng riêng. Báo giá theo nhu cầu."},
 }
+# Chi phí ước tính một lượt AI (đồng). gpt-4o-mini: 0,15 USD / 1 triệu token vào, 0,60 USD / 1 triệu token ra (bảng giá OpenAI);
+# một lượt hỏi có gọi công cụ ~5.000 token vào + 500 token ra ≈ 0,001 USD ≈ 30đ (tỷ giá ~26.000đ/USD). Dùng mô hình lớn hơn
+# (gpt-4o, đắt hơn ~17 lần) thì 300 lượt ≈ 150.000đ, tức 1/3 giá gói: vì vậy giữ mô hình rẻ và có hạn mức lượt.
+CHI_PHI_LUOT_AI = 30
 TEN_TRANG_THAI_YC = {"cho_xac_nhan": "Chờ xác nhận tiền", "da_xac_nhan": "Đã kích hoạt", "tu_choi": "Bị từ chối", "huy": "Đã huỷ"}
 
 
@@ -66,7 +84,8 @@ def gia(ma_goi, so_thang):
 
 
 def bang_gia():
-    return [{"ma": ma, **{k: g[k] for k in ("ten", "gia_thang", "mua_duoc", "toi_da_mat_hang", "mo_ta", "danh_cho", "tinh_nang")},
+    return [{"ma": ma, **{k: g[k] for k in ("ten", "gia_thang", "mua_duoc", "toi_da_chu_hang", "toi_da_mat_hang", "luot_ai", "mo_ta",
+                                          "danh_cho", "tinh_nang")},
              "gia_nam": gia(ma, 12) if g["gia_thang"] else g["gia_thang"]} for ma, g in GOI.items()]
 
 
@@ -97,17 +116,61 @@ def kiem_quyen(khach, tinh_nang, hn):
                      f"Nâng lên gói {can} ở trang Gói dịch vụ để dùng.")
 
 
-def kiem_them_mat_hang(pv, khach, hn):
-    toi_da = GOI[khach["goi"]]["toi_da_mat_hang"]
-    if toi_da is not None and len(pv.tim("mat_hang")) >= toi_da:
-        raise LoiGoi(f"Gói {GOI[khach['goi']]['ten']} quản lý tối đa {toi_da} mặt hàng. Nâng lên gói Nâng cao để thêm.")
+def ma_chu_hang_cua_chu_kho(kho, ma_kho):
+    """Phần hàng của chính chủ kho (không tính vào số chủ hàng gửi)."""
+    return {t.get("ma_chu_hang") for t in kho.tim("tai_khoan", ma_kho=ma_kho, vai_tro="chu_kho")} - {None}
+
+
+def chu_hang_dang_gui(pv, bo_mat_hang=None):
+    """Mã các chủ hàng đang gửi hàng: có ít nhất một mặt hàng trong kho, không tính chủ kho. bo_mat_hang: bỏ qua mặt hàng đang sửa."""
+    co_hang = {m.get("ma_chu_hang") for m in pv.tim("mat_hang") if m.get("ma") != bo_mat_hang} - {None}
+    return co_hang - ma_chu_hang_cua_chu_kho(pv.kho, pv.ma_kho)
+
+
+def kiem_them_mat_hang(pv, khach, hn, d=None, ma=None):
+    """Thêm / sửa mặt hàng: không vượt số mặt hàng và số chủ hàng gửi của gói. d: dữ liệu mặt hàng, ma: mặt hàng đang sửa."""
+    g = GOI[khach["goi"]]
+    toi_da = g["toi_da_mat_hang"]
+    if ma is None and toi_da is not None and len(pv.tim("mat_hang")) >= toi_da:
+        raise LoiGoi(f"Gói {g['ten']} quản lý tối đa {toi_da} mặt hàng. Nâng lên gói Nâng cao để thêm.")
+    ch, toi_da_ch = (d or {}).get("ma_chu_hang"), g["toi_da_chu_hang"]
+    if not ch or toi_da_ch is None or ch in ma_chu_hang_cua_chu_kho(pv.kho, pv.ma_kho):
+        return
+    dang_gui = chu_hang_dang_gui(pv, bo_mat_hang=ma)
+    if ch not in dang_gui and len(dang_gui) >= toi_da_ch:
+        raise LoiGoi(f"Gói {g['ten']} cho tối đa {toi_da_ch} chủ hàng gửi hàng cùng lúc; kho đang có {len(dang_gui)}. "
+                     "Chủ hàng đã rút hết hàng thì không còn bị tính. Cần thêm thì nâng gói ở trang Gói dịch vụ.")
+
+
+# ------------------------------------------------------------------ lượt AI theo tháng
+def _thang(hn):
+    return dv.chuoi_ngay(hn)[:7]
+
+
+def luot_ai(kho, khach, hn):
+    """{da_dung, gioi_han, con} của tháng này. gioi_han None = không giới hạn (gói Doanh nghiệp)."""
+    doc = kho.tim_mot("luot_ai", ma_kho=khach["ma_kho"], thang=_thang(hn)) or {}
+    da, gh = int(doc.get("so_luot", 0)), GOI[khach["goi"]]["luot_ai"]
+    return {"da_dung": da, "gioi_han": gh, "con": None if gh is None else max(0, gh - da)}
+
+
+def tieu_luot_ai(kho, khach, hn):
+    """Trừ một lượt AI. Hết lượt: ném LoiGoi (nơi gọi có câu mẫu thì bắt lỗi và dùng câu mẫu)."""
+    l = luot_ai(kho, khach, hn)
+    if l["con"] is not None and l["con"] <= 0:
+        raise LoiGoi(f"Kho đã dùng hết {l['gioi_han']} lượt AI của tháng này; sang tháng sẽ có lại. Các màn hình vẫn dùng được, "
+                     "bản tin và tin nhắn dùng câu mẫu.")
+    loc = {"ma_kho": khach["ma_kho"], "thang": _thang(hn)}
+    if not kho.sua("luot_ai", loc, {"so_luot": l["da_dung"] + 1}):
+        kho.them("luot_ai", dict(loc, so_luot=1))
 
 
 def thong_tin(khach, hn):
     """Gói của một khách, để giao diện biết hiện / khoá tính năng nào."""
     g, n = GOI[khach["goi"]], con_ngay(khach, hn)
     return {"ma": khach["goi"], "ten": g["ten"], "ngay_het_han": khach["ngay_het_han"], "con_ngay": n, "het_han": n < 0,
-            "toi_da_mat_hang": g["toi_da_mat_hang"], "tinh_nang": [] if n < 0 else list(g["tinh_nang"])}
+            "toi_da_mat_hang": g["toi_da_mat_hang"], "toi_da_chu_hang": g["toi_da_chu_hang"], "luot_ai_thang": g["luot_ai"],
+            "tinh_nang": [] if n < 0 else list(g["tinh_nang"])}
 
 
 # ------------------------------------------------------------------ mua gói (người quản lý kho)
@@ -212,8 +275,10 @@ def xac_nhan_thanh_toan(kho, ma, hn):
     """Admin xác nhận đã nhận đủ tiền: đặt gói và gia hạn cho kho đó."""
     yc = _yc_cho(kho, ma)
     khach = kho.tim_mot("khach", ma_kho=yc["ma_kho"])
+    loai = "mua_moi" if khach["goi"] == "dung_thu" else "gia_han" if khach["goi"] == yc["goi"] else "doi_goi"
     moi = _dat_goi(kho, khach, yc["goi"], yc["so_thang"], hn)
-    kho.sua("yeu_cau_thanh_toan", {"ma_kho": yc["ma_kho"], "ma": ma}, {"trang_thai": "da_xac_nhan", "ngay_xu_ly": dv.chuoi_ngay(hn)})
+    kho.sua("yeu_cau_thanh_toan", {"ma_kho": yc["ma_kho"], "ma": ma},
+            {"trang_thai": "da_xac_nhan", "ngay_xu_ly": dv.chuoi_ngay(hn), "loai": loai})
     return moi
 
 
@@ -244,3 +309,113 @@ def thong_ke(kho, hn):
             "da_thu_thang_nay": sum(y["so_tien"] for y in da_thu),
             "yeu_cau_cho": len(kho.tim("yeu_cau_thanh_toan", trang_thai="cho_xac_nhan")),
             "lien_he_chua_xu_ly": len(kho.tim("lien_he", da_xu_ly=False))}
+
+
+# ------------------------------------------------------------------ admin: tổng quan thu nhập, gia hạn, dữ liệu
+TEN_LOAI_TT = {"mua_moi": "Mua mới (từ dùng thử)", "gia_han": "Gia hạn", "doi_goi": "Đổi gói"}
+
+
+def _da_thu(kho):
+    return [y for y in kho.tim("yeu_cau_thanh_toan", trang_thai="da_xac_nhan") if y.get("ngay_xu_ly")]
+
+
+def _thang_lui(hn, n):
+    dau = pd.Timestamp(hn).to_period("M")
+    return [str(dau - i) for i in range(n - 1, -1, -1)]
+
+
+def bao_cao_tong(kho, hn):
+    """Thu nhập bán dịch vụ, gia hạn và lượt AI. Doanh thu chỉ tính tiền ĐÃ XÁC NHẬN (không tính yêu cầu đang chờ)."""
+    khach, thu = kho.tim("khach"), _da_thu(kho)
+    nam_nay = dv.chuoi_ngay(hn)[:4]
+    theo_thang = [{"thang": t, "so_tien": sum(y["so_tien"] for y in thu if y["ngay_xu_ly"][:7] == t),
+                   "so_giao_dich": sum(y["ngay_xu_ly"][:7] == t for y in thu)} for t in _thang_lui(hn, 12)]
+    tt_cuoi = {}
+    for y in sorted(thu, key=lambda y: (y["ngay_xu_ly"], y.get("luc_tao", ""))):
+        tt_cuoi[y["ma_kho"]] = y
+    tra_phi = [k for k in khach if k["goi"] != "dung_thu" and not het_han(k, hn)]
+
+    def thang_quy_doi(k):                                      # MRR: tiền mỗi tháng theo lần trả gần nhất (trả năm được giảm)
+        y = tt_cuoi.get(k["ma_kho"])
+        if y and y["goi"] == k["goi"]:
+            return y["so_tien"] / y["so_thang"]
+        return GOI[k["goi"]]["gia_thang"] or 0
+
+    mrr = round(sum(thang_quy_doi(k) for k in tra_phi))
+    theo_goi = [{"ma": m, "ten": GOI[m]["ten"], "so_khach": sum(k["goi"] == m and not het_han(k, hn) for k in khach),
+                 "mrr": round(sum(thang_quy_doi(k) for k in tra_phi if k["goi"] == m)),
+                 "da_thu_nam": sum(y["so_tien"] for y in thu if y["goi"] == m and y["ngay_xu_ly"][:4] == nam_nay)} for m in GOI]
+    loai = {ten: sum(y.get("loai", "gia_han") == ten for y in thu) for ten in TEN_LOAI_TT}
+    # Giữ chân 90 ngày: số lần gia hạn / đổi gói trong 90 ngày qua so với số khách từng trả tiền đã quá hạn (trong 90 ngày) mà chưa trả lại
+    da_tung_tra = {y["ma_kho"] for y in thu}
+    de_mat = [k for k in khach if k["ma_kho"] in da_tung_tra and -90 <= con_ngay(k, hn) < 0]
+    gia_han_90 = [y for y in thu if y.get("loai", "gia_han") in ("gia_han", "doi_goi") and (hn - pd.Timestamp(y["ngay_xu_ly"])).days <= 90]
+    het_dung_thu = [k for k in khach if k["goi"] == "dung_thu" and het_han(k, hn)]
+    mua_tu_dung_thu = {y["ma_kho"] for y in thu if y.get("loai") == "mua_moi"}
+    luot = [dict(luot_ai(kho, k, hn), ma_kho=k["ma_kho"], ten=k["ten"], ten_goi=GOI[k["goi"]]["ten"]) for k in khach]
+    tong_luot = sum(x["da_dung"] for x in luot)
+    return {
+        "hom_nay": dv.chuoi_ngay(hn),
+        "thu_nhap": {"mrr": mrr, "arr": mrr * 12, "thang_nay": theo_thang[-1]["so_tien"], "thang_truoc": theo_thang[-2]["so_tien"],
+                     "nam_nay": sum(y["so_tien"] for y in thu if y["ngay_xu_ly"][:4] == nam_nay),
+                     "tong": sum(y["so_tien"] for y in thu), "theo_thang": theo_thang, "theo_goi": theo_goi,
+                     "arpa": round(mrr / len(tra_phi)) if tra_phi else 0, "so_khach_tra_phi": len(tra_phi),
+                     "cho_xac_nhan": sum(y["so_tien"] for y in kho.tim("yeu_cau_thanh_toan", trang_thai="cho_xac_nhan"))},
+        "gia_han": {"so_lan": loai, "ten_loai": TEN_LOAI_TT,
+                    "sap_het": sum(0 <= con_ngay(k, hn) <= NGAY_SAP_HET for k in khach),
+                    "het_han_30": sum(-30 <= con_ngay(k, hn) < 0 for k in khach),
+                    "da_nhac": sum(bool(k.get("da_nhac")) and con_ngay(k, hn) <= NGAY_SAP_HET for k in khach),
+                    "gia_han_90_ngay": len(gia_han_90), "de_mat_90_ngay": len(de_mat),
+                    "ty_le_giu_chan": (len(gia_han_90) / (len(gia_han_90) + len(de_mat))) if (gia_han_90 or de_mat) else None,
+                    "dung_thu_dang_chay": sum(k["goi"] == "dung_thu" and not het_han(k, hn) for k in khach),
+                    "ty_le_chuyen_doi": (len(mua_tu_dung_thu) / (len(mua_tu_dung_thu) + len(het_dung_thu)))
+                    if (mua_tu_dung_thu or het_dung_thu) else None},
+        "ai": {"tong_luot_thang": tong_luot, "chi_phi_uoc_tinh": tong_luot * CHI_PHI_LUOT_AI, "chi_phi_mot_luot": CHI_PHI_LUOT_AI,
+               "theo_kho": sorted(luot, key=lambda x: -x["da_dung"])},
+        "ngay_dung_thu": NGAY_DUNG_THU,
+    }
+
+
+def _hoat_dong(doanh_so, ma_mat_hang, hn, so_ngay=30):
+    """(số ngày có ghi số bán trong so_ngay ngày trước hôm nay, ngày ghi gần nhất) của một nhóm mặt hàng.
+    Hôm nay chưa hết ngày nên không tính vào cửa sổ. Chỉ đếm NGÀY, không đọc số lượng."""
+    tu, den = dv.chuoi_ngay(hn - pd.Timedelta(days=so_ngay)), dv.chuoi_ngay(hn)
+    ngay = set()
+    for d in doanh_so:
+        if d["ma_mat_hang"] in ma_mat_hang:
+            ngay.update(n for n in d.get("chuoi", {}) if n <= den)
+    return sum(tu <= n < den for n in ngay), (max(ngay) if ngay else None)
+
+
+def du_lieu_khach(kho, hn):
+    """Dữ liệu từng kho và từng chủ hàng (sạp) để admin lọc / sắp xếp. Chỉ có ĐẾM và MỨC HOẠT ĐỘNG, không có số bán hay tiền hàng."""
+    thu, kho_ra, ch_ra = _da_thu(kho), [], []
+    han_7 = dv.chuoi_ngay(hn + pd.Timedelta(days=7))
+    for k in kho.tim("khach"):
+        mk, n = k["ma_kho"], con_ngay(k, hn)
+        mat_hang, lo = kho.tim("mat_hang", ma_kho=mk), [x for x in kho.tim("lo_hang", ma_kho=mk) if x["so_luong"] > 0]
+        doanh_so, tai_khoan = kho.tim("doanh_so", ma_kho=mk), kho.tim("tai_khoan", ma_kho=mk)
+        cua_chu_kho = ma_chu_hang_cua_chu_kho(kho, mk)
+        co_tk = {t.get("ma_chu_hang") for t in tai_khoan if t["vai_tro"] == "chu_hang"} - {None}
+        ngay_ghi, ghi_cuoi = _hoat_dong(doanh_so, {m["ma"] for m in mat_hang}, hn)
+        dang_gui = {m.get("ma_chu_hang") for m in mat_hang} - {None} - cua_chu_kho
+        l = luot_ai(kho, k, hn)
+        chung = {"ma_kho": mk, "ten_kho": k["ten"], "goi": k["goi"], "ten_goi": GOI[k["goi"]]["ten"],
+                 "trang_thai": "het_han" if n < 0 else "sap_het" if n <= NGAY_SAP_HET else "con_han"}
+        kho_ra.append(dict(chung, chu=k.get("chu", ""), nganh=nganh.lay(k.get("nganh"))["ten"], ngay_bat_dau=k.get("ngay_bat_dau"),
+                           ngay_het_han=k["ngay_het_han"], con_ngay=n, so_chu_hang=len(dang_gui),
+                           toi_da_chu_hang=GOI[k["goi"]]["toi_da_chu_hang"], so_tk_chu_hang=len(co_tk),
+                           so_mat_hang=len(mat_hang), so_lo=len(lo), so_lo_sap_het_han=sum(x["han_su_dung"] <= han_7 for x in lo),
+                           ngay_ghi_30=ngay_ghi, ghi_cuoi=ghi_cuoi, luot_ai=l["da_dung"], gioi_han_ai=l["gioi_han"],
+                           da_tra=sum(y["so_tien"] for y in thu if y["ma_kho"] == mk), so_lan_tra=sum(y["ma_kho"] == mk for y in thu)))
+        mh_cua = {}
+        for m in mat_hang:
+            mh_cua.setdefault(m.get("ma_chu_hang"), set()).add(m["ma"])
+        for ch in kho.tim("chu_hang", ma_kho=mk):
+            ma_mh = mh_cua.get(ch["ma"], set())
+            lo_ch = [x for x in lo if x["ma_mat_hang"] in ma_mh]
+            ng, cuoi = _hoat_dong(doanh_so, ma_mh, hn)
+            ch_ra.append(dict(chung, ma=ch["ma"], ten=ch["ten"], la_chu_kho=ch["ma"] in cua_chu_kho, co_tai_khoan=ch["ma"] in co_tk,
+                              dang_gui=bool(ma_mh), so_mat_hang=len(ma_mh), so_lo=len(lo_ch),
+                              so_lo_sap_het_han=sum(x["han_su_dung"] <= han_7 for x in lo_ch), ngay_ghi_30=ng, ghi_cuoi=cuoi))
+    return {"hom_nay": dv.chuoi_ngay(hn), "kho": kho_ra, "chu_hang": ch_ra}

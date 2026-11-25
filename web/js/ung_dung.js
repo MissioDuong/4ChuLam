@@ -9,6 +9,7 @@ import * as cac_ben from "./cac_ben.js";
 import * as huong_dan from "./huong_dan.js";
 import * as tai_khoan from "./tai_khoan.js";
 import * as tro_ly from "./tro_ly.js";
+import * as quan_tri from "./quan_tri.js";
 
 // Mỗi mục: [mã trang, tên, số bước hoặc biểu tượng, hàm vẽ, tính năng cần có trong gói (nếu có)]
 export const MENU = {
@@ -29,11 +30,12 @@ export const MENU = {
     { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
   ],
   quan_tri: [
-    { nhom: "Vận hành dịch vụ", muc: [["khach", "Khách & gia hạn", 1, cac_ben.ve_quan_tri], ["thanh-toan", "Thanh toán & liên hệ", 2, cac_ben.ve_thanh_toan]] },
+    { nhom: "Quản lý tổng", muc: [["tong-quan", "Tổng quan thu nhập", 1, quan_tri.ve_tong_quan], ["du-lieu", "Dữ liệu kho & chủ hàng", 2, quan_tri.ve_du_lieu]] },
+    { nhom: "Vận hành dịch vụ", muc: [["khach", "Khách & gia hạn", 3, cac_ben.ve_quan_tri], ["thanh-toan", "Thanh toán & liên hệ", 4, cac_ben.ve_thanh_toan]] },
     { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
   ],
 };
-const TRANG_DAU = { chu_kho: "kho", chu_hang: "hang-cua-toi", quan_tri: "khach" };
+const TRANG_DAU = { chu_kho: "kho", chu_hang: "hang-cua-toi", quan_tri: "tong-quan" };
 const CONG_KHAI = ["dang-nhap", "dang-ky", "quan-tri", "bang-gia", ""];
 const goc = document.getElementById("goc");
 

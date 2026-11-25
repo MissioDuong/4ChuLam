@@ -263,10 +263,11 @@ def _tru_ton(pv, ma_mat_hang, luong):
 
 def so_ban_ngay(pv, ngay):
     ngay = chuoi_ngay(doc_ngay(ngay))
-    ra = []
-    for mh in sorted(pv.tim("mat_hang"), key=lambda m: m["ten"]):
+    ra, ten_ch = [], {c["ma"]: c["ten"] for c in pv.tim("chu_hang")}
+    for mh in sorted(pv.tim("mat_hang"), key=lambda m: (ten_ch.get(m.get("ma_chu_hang"), ""), m["ten"])):
         doc = _so_ban_doc(pv, mh["ma"])
         ra.append({"ma": mh["ma"], "ten": mh["ten"], "don_vi": mh["don_vi"], "so_luong": doc["chuoi"].get(ngay),
+                   "ma_chu_hang": mh.get("ma_chu_hang"), "ten_chu_hang": ten_ch.get(mh.get("ma_chu_hang"), ""),
                    "het_hang": ngay in doc["het_hang"], "ton_kho": sum(b["so_luong"] for b in lo_cua(pv, mh["ma"]))})
     return ra
 

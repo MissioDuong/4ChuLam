@@ -27,7 +27,7 @@ from . import xac_thuc
 from .kho_du_lieu import PhamVi, mo_kho
 
 BANG = ["khach", "tai_khoan", "phien", "chu_hang", "nha_cung_cap", "mat_hang", "doanh_so", "lo_hang", "don_hang",
-        "ma_moi", "yeu_cau_thanh_toan", "lien_he", "ban_tin"]
+        "ma_moi", "yeu_cau_thanh_toan", "lien_he", "ban_tin", "luot_ai"]
 MAT_KHAU_DEMO, MAT_KHAU_ADMIN_DEMO = "demo1234", "admin1234"
 DINH_DANH_DEMO = {"qt-van-hanh": "admin@smartstock.demo", "ck-lan": "lan@smartstock.demo", "ch-hung": "hung@smartstock.demo",
                   "ch-mai": "mai@smartstock.demo", "ck-minh": "minh@smartstock.demo", "ck-sau": "sau@smartstock.demo"}
@@ -64,8 +64,9 @@ def _kho_banh_keo(kho, hn):
     import pipeline                                            # bộ sinh doanh số mô phỏng của dự án
     pv = PhamVi(kho, "kho-ben-thanh")
     kho.them("khach", {"ma_kho": pv.ma_kho, "ten": "Kho bánh kẹo chợ Bến Thành", "chu": "Cô Lan", "nganh": "banh_keo", "goi": "nang_cao",
-                       "ngay_bat_dau": _ngay(hn, -160), "ngay_het_han": _ngay(hn, 205), "da_nhac": None})
-    for ma, ten in [("ch-lan", "Sạp cô Lan (chủ kho)"), ("ch-hung", "Sạp anh Hùng"), ("ch-mai", "Sạp chị Mai")]:
+                       "ngay_bat_dau": _ngay(hn, -160), "ngay_het_han": _ngay(hn, 172), "da_nhac": None})
+    # Sạp cô Tư: chủ hàng thời vụ, đã rút hết hàng sau Trung thu nên không bị tính vào số chủ hàng đang gửi
+    for ma, ten in [("ch-lan", "Sạp cô Lan (chủ kho)"), ("ch-hung", "Sạp anh Hùng"), ("ch-mai", "Sạp chị Mai"), ("ch-tu", "Sạp cô Tư")]:
         pv.them("chu_hang", {"ma": ma, "ten": ten, "dien_thoai": ""})
     for ma, ten, lt, dl in [("ncc-dau-moi", "Chợ đầu mối Bình Tây", 1.0, 0.5), ("ncc-lo-pia", "Lò bánh pía Sóc Trăng", 2.0, 0.7),
                             ("ncc-trung-thu", "Nhà phân phối bánh trung thu", 3.0, 1.0)]:
@@ -101,6 +102,19 @@ def _kho_banh_keo(kho, hn):
     for ma, ten, vai_tro, ch in [("ck-lan", "Cô Lan", "chu_kho", "ch-lan"), ("ch-hung", "Anh Hùng", "chu_hang", "ch-hung"),
                                  ("ch-mai", "Chị Mai", "chu_hang", "ch-mai")]:
         _tai_khoan(kho, ma, ten, vai_tro, pv.ma_kho, ch)
+    # Lịch sử trả tiền (mô phỏng): hết dùng thử → mua 1 tháng → gia hạn 3 tháng → gia hạn 6 tháng
+    _da_tra(pv, hn, [("DEMOBT01", "nang_cao", 1, -130, "mua_moi"), ("DEMOBT02", "nang_cao", 3, -100, "gia_han"),
+                     ("DEMOBT03", "nang_cao", 6, -12, "gia_han")])
+    kho.them("luot_ai", {"ma_kho": pv.ma_kho, "thang": dv.chuoi_ngay(hn)[:7], "so_luot": 37})
+
+
+def _da_tra(pv, hn, ds):
+    """Các lần trả tiền đã được admin xác nhận (mô phỏng), để trang Tổng quan admin có doanh thu theo tháng."""
+    from . import goi_dich_vu as gdv
+    for ma, goi, so_thang, cach, loai in ds:
+        pv.them("yeu_cau_thanh_toan", {"ma": ma, "goi": goi, "so_thang": so_thang, "so_tien": gdv.gia(goi, so_thang),
+                                       "noi_dung_ck": f"SS {ma}", "trang_thai": "da_xac_nhan", "ngay_tao": _ngay(hn, cach - 1),
+                                       "luc_tao": _ngay(hn, cach - 1), "ngay_xu_ly": _ngay(hn, cach), "ly_do": "", "loai": loai})
 
 
 def _ban_hoa(ngay, muc, rng):
@@ -131,8 +145,9 @@ def _sap_hoa(kho, hn):
                               "gia_ban": 45000, "han_dung_ngay": 7, "uoc_luong": [3, 6, 12]})
     pv.them("lo_hang", {"ma": dv._ma("lo"), "ma_mat_hang": ma, "so_luong": 10.0, "han_su_dung": _ngay(hn, 5), "ngay_nhap": _ngay(hn, -2)})
     _tai_khoan(kho, "ck-minh", "Anh Minh", "chu_kho", pv.ma_kho, "ch-minh")
+    _da_tra(pv, hn, [("DEMOHD01", "co_ban", 1, -50, "mua_moi"), ("DEMOHD02", "co_ban", 1, -21, "gia_han")])
     # Anh Minh đã bấm mua gói Nâng cao 3 tháng, đang chờ admin xác nhận đã nhận tiền (minh hoạ màn hình thanh toán)
-    pv.them("yeu_cau_thanh_toan", {"ma": "DEMO0001", "goi": "nang_cao", "so_thang": 3, "so_tien": 1_047_000, "noi_dung_ck": "SS DEMO0001",
+    pv.them("yeu_cau_thanh_toan", {"ma": "DEMO0001", "goi": "nang_cao", "so_thang": 3, "so_tien": 1_347_000, "noi_dung_ck": "SS DEMO0001",
                                    "trang_thai": "cho_xac_nhan", "ngay_tao": _ngay(hn, -1), "ngay_xu_ly": None, "ly_do": ""})
 
 

@@ -97,7 +97,7 @@ def test_admin_chi_co_cong_cu_ve_goi(kho):
     ds = qt.thuc_thi("danh_sach_khach", {"loc": "het_han"})["khach"]
     assert [k["ten"] for k in ds] == ["Tạp hoá chị Sáu"] and not {"gia_tri_ton", "doanh_so", "gia_von"} & set(ds[0])
     tin = qt.thuc_thi("soan_tin_nhac_gia_han", {"khach": "chi sau"})["tin_nhan"]
-    assert "đã hết hạn" in tin and "179.000 đ/tháng" in tin
+    assert "đã hết hạn" in tin and "199.000 đ/tháng" in tin
 
 
 def test_khong_co_khoa_thi_du_phong(kho, monkeypatch):

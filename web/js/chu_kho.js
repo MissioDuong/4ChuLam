@@ -149,11 +149,11 @@ export async function ve_don(el) {
 }
 
 // ============================================================ ① NHẬP LIỆU
-const TAB_NHAP = [["ban", "Số bán cuối ngày"], ["ton", "Tồn kho theo lô"], ["tep", "Tải file doanh số"], ["mh", "Mặt hàng"], ["ncc", "Nhà cung cấp"], ["ch", "Chủ hàng"]];
-let tab_nhap = "ban", ngay_ban = null;
+const TAB_NHAP = [["ban", "Hàng xuất / bán trong ngày"], ["ton", "Tồn kho theo lô"], ["tep", "Tải file doanh số"], ["mh", "Mặt hàng"], ["ncc", "Nhà cung cấp"], ["ch", "Chủ hàng"]];
+let tab_nhap = "ban", ngay_ban = null, ch_ban = "";
 
 export async function ve_nhap(el) {
-  el.innerHTML = `${dau_trang("Nhập liệu", "Khuyến nghị chỉ đúng khi số bán và tồn kho trong sổ đúng. Không có máy bán hàng vẫn dùng được: ghi nhanh cuối ngày là đủ.")}
+  el.innerHTML = `${dau_trang("Nhập liệu", "Khuyến nghị chỉ đúng khi số bán và tồn kho trong sổ đúng. Kho ghi lượng hàng mỗi chủ hàng lấy ra trong ngày (như phiếu xuất kho), không cần máy bán hàng.")}
     <div class="the-tab">${TAB_NHAP.map(([m, t]) => `<button data-tab="${m}" class="${tab_nhap === m ? "chon" : ""}">${t}</button>`).join("")}</div><div id="o_tab"></div>`;
   el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab_nhap = b.dataset.tab; ve_nhap(el); }));
   const o = el.querySelector("#o_tab"), lai = () => ve_nhap(el);
@@ -163,15 +163,25 @@ export async function ve_nhap(el) {
 async function tab_ban(o, lai) {
   ngay_ban = ngay_ban || tt.toi.hom_nay;
   const d = await goi("/so-ban?ngay=" + ngay_ban);
-  o.innerHTML = `<div class="the"><div class="hang-nut"><label class="o">Ngày bán<input type="date" id="ngay_ban" value="${e(ngay_ban)}" max="${e(tt.toi.hom_nay)}" style="width:auto"></label>
-      <label class="hang-nut"><input type="checkbox" id="tru_ton" checked> Tự trừ tồn kho theo số bán (lấy lô gần hết hạn trước)</label></div>
-    <div class="cuon"><table><tr><th>Mặt hàng</th><th class="so">Tồn trong sổ</th><th>Đã bán</th><th>Hôm đó hết hàng?</th></tr>
-    ${d.dong.map((x) => `<tr data-ma="${e(x.ma)}"><td><b>${e(x.ten)}</b></td><td class="so">${so(x.ton_kho)} ${e(x.don_vi)}</td>
-      <td><input class="ngan" type="number" min="0" inputmode="numeric" value="${x.so_luong ?? ""}" placeholder="chưa ghi" aria-label="Đã bán ${e(x.ten)}"> ${e(x.don_vi)}</td>
+  const cac_ch = [...new Map(d.dong.map((x) => [x.ma_chu_hang, x.ten_chu_hang])).entries()];
+  if (ch_ban && !cac_ch.some(([m]) => m === ch_ban)) ch_ban = "";
+  const dong = d.dong.filter((x) => !ch_ban || x.ma_chu_hang === ch_ban);
+  const chua_ghi = cac_ch.filter(([m]) => d.dong.some((x) => x.ma_chu_hang === m && x.so_luong == null)).length;
+  o.innerHTML = `<div class="the"><div class="hang-nut"><label class="o">Ngày<input type="date" id="ngay_ban" value="${e(ngay_ban)}" max="${e(tt.toi.hom_nay)}" style="width:auto"></label>
+      ${cac_ch.length > 1 ? `<label class="o">Phiếu của chủ hàng<select id="ch_ban" style="width:auto"><option value="">Tất cả chủ hàng</option>${cac_ch.map(([m, t]) =>
+        `<option value="${e(m)}" ${ch_ban === m ? "selected" : ""}>${e(t)}</option>`).join("")}</select></label>` : ""}
+      <label class="hang-nut"><input type="checkbox" id="tru_ton" checked> Tự trừ tồn kho (lấy lô gần hết hạn trước)</label></div>
+    ${cac_ch.length > 1 && chua_ghi ? `<p class="phu">${chua_ghi}/${cac_ch.length} chủ hàng còn mặt hàng chưa ghi ngày này. Ghi theo từng chủ hàng giống phiếu xuất kho: chọn chủ hàng, điền, lưu.</p>` : ""}
+    <div class="cuon"><table><tr><th>Mặt hàng</th><th class="so">Tồn trong sổ</th><th>Đã xuất / bán</th><th>Hôm đó hết hàng?</th></tr>
+    ${dong.map((x, i) => `${cac_ch.length > 1 && !ch_ban && (i === 0 || dong[i - 1].ma_chu_hang !== x.ma_chu_hang) ? `<tr class="nhom-ch"><td colspan="4"><b>${e(x.ten_chu_hang)}</b></td></tr>` : ""}
+      <tr data-ma="${e(x.ma)}"><td><b>${e(x.ten)}</b></td><td class="so">${so(x.ton_kho)} ${e(x.don_vi)}</td>
+      <td><input class="ngan" type="number" min="0" inputmode="numeric" value="${x.so_luong ?? ""}" placeholder="chưa ghi" aria-label="Đã xuất / bán ${e(x.ten)}"> ${e(x.don_vi)}</td>
       <td><input type="checkbox" ${x.het_hang ? "checked" : ""} aria-label="${e(x.ten)} hết hàng hôm đó"></td></tr>`).join("") || `<tr><td colspan="4" class="phu">Chưa có mặt hàng. Thêm ở thẻ "Mặt hàng".</td></tr>`}</table></div>
-    <div class="hang-nut" style="margin-top:.75rem"><button class="nut" id="luu_ban">Lưu số bán ngày ${ngay_ngan(ngay_ban)}</button></div>
+    <div class="hang-nut" style="margin-top:.75rem"><button class="nut" id="luu_ban">Lưu ${ch_ban ? "phiếu " + e(cac_ch.find(([m]) => m === ch_ban)[1]) : "số xuất / bán"} ngày ${ngay_ngan(ngay_ban)}</button></div>
     <p class="phu">Ô để trống = chưa ghi (app coi là thiếu số liệu, không coi là bán 0). Đánh dấu "hết hàng" để app không hiểu nhầm là khách không hỏi mua.</p></div>`;
   o.querySelector("#ngay_ban").onchange = (ev) => { ngay_ban = ev.target.value; lai(); };
+  const chon_ch = o.querySelector("#ch_ban");
+  if (chon_ch) chon_ch.onchange = () => { ch_ban = chon_ch.value; lai(); };
   o.querySelector("#luu_ban").onclick = async () => {
     const dong = [...o.querySelectorAll("tr[data-ma]")].map((tr) => ({ ma: tr.dataset.ma, so_luong: tr.querySelector("input[type=number]").value, het_hang: tr.querySelector("input[type=checkbox]").checked }));
     const r = await thu(() => goi("/so-ban", { method: "POST", body: { ngay: ngay_ban, dong, tru_ton: o.querySelector("#tru_ton").checked } }));

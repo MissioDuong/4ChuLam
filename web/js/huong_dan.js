@@ -16,7 +16,7 @@ const BUOC = {
         "Có file doanh số cũ thì tải lên ở <b>Tải file doanh số</b>. Chưa có thì nhập <b>ước lượng bán mỗi ngày</b> (ít nhất, thường, nhiều nhất) trong biểu mẫu mặt hàng.",
         "Mở <b>Tồn kho theo lô</b>: đếm hàng đang có và thêm thành lô kèm hạn sử dụng.",
         "Kho giữ hàng cho người khác: ở <b>Nhập liệu › Chủ hàng</b> bấm <b>Tạo mã mời</b> và gửi mã cho họ để họ tự xem phần hàng của mình (gói Nâng cao).",
-        "Hết 14 ngày dùng thử: chọn gói ở màn hình <b>Gói dịch vụ</b> và chuyển khoản theo hướng dẫn; gói được kích hoạt khi nhóm vận hành xác nhận."],
+        "Hết 30 ngày dùng thử: chọn gói ở màn hình <b>Gói dịch vụ</b> và chuyển khoản theo hướng dẫn; gói được kích hoạt khi nhóm vận hành xác nhận."],
       luu_y: "Mặt hàng tạo tự động từ file sẽ mang giá và hạn dùng mặc định, có nhãn “cần sửa thông số”. Sửa ngay, nếu không lượng đặt gợi ý sẽ sai." },
     { ten: "Nhập liệu", ngan: "Mỗi tối, vài phút", trang: "nhap", muc_dich: "Giữ cho sổ bán và sổ tồn kho đúng. Đây là việc duy nhất phải làm đều mỗi ngày.",
       buoc: ["Mở <b>Nhập liệu › Số bán cuối ngày</b>, chọn đúng ngày.", "Gõ số đã bán của từng mặt hàng. Mặt hàng nào không ghi thì để trống, đừng gõ 0 nếu bạn không chắc.",
@@ -59,7 +59,7 @@ const BUOC = {
 // ---------------------------------------------------------------- 2. luồng giữa các bên
 const LAN = [
   { ten: "① Người quản lý kho", phu: "người dùng chính", nut: [
-    ["Đăng ký, chọn gói", "Tự đăng ký tài khoản và tạo kho: dùng thử 14 ngày đủ tính năng. Sau đó chọn gói Cơ bản hoặc Nâng cao ở màn hình Gói dịch vụ và chuyển khoản."],
+    ["Đăng ký, chọn gói", "Tự đăng ký tài khoản và tạo kho: dùng thử 30 ngày đủ tính năng. Sau đó chọn gói theo số chủ hàng gửi (Cơ bản tối đa 5, Nâng cao tối đa 20) ở màn hình Gói dịch vụ và chuyển khoản."],
     ["Nhập liệu", "Ghi số bán cuối ngày, tải file doanh số, cập nhật tồn kho theo lô. Mỗi mặt hàng ghi rõ của chủ hàng nào."],
     ["Nhận khuyến nghị", "Mỗi mặt hàng: đặt bao nhiêu, muộn nhất ngày nào, vì sao. Thử mức yên tâm 90 / 95 / 99%. Bản tin mỗi sáng tóm tắt việc cần làm."],
     ["Duyệt và đặt đơn", "Gộp theo nhà cung cấp thành đơn nháp, sửa số lượng, xác nhận, gửi tin nhắn có liên kết. App không tự gửi đơn."],

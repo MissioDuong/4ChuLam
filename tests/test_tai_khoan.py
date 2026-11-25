@@ -106,7 +106,7 @@ def test_dang_ky_quan_ly_kho_tao_kho_dung_thu(c):
     r = c.post("/api/dang-ky", json=d)
     assert r.status_code == 200
     toi = r.json()["tai_khoan"]
-    assert toi["vai_tro"] == "chu_kho" and toi["goi"]["ma"] == "dung_thu" and toi["goi"]["con_ngay"] == 14
+    assert toi["vai_tro"] == "chu_kho" and toi["goi"]["ma"] == "dung_thu" and toi["goi"]["con_ngay"] == 30
     assert "ai" in toi["goi"]["tinh_nang"]
     assert c.post("/api/dang-ky", json=d).json()["loi"].startswith("Email / số điện thoại này đã có")
     h = tieu_de(r)
@@ -139,9 +139,8 @@ def test_ma_moi_het_han_thu_hoi_va_goi_co_ban(c):
     ma = c.post("/api/ma-moi", headers=lan, json={"ma_chu_hang": "ch-lan"}).json()["ma"]
     assert c.delete(f"/api/ma-moi/{ma}", headers=lan).status_code == 200
     assert c.get(f"/api/ma-moi/{ma}/kiem-tra").status_code == 400
-    sau = tieu_de(dn(c, "sau@smartstock.demo", "demo1234"))                           # gói Cơ bản: chưa có tài khoản chủ hàng
-    r = c.post("/api/ma-moi", headers=sau, json={"ma_chu_hang": "ch-sau"})
-    assert r.status_code == 403 and r.json()["can_nang_cap"]
+    sau = tieu_de(dn(c, "sau@smartstock.demo", "demo1234"))                           # cách B: gói Cơ bản đã có tài khoản chủ hàng
+    assert c.post("/api/ma-moi", headers=sau, json={"ma_chu_hang": "ch-sau"}).status_code == 200
 
 
 def test_doi_mat_khau(c):

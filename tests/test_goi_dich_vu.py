@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Gói dịch vụ V1.2: giá, khoá tính năng theo gói, giới hạn mặt hàng, hết hạn chỉ xem, mua gói → admin xác nhận → gia hạn."""
+"""Gói dịch vụ (cách B, kho dịch vụ): giá theo số chủ hàng, khoá tính năng, giới hạn mặt hàng / chủ hàng, lượt AI, hết hạn chỉ xem,
+mua gói → admin xác nhận → gia hạn, báo cáo tổng cho admin."""
 import os
 
 import pandas as pd
@@ -20,10 +21,13 @@ def _khach(goi, het="2027-01-01"):
 
 def test_bang_gia_da_chot():
     g = {x["ma"]: x for x in gdv.bang_gia()}
-    assert g["dung_thu"]["gia_thang"] == 0 and g["co_ban"]["gia_thang"] == 179_000 and g["nang_cao"]["gia_thang"] == 349_000
+    assert g["dung_thu"]["gia_thang"] == 0 and g["co_ban"]["gia_thang"] == 199_000 and g["nang_cao"]["gia_thang"] == 449_000
     assert g["doanh_nghiep"]["gia_thang"] is None and not g["doanh_nghiep"]["mua_duoc"]
-    assert g["co_ban"]["gia_nam"] == 1_790_000 and g["nang_cao"]["gia_nam"] == 3_490_000           # trả năm = 10 tháng
-    assert gdv.gia("nang_cao", 3) == 1_047_000
+    assert g["co_ban"]["gia_nam"] == 1_990_000 and g["nang_cao"]["gia_nam"] == 4_490_000           # trả năm = 10 tháng
+    assert gdv.gia("nang_cao", 3) == 1_347_000 and gdv.NGAY_DUNG_THU == 30
+    assert (g["co_ban"]["toi_da_chu_hang"], g["nang_cao"]["toi_da_chu_hang"], g["doanh_nghiep"]["toi_da_chu_hang"]) == (5, 20, None)
+    assert "chu_hang" in g["co_ban"]["tinh_nang"] and "ai" not in g["co_ban"]["tinh_nang"]       # cách B: chủ hàng là lõi
+    assert (g["co_ban"]["luot_ai"], g["nang_cao"]["luot_ai"], g["dung_thu"]["luot_ai"]) == (0, 300, 100)
     assert set(g["co_ban"]["tinh_nang"]) < set(g["nang_cao"]["tinh_nang"])
     assert g["dung_thu"]["tinh_nang"] == g["nang_cao"]["tinh_nang"]                              # dùng thử = quyền Nâng cao
 
@@ -40,14 +44,72 @@ def test_quyen_theo_goi_va_het_han():
     gdv.kiem_ghi(_khach("co_ban", "2026-11-24"), HN)                                             # hết hạn cuối ngày hôm nay
 
 
-def test_gioi_han_50_mat_hang_goi_co_ban():
+def test_gioi_han_150_mat_hang_goi_co_ban():
     k = KhoTep()
     pv = PhamVi(k, "k")
-    for i in range(50):
+    for i in range(150):
         k.them("mat_hang", {"ma_kho": "k", "ma": f"m{i}"})
-    with pytest.raises(gdv.LoiGoi, match="tối đa 50"):
+    with pytest.raises(gdv.LoiGoi, match="tối đa 150"):
         gdv.kiem_them_mat_hang(pv, _khach("co_ban"), HN)
     gdv.kiem_them_mat_hang(pv, _khach("nang_cao"), HN)
+
+
+def test_gioi_han_chu_hang_dang_gui_va_chu_hang_thoi_vu():
+    k = KhoTep()
+    pv = PhamVi(k, "k")
+    k.them("tai_khoan", {"ma": "ck", "vai_tro": "chu_kho", "ma_kho": "k", "ma_chu_hang": "ch-chu-kho"})
+    k.them("mat_hang", {"ma_kho": "k", "ma": "m-ck", "ma_chu_hang": "ch-chu-kho"})                   # hàng của chủ kho: không tính
+    for i in range(5):
+        k.them("mat_hang", {"ma_kho": "k", "ma": f"m{i}", "ma_chu_hang": f"ch{i}"})
+    co_ban = _khach("co_ban")
+    assert gdv.chu_hang_dang_gui(pv) == {f"ch{i}" for i in range(5)}
+    with pytest.raises(gdv.LoiGoi, match="tối đa 5 chủ hàng"):
+        gdv.kiem_them_mat_hang(pv, co_ban, HN, {"ma_chu_hang": "ch-moi"})
+    gdv.kiem_them_mat_hang(pv, co_ban, HN, {"ma_chu_hang": "ch1"})                                # chủ hàng đang gửi: thêm hàng được
+    gdv.kiem_them_mat_hang(pv, co_ban, HN, {"ma_chu_hang": "ch-chu-kho"})
+    gdv.kiem_them_mat_hang(pv, co_ban, HN, {"ma_chu_hang": "ch-moi"}, ma="m0")                    # chuyển mặt hàng duy nhất của ch0
+    gdv.kiem_them_mat_hang(pv, _khach("nang_cao"), HN, {"ma_chu_hang": "ch-moi"})
+    k.xoa("mat_hang", ma_kho="k", ma="m4")                                                        # chủ hàng thời vụ rút hết hàng
+    gdv.kiem_them_mat_hang(pv, co_ban, HN, {"ma_chu_hang": "ch-moi"})
+
+
+def test_luot_ai_theo_thang():
+    k = KhoTep()
+    thu = {"ma_kho": "k", "goi": "dung_thu", "ngay_het_han": "2027-01-01"}
+    for _ in range(100):
+        gdv.tieu_luot_ai(k, thu, HN)
+    assert gdv.luot_ai(k, thu, HN) == {"da_dung": 100, "gioi_han": 100, "con": 0}
+    with pytest.raises(gdv.LoiGoi, match="hết 100 lượt"):
+        gdv.tieu_luot_ai(k, thu, HN)
+    assert gdv.luot_ai(k, thu, pd.Timestamp("2026-12-01"))["da_dung"] == 0                        # sang tháng có lại
+    with pytest.raises(gdv.LoiGoi):
+        gdv.tieu_luot_ai(k, dict(thu, goi="co_ban"), pd.Timestamp("2026-12-01"))                  # gói Cơ bản không có lượt AI
+    dn = dict(thu, goi="doanh_nghiep")
+    gdv.tieu_luot_ai(k, dn, pd.Timestamp("2026-12-01"))
+    assert gdv.luot_ai(k, dn, pd.Timestamp("2026-12-01"))["con"] is None
+
+
+def test_bao_cao_tong_va_du_lieu_admin_tren_du_lieu_mau():
+    k = KhoTep()
+    du_lieu_mau.nap(k, HN)
+    bc = gdv.bao_cao_tong(k, HN)
+    t, g = bc["thu_nhap"], bc["gia_han"]
+    assert t["mrr"] == 449_000 + 199_000 and t["arr"] == 12 * t["mrr"] and t["so_khach_tra_phi"] == 2
+    assert t["thang_nay"] == 2_694_000 + 199_000 and t["cho_xac_nhan"] == 1_347_000               # yêu cầu chờ không cộng vào đã thu
+    assert len(t["theo_thang"]) == 12 and t["theo_thang"][-1]["thang"] == "2026-11"
+    assert t["tong"] == sum(x["so_tien"] for x in t["theo_thang"])
+    assert g["so_lan"] == {"mua_moi": 2, "gia_han": 3, "doi_goi": 0}
+    assert g["ty_le_chuyen_doi"] == pytest.approx(2 / 3) and g["sap_het"] == 1 and g["het_han_30"] == 1
+    assert bc["ai"]["tong_luot_thang"] == 37 and bc["ai"]["chi_phi_uoc_tinh"] == 37 * gdv.CHI_PHI_LUOT_AI
+    d = gdv.du_lieu_khach(k, HN)
+    bt = next(r for r in d["kho"] if r["ma_kho"] == "kho-ben-thanh")
+    assert bt["so_chu_hang"] == 2 and bt["so_tk_chu_hang"] == 2 and bt["so_mat_hang"] == 6 and bt["ngay_ghi_30"] == 30
+    assert bt["da_tra"] == 449_000 + 1_347_000 + 2_694_000 and bt["luot_ai"] == 37
+    ch = {r["ma"]: r for r in d["chu_hang"]}
+    assert ch["ch-lan"]["la_chu_kho"] and not ch["ch-tu"]["dang_gui"] and ch["ch-hung"]["co_tai_khoan"]
+    assert ch["ch-hung"]["so_mat_hang"] == 2 and ch["ch-sau"]["ghi_cuoi"] is None
+    rieng_tu = {"doanh_so", "gia_von", "gia_ban", "gia_tri_ton", "chuoi", "so_luong"}
+    assert not any(rieng_tu & set(r) for r in d["kho"] + d["chu_hang"])                       # chỉ đếm, không có số liệu kinh doanh
 
 
 @pytest.fixture()
@@ -107,7 +169,7 @@ def test_mua_goi_admin_xac_nhan_thi_gia_han(c, monkeypatch):
 
     cu = c.post("/api/goi-cua-toi/yeu-cau", headers=minh, json={"goi": "nang_cao", "so_thang": 1}).json()
     yc = c.post("/api/goi-cua-toi/yeu-cau", headers=minh, json={"goi": "nang_cao", "so_thang": 12}).json()
-    assert yc["so_tien"] == 3_490_000 and yc["noi_dung_ck"] == f"SS {yc['ma']}" and yc["trang_thai"] == "cho_xac_nhan"
+    assert yc["so_tien"] == 4_490_000 and yc["noi_dung_ck"] == f"SS {yc['ma']}" and yc["trang_thai"] == "cho_xac_nhan"
     ds = c.get("/api/goi-cua-toi", headers=minh).json()["yeu_cau"]
     assert {y["ma"]: y["trang_thai"] for y in ds}[cu["ma"]] == "huy"                              # mỗi lúc một yêu cầu chờ
 
@@ -120,7 +182,27 @@ def test_mua_goi_admin_xac_nhan_thi_gia_han(c, monkeypatch):
     assert toi["goi"]["ma"] == "nang_cao" and "ai" in toi["goi"]["tinh_nang"]
     assert c.post(f"/api/quan-tri/thanh-toan/{yc['ma']}/xac-nhan", headers=qt).status_code == 400  # không xác nhận hai lần
     tk = c.get("/api/quan-tri/khach", headers=qt).json()["thong_ke"]
-    assert tk["da_thu_thang_nay"] == 3_490_000 and tk["yeu_cau_cho"] == 0
+    assert tk["da_thu_thang_nay"] == 4_490_000 and tk["yeu_cau_cho"] == 0
+    assert ung_dung._kho.tim_mot("yeu_cau_thanh_toan", ma=yc["ma"])["loai"] == "doi_goi"          # Cơ bản → Nâng cao
+    bc = c.get("/api/quan-tri/tong-quan", headers=qt).json()
+    assert bc["thu_nhap"]["thang_nay"] == 4_490_000
+    assert bc["thu_nhap"]["mrr"] == round(4_490_000 / 12)                                         # trả năm: quy về mỗi tháng
+    assert c.get("/api/quan-tri/tong-quan", headers=minh).status_code == 403
+    assert c.get("/api/quan-tri/du-lieu", headers=minh).status_code == 403
+    assert sorted(r["ma_kho"] for r in c.get("/api/quan-tri/du-lieu", headers=qt).json()["kho"]) == ["kho-hoa", "kho-sau"]
+
+
+def test_het_luot_ai_thi_dung_cau_mau(c, monkeypatch):
+    qt, minh = vao(c, "qt-van-hanh"), vao(c, "ck-minh")
+    c.post("/api/quan-tri/khach/kho-hoa/gia-han", headers=qt, json={"so_thang": 1, "goi": "nang_cao"})
+    monkeypatch.setattr(ung_dung.nd, "trang_thai", lambda: (True, "gpt-4o-mini"))
+    ung_dung._kho.them("luot_ai", {"ma_kho": "kho-hoa", "thang": "2026-11", "so_luot": 300})
+    r = c.post("/api/ai/chat", headers=minh, json={"cau_hoi": "hôm nay làm gì"}).json()
+    assert r["san_sang"] is False and "hết 300 lượt" in r["loi"]
+    bt = c.get("/api/ban-tin", headers=minh).json()
+    assert bt["nguon"] == "mau" and "hết 300 lượt" in bt["loi"]
+    assert c.post("/api/nhan-dien", headers=minh, json={"anh_b64": "x"}).status_code == 403
+    assert c.get("/api/toi", headers=minh).json()["goi"]["luot_ai"] == {"da_dung": 300, "gioi_han": 300, "con": 0}
 
 
 def test_dung_thu_het_han_mua_thi_tinh_tu_hom_nay_va_tu_choi(c):

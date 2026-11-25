@@ -66,7 +66,7 @@ export function ve_dang_nhap_admin(goc, sau) {
 
 // ---------------------------------------------------------------- đăng ký người quản lý kho
 export async function ve_dang_ky(goc, sau) {
-  let d = { nganh: [], ngay_dung_thu: 14 };
+  let d = { nganh: [], ngay_dung_thu: 30 };
   try { d = await goi("/demo"); } catch { /* vẫn cho đăng ký với ngành mặc định */ }
   const m = khung(goc, `<div class="the dn-the"><h1>Đăng ký người quản lý kho</h1>
       <p class="phu">Tạo kho của bạn và dùng thử <b>miễn phí ${d.ngay_dung_thu} ngày</b> với đủ tính năng gói Nâng cao. Không cần thẻ ngân hàng.</p>
@@ -110,17 +110,19 @@ export async function ve_dang_ky_moi(goc, sau, ma_san = "") {
 }
 
 // ---------------------------------------------------------------- bảng giá (công khai)
-let chu_ky = "thang";
+let chu_ky = "thang", ngay_thu = 30;
 
 function the_goi(g, tinh_nang, { nut = "" } = {}) {
   const gia = g.gia_thang == null ? `<div class="gia">Liên hệ</div><small>báo giá theo nhu cầu</small>`
-    : g.gia_thang === 0 ? `<div class="gia">0 đ</div><small>trong ${g.ma === "dung_thu" ? "14 ngày" : ""}</small>`
+    : g.gia_thang === 0 ? `<div class="gia">0 đ</div><small>trong ${ngay_thu} ngày</small>`
     : chu_ky === "nam" ? `<div class="gia">${tien(g.gia_nam)}</div><small>mỗi năm · tương đương ${tien(Math.round(g.gia_nam / 12))}/tháng</small>`
     : `<div class="gia">${tien(g.gia_thang)}</div><small>mỗi tháng</small>`;
   return `<div class="the goi ${g.ma === "nang_cao" ? "noi-bat" : ""}">${g.ma === "nang_cao" ? `<span class="nhan-noi">Nhiều tính năng nhất</span>` : ""}
     <h3>${e(g.ten)}</h3><small>${e(g.danh_cho)}</small>${gia}<p>${e(g.mo_ta)}</p>
     <ul class="ds-tn">${Object.entries(tinh_nang).map(([ma, ten]) => `<li class="${g.tinh_nang.includes(ma) ? "co" : "khong"}">${e(ten.split(":")[0])}</li>`).join("")}
-      <li class="co">${g.toi_da_mat_hang ? `Tối đa ${g.toi_da_mat_hang} mặt hàng` : "Không giới hạn mặt hàng"}</li></ul>${nut}</div>`;
+      <li class="co">${g.toi_da_chu_hang ? `Tối đa <b>${g.toi_da_chu_hang} chủ hàng</b> gửi hàng cùng lúc` : "Không giới hạn chủ hàng, nhiều kho"}</li>
+      <li class="co">${g.toi_da_mat_hang ? `Tối đa ${g.toi_da_mat_hang} mặt hàng` : "Không giới hạn mặt hàng"}</li>
+      ${g.luot_ai ? `<li class="co">${g.luot_ai} lượt AI mỗi tháng</li>` : ""}</ul>${nut}</div>`;
 }
 
 function cong_tac_chu_ky() {
@@ -131,8 +133,10 @@ function cong_tac_chu_ky() {
 
 export async function ve_bang_gia(goc) {
   const d = await goi("/goi");
+  ngay_thu = d.ngay_dung_thu;
   const m = khung(goc, `<div class="dn-dau"><h1>Bảng giá SmartStock AI</h1>
-      <p>Mỗi ngày cho biết còn bao nhiêu hàng, có cần đặt không, đặt bao nhiêu và muộn nhất ngày nào.</p></div>
+      <p>Dành cho <b>kho dịch vụ</b>: một kho giữ hàng cho nhiều chủ hàng, sạp. Mỗi chủ hàng xem được hàng của mình; kho biết mỗi ngày nên báo ai nhập gì, bao nhiêu, muộn nhất ngày nào.</p>
+      <p class="phu">Giá tính theo số chủ hàng đang gửi hàng. Chủ hàng thời vụ rút hết hàng sau mùa thì không còn bị tính.</p></div>
     <div style="text-align:center">${cong_tac_chu_ky()}</div>
     <div class="luoi-goi">${d.goi.map((g) => the_goi(g, d.tinh_nang, { nut:
       g.ma === "doanh_nghiep" ? `<button class="nut phu2" data-lh>Gửi liên hệ</button>`
@@ -160,10 +164,13 @@ const MAU_YC = { cho_xac_nhan: "m-cam", da_xac_nhan: "m-xanh", tu_choi: "m-do", 
 
 export async function ve_goi(el) {
   const [d, bg] = await Promise.all([goi("/goi-cua-toi"), goi("/goi")]);
+  ngay_thu = bg.ngay_dung_thu;
   const g = d.goi, ck = d.chuyen_khoan, cho = d.yeu_cau.find((y) => y.trang_thai === "cho_xac_nhan");
   const tinh_trang = g.het_han ? `<span class="nhan-mau m-do">Đã hết hạn</span>` : g.con_ngay <= 14 ? `<span class="nhan-mau m-cam">Sắp hết hạn</span>` : `<span class="nhan-mau m-xanh">Còn hạn</span>`;
   el.innerHTML = `<h1>Gói dịch vụ</h1><p class="phu">Gói hiện tại, gia hạn hoặc nâng cấp bằng chuyển khoản.</p>
     <div class="the"><div class="dau-the"><div><h3>Gói ${e(g.ten)}</h3><p>Hết hạn ngày <b>${ngay(g.ngay_het_han)}</b> · ${g.het_han ? "đã quá " + -g.con_ngay + " ngày" : "còn " + g.con_ngay + " ngày"}</p></div>${tinh_trang}</div>
+      <p>Chủ hàng đang gửi: <b>${g.so_chu_hang}${g.toi_da_chu_hang ? " / " + g.toi_da_chu_hang : ""}</b>${g.toi_da_mat_hang ? ` · tối đa ${g.toi_da_mat_hang} mặt hàng` : ""}
+        · Lượt AI tháng này: <b>${g.luot_ai.gioi_han === 0 ? "gói không có AI" : g.luot_ai.da_dung + (g.luot_ai.gioi_han == null ? "" : " / " + g.luot_ai.gioi_han)}</b></p>
       ${g.het_han ? `<div class="bao loi">Gói đã hết hạn: bạn vẫn xem được mọi số liệu nhưng chưa ghi số bán, sửa danh mục hay đặt đơn được. Gia hạn bên dưới để dùng tiếp.</div>` : ""}</div>
     ${cho ? `<h2>Yêu cầu đang chờ xác nhận</h2>${the_chuyen_khoan(cho, ck)}` : ""}
     <h2>${g.ma === "dung_thu" || g.het_han ? "Chọn gói" : "Gia hạn hoặc nâng cấp"}</h2>

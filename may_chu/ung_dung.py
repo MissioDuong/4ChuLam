@@ -17,6 +17,8 @@ Nhóm đường dẫn:
   /api/so-ban, /api/doanh-so/tai-len, /api/lo-hang          nhập liệu              (người quản lý kho)
   /api/don-hang...                                          đơn hàng               (người quản lý kho, gói Nâng cao)
   /api/ban-tin, /api/ai/..., /api/nhan-dien                 bản tin + trợ lý AI    (người quản lý kho)
+  /api/quan-tri/tong-quan                                   thu nhập bán dịch vụ, gia hạn, lượt AI (admin)
+  /api/quan-tri/du-lieu                                     dữ liệu từng kho và từng chủ hàng để lọc / sắp xếp (admin, chỉ đếm)
   /api/quan-tri/...                                         khách, thanh toán, liên hệ, trợ lý AI (admin)
   /api/ncc/{liên kết}                                       cổng nhà cung cấp      (không cần tài khoản)
 
@@ -128,7 +130,8 @@ def _thong_tin(tk):
         goi = gdv.thong_tin(khach, dv.hom_nay())
         ra["kho"] = {"ma_kho": khach["ma_kho"], "ten": khach["ten"], "ten_goi": goi["ten"], "ngay_het_han": khach["ngay_het_han"],
                      "con_ngay": goi["con_ngay"], "nganh": khach.get("nganh"), "ten_nganh": g["ten"], "nganh_minh_hoa": g["minh_hoa"]}
-        ra["goi"] = goi
+        ra["goi"] = dict(goi, luot_ai=gdv.luot_ai(kho(), khach, dv.hom_nay()),
+                         so_chu_hang=len(gdv.chu_hang_dang_gui(PhamVi(kho(), khach["ma_kho"]))))
     return ra
 
 
@@ -204,7 +207,9 @@ def lien_he(d: dict = Body(...)):
 
 @app.get("/api/goi-cua-toi")
 def goi_cua_toi(tk=Depends(CHU_KHO)):
-    return {"goi": gdv.thong_tin(khach_cua(tk), dv.hom_nay()), "yeu_cau": gdv.yeu_cau_cua_toi(pv(tk)),
+    k = khach_cua(tk)
+    goi = dict(gdv.thong_tin(k, dv.hom_nay()), luot_ai=gdv.luot_ai(kho(), k, dv.hom_nay()), so_chu_hang=len(gdv.chu_hang_dang_gui(pv(tk))))
+    return {"goi": goi, "yeu_cau": gdv.yeu_cau_cua_toi(pv(tk)),
             "chuyen_khoan": gdv.thong_tin_chuyen_khoan()}
 
 
@@ -252,11 +257,13 @@ def _crud(duong, luu, xoa, kiem_them=None):
     @app.post(f"/api/{duong}", name=f"them_{duong}")
     def them(d: dict = Body(...), tk=Depends(ghi())):
         if kiem_them:
-            kiem_them(pv(tk), khach_cua(tk), dv.hom_nay())
+            kiem_them(pv(tk), khach_cua(tk), dv.hom_nay(), d)
         return {"ma": luu(pv(tk), d)}
 
     @app.put(f"/api/{duong}/{{ma}}", name=f"sua_{duong}")
     def sua(ma: str, d: dict = Body(...), tk=Depends(ghi())):
+        if kiem_them:
+            kiem_them(pv(tk), khach_cua(tk), dv.hom_nay(), d, ma)
         return {"ma": luu(pv(tk), d, ma)}
 
     @app.delete(f"/api/{duong}/{{ma}}", name=f"xoa_{duong}")
@@ -361,6 +368,17 @@ def huy_don(ma: str, tk=Depends(ghi("don_hang"))):
     return {"ok": True}
 
 
+def _tieu_luot_ai(tk):
+    """Trừ một lượt AI của kho nếu AI đang dùng được. Trả về câu báo hết lượt (str) hoặc None nếu còn lượt / không có AI."""
+    if not nd.trang_thai()[0]:
+        return None                                            # không có khoá: chỗ gọi tự dùng câu mẫu, không tính lượt
+    try:
+        gdv.tieu_luot_ai(kho(), khach_cua(tk), dv.hom_nay())
+    except gdv.LoiGoi as x:
+        return str(x)
+    return None
+
+
 def _goc_url(request: Request):
     return str(request.base_url).rstrip("/")
 
@@ -377,6 +395,9 @@ def soan_tin(ma: str, request: Request, tk=Depends(CHU_KHO)):
     mau = cc.tin_dat_hang_mau(d, tk["ten"], k["ten"], lk)
     if not gdv.co_quyen(k, "ai", dv.hom_nay()):
         return {"van_ban": mau, "nguon": "mau"}
+    het = _tieu_luot_ai(tk)
+    if het:
+        return {"van_ban": mau, "nguon": "mau", "loi": het}
     so_lieu = {"nha_cung_cap": d["ten_ncc"], "nguoi_gui": tk["ten"], "cua_hang": k["ten"], "ngay_dat": d["ngay_dat"],
                "hang": [{"ten": x["ten"], "so_luong": x["so_luong"], "don_vi": x.get("don_vi")} for x in d["dong"]], "lien_ket": lk}
     return tlw.viet_lai("Viết tin nhắn Zalo đặt hàng lịch sự, ngắn, gửi nhà cung cấp; giữ nguyên danh sách hàng, số lượng và liên kết.",
@@ -399,6 +420,9 @@ def ban_tin(tk=Depends(CHU_KHO)):
     da_luu = p.tim_mot("ban_tin", ngay=dv.chuoi_ngay(hn), dau_van_tay=van_tay)
     if da_luu:
         return {"van_ban": da_luu["van_ban"], "nguon": "ai", "ngay": dv.chuoi_ngay(hn)}
+    het = _tieu_luot_ai(tk)
+    if het:
+        return {"van_ban": mau, "nguon": "mau", "loi": het, "ngay": dv.chuoi_ngay(hn)}
     kq = tlw.viet_lai("Viết bản tin buổi sáng cho người quản lý kho: tối đa 6 gạch đầu dòng, việc gấp nhất trước, câu cuối động viên ngắn.",
                       so_lieu, mau)
     if kq["nguon"] == "ai":
@@ -417,6 +441,10 @@ def ai_trang_thai(tk=Depends(tai_khoan)):
 @app.post("/api/ai/chat")
 def ai_chat(request: Request, d: dict = Body(...), tk=Depends(dung("ai"))):
     k = khach_cua(tk)
+    if str(d.get("cau_hoi") or "").strip():
+        het = _tieu_luot_ai(tk)
+        if het:
+            return {"san_sang": False, "loi": het}
     cong_cu = cc.CongCuKho(pv(tk), dv.hom_nay(), tk["ten"], k["ten"], _goc_url(request))
     boi_canh = f"Kho: {k['ten']} (ngành {nganh.lay(k.get('nganh'))['ten']}). Người dùng: {tk['ten']}."
     return tlw.tro_ly("kho", d.get("lich_su") or [], d.get("cau_hoi"), cong_cu.thuc_thi, boi_canh, dv.chuoi_ngay(dv.hom_nay()))
@@ -424,6 +452,9 @@ def ai_chat(request: Request, d: dict = Body(...), tk=Depends(dung("ai"))):
 
 @app.post("/api/nhan-dien")
 def nhan_dien(d: dict = Body(...), tk=Depends(dung("ai"))):
+    het = _tieu_luot_ai(tk)
+    if het:
+        raise gdv.LoiGoi(het)
     danh_muc = [{"ma": m["ma"], "ten": m["ten"]} for m in pv(tk).tim("mat_hang")]
     return nd.nhan_dien(str(d.get("anh_b64") or ""), str(d.get("mime") or "image/jpeg"), danh_muc)
 
@@ -434,6 +465,9 @@ def ai_giai_thich(d: dict = Body(...), tk=Depends(dung("ai"))):
     k = ct["ket_qua"]
     if not k.get("co_du_lieu"):
         raise dv.LoiNhap("Mặt hàng này chưa có số liệu để giải thích.")
+    het = _tieu_luot_ai(tk)
+    if het:
+        raise gdv.LoiGoi(het)
     giu = ["ten", "don_vi", "ton_kho", "hang_dang_ve", "ss", "rop", "csl", "L", "so_luong_dat", "q", "rang_buoc", "tien_dat",
            "ngay_dat_muon_nhat", "so_ngay_du_ban", "xac_suat_het_hang", "luong_co_the_het_han", "tien_co_the_mat", "ban_7_ngay",
            "cau_tinh_trang", "cau_viec", "cau_ly_do", "ten_mo_hinh"]
@@ -446,6 +480,16 @@ def qt_khach(tk=Depends(QUAN_TRI)):
     hn = dv.hom_nay()
     return {"hom_nay": dv.chuoi_ngay(hn), "khach": gdv.ds_khach(kho(), hn), "thong_ke": gdv.thong_ke(kho(), hn),
             "goi": [{"ma": g["ma"], "ten": g["ten"]} for g in gdv.bang_gia()], "noi_luu": kho().mo_ta()}
+
+
+@app.get("/api/quan-tri/tong-quan")
+def qt_tong_quan(tk=Depends(QUAN_TRI)):
+    return gdv.bao_cao_tong(kho(), dv.hom_nay())
+
+
+@app.get("/api/quan-tri/du-lieu")
+def qt_du_lieu(tk=Depends(QUAN_TRI)):
+    return gdv.du_lieu_khach(kho(), dv.hom_nay())
 
 
 @app.post("/api/quan-tri/khach/{ma_kho}/gia-han")
