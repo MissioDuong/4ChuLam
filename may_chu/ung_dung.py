@@ -85,6 +85,15 @@ app = FastAPI(title="SmartStock AI", docs_url="/api/docs", openapi_url="/api/ope
 _kho = None
 
 
+@app.middleware("http")
+async def _khong_giu_ban_cu(request: Request, call_next):
+    """File giao diện (JS, CSS) luôn bắt trình duyệt hỏi lại máy chủ: cập nhật app không bị kẹt bản cũ (màn hình trắng)."""
+    r = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
 def kho():
     """Kho dữ liệu dùng chung; lần đầu mở thì nạp dữ liệu mẫu nếu còn trống."""
     global _kho
