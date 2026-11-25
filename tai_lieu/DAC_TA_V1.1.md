@@ -164,13 +164,17 @@ $$
 
 ### 2.3 Tồn kho an toàn (SS)
 
-SS tính trên dự báo trong thời gian hàng về, kể cả biến động của lead time:
+**Quy ước thời gian (V1.2):** kho ghi số bán cuối ngày rồi mới quyết định đặt; đơn đặt cuối ngày $t$ với lead time $k$ ngày thì hàng về **đầu** ngày $t+k$, trước giờ bán. Lead time là số ngày nguyên: $k = \text{round}(N(L, \sigma_{LT}))$, không dưới 1, với $L$ là lead time trung bình và $\sigma_{LT}$ là độ lệch chuẩn đo được. Vì chỉ xét mỗi ngày một lần, lúc chạm mức báo thì vị thế thường đã hụt dưới mức đó một phần $U$.
+
+ROP là phân vị của nhu cầu cần phủ trước khi hàng về, trộn theo xác suất $p_k$ của từng lead time:
 
 $$
-SS = z_{CSL} \sqrt{\sum_{t=1}^{L} \widehat{Var}_t + \left(\frac{\mu_L}{L}\right)^{2} \sigma_{LT}^{2}}, \qquad \mu_L = \sum_{t=1}^{L} \hat d_t
+\sum_k p_k \, P\!\left(U + D_{k-1} > ROP\right) = 1 - CSL, \qquad \mu_L = \sum_k p_k \, E\!\left[U + D_{k-1}\right], \qquad SS = ROP - \mu_L
 $$
 
-Với $L$ là lead time trung bình (ngày) và $\sigma_{LT}$ là độ lệch chuẩn của lead time.
+$D_{k-1}$ là nhu cầu $k-1$ ngày tới (kỳ vọng $\sum \hat d_t$, phương sai $\sum \widehat{Var}_t$); $U$ lấy theo phần dư cân bằng của nhu cầu một ngày $X$: $E[U] = E[X^2]/2E[X]$, $E[U^2] = E[X^3]/3E[X]$. Mỗi nhánh $U + D_{k-1}$ xấp xỉ **log-chuẩn** cùng kỳ vọng và phương sai, vì nhu cầu thật lệch phải. ROP tìm bằng chia đôi (`khuyen_nghi.nguong_dat`).
+
+*Vì sao đổi (25/11/2026):* công thức cũ $SS = z\sqrt{\sum \widehat{Var}_t + (\mu_L/L)^2\sigma_{LT}^2}$ coi lead time là biến liên tục chuẩn. Khi lead time thật chỉ là 1, 2 hoặc 3 ngày, đuôi 99 % do các lần về chậm quyết định và xấp xỉ chuẩn đánh giá thấp nó. Đo trên giả lập 300 lần × 90 ngày cho 6 mặt hàng mẫu, mục tiêu 99 % chỉ đạt 97,7–99,1 %. Với công thức mới, 90 / 95 / 99 % đo được khoảng 91–93 / 95–96 / 99,2–99,8 %, tức là đạt hoặc nhỉnh hơn mục tiêu.
 
 **Ước lượng lead time từng nhà cung cấp:**
 * Ghi ngày đặt và ngày hàng về mỗi lần.

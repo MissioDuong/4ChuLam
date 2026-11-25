@@ -21,10 +21,30 @@ def test_z_dung_va_ss_khong_giam_khi_csl_tang():
     assert [w["chi_phi_giu_ss_nam"] for w in kn.what_if(D, V, TP)] == sorted(w["chi_phi_giu_ss_nam"] for w in kn.what_if(D, V, TP))
 
 
-def test_ss_rop_theo_cong_thuc():
+def test_phan_bo_lead_time_la_so_ngay_nguyen():
+    pb = kn.phan_bo_lead_time(2, 0.5)
+    assert [k for k, _ in pb][:3] == [1, 2, 3] and pb[3][1] < 0.002 and sum(x for _, x in pb) == pytest.approx(1)
+    assert sum(k * x for k, x in pb) == pytest.approx(2, abs=0.01)                     # đối xứng quanh 2 nên trung bình giữ nguyên
+    assert kn.phan_bo_lead_time(1.33, 0.51)[0][0] == 1 and kn.phan_bo_lead_time(1.33, 0.51)[1][1] > 0.3   # 1,33 ngày: ~1/3 số lần về sau 2 ngày
+    assert kn.phan_bo_lead_time(2.4, 0) == [(2, 1.0)]
+
+
+def test_rop_la_phan_vi_cua_nhu_cau_truoc_khi_hang_ve():
     a = kn.an_toan(D, V, TP)
-    sigma = np.sqrt(2 * 12 + (20 / 2) ** 2 * 0.5 ** 2)
-    assert a["mu_L"] == pytest.approx(20) and a["ss"] == pytest.approx(a["z"] * sigma) and a["rop"] == pytest.approx(20 + a["ss"])
+    pb = kn.phan_bo_lead_time(2, 0.5)
+    eu = (12 + 10 ** 2) / (2 * 10)                                                       # phần hụt trung bình dưới ROP lúc đặt
+    vu = (10 ** 3 + 3 * 10 * 12) / (3 * 10) - eu ** 2
+    nhanh = [(x, 10 * (k - 1) + eu, np.sqrt(12 * (k - 1) + vu)) for k, x in pb]
+    assert a["mu_L"] == pytest.approx(sum(x * m for x, m, _ in nhanh)) and a["ss"] == pytest.approx(a["rop"] - a["mu_L"])
+    thieu = sum(x * kn._duoi_log_chuan(a["rop"], m, s_) for x, m, s_ in nhanh)
+    assert thieu == pytest.approx(0.05, abs=1e-6) and a["ss"] > 0
+
+
+def test_csl_do_tren_gia_lap_dat_muc_tieu():
+    """Trước đây xấp xỉ chuẩn + làm tròn số ngày hàng về làm mức 99 % chỉ đạt ~98 %; giờ phải đạt (trừ sai số giả lập)."""
+    for csl, thap, cao in ((0.90, 0.87, 0.95), (0.99, 0.98, 1.0)):
+        mp = kn.do_muc_phuc_vu(D, V, TP, csl, so_lan=60)
+        assert thap <= mp["csl_thuc_te"] <= cao, (csl, mp["csl_thuc_te"])
 
 
 def test_dat_khi_cham_rop_va_n_nho_nhat():

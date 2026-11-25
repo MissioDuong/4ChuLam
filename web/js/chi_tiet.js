@@ -12,11 +12,11 @@ const TEN_RANG_BUOC = { eoq: "lượng đặt tối ưu chi phí (EOQ)", han_dun
 
 function cong_thuc(k, tp) {
   const dong = [
-    `z = Φ⁻¹(${pt(k.csl)})                          = ${so(k.z, 2)}`,
-    `Nhu cầu trong ${k.L} ngày chờ hàng (μ_L)        = ${so(k.mu_L, 1)}`,
-    `Độ dao động trong lúc chờ (σ_L)              = ${so(k.sigma_L, 1)}`,
-    `Hàng dự phòng  SS = z × σ_L                  = ${so(k.ss, 1)}`,
-    `Mức báo đặt hàng  ROP = μ_L + SS             = ${so(k.rop, 1)}`,
+    `Số ngày hàng về (đặt cuối ngày, về đầu ngày)  : ${(k.phan_bo_lt || []).filter(([, x]) => x >= 0.005).map(([n, x]) => `${n} ngày ${pt(x)}`).join(" · ")}`,
+    `Nhu cầu cần phủ tới khi hàng về (μ_L)        = ${so(k.mu_L, 1)}`,
+    `Độ dao động của phần đó (σ_L)               = ${so(k.sigma_L, 1)}`,
+    `Mức báo đặt hàng  ROP: chỉ ${pt(1 - k.csl)} khả năng nhu cầu vượt mức này = ${so(k.rop, 1)}`,
+    `Hàng dự phòng  SS = ROP − μ_L                = ${so(k.ss, 1)}`,
     `Hàng khả dụng = tồn ${so(k.ton_kho)} + đang về ${so(k.hang_dang_ve)} − giữ chỗ ${so(k.giu_cho)} = ${so(k.kha_dung)}`,
     `   → ${k.nen_dat ? "khả dụng ≤ ROP: NÊN ĐẶT" : "khả dụng > ROP: chưa cần đặt"}`,
     ``,

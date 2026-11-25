@@ -3,10 +3,16 @@
 KHUYẾN NGHỊ ĐẶT HÀNG CHO MỘT MẶT HÀNG (đặc tả V1.1, mục 2.2–2.5): từ dự báo theo ngày (d̂, Var) ra
 "đặt bao nhiêu, muộn nhất ngày nào, vì sao".
 
-Quy ước: d_hat[0], var[0] là HÔM NAY; quyết định đặt hàng đưa ra đầu ngày hôm nay.
-  z   = Φ⁻¹(CSL)
-  SS  = z · sqrt( Σ_{t<L} Var_t + (μ_L / L)² · σ_LT² ),   μ_L = Σ_{t<L} d̂_t
-  ROP = μ_L + SS
+Quy ước thời gian: d_hat[0], var[0] là HÔM NAY. Kho ghi số bán cuối ngày rồi mới quyết định đặt; đơn đặt cuối ngày t với
+số ngày hàng về k thì hàng về ĐẦU ngày t+k, trước giờ bán. Số ngày hàng về là số nguyên: k = round(N(L, σ_LT)), không dưới 1.
+  Lúc vị thế vừa chạm ROP, nó thường đã HỤT dưới ROP một phần U (vì chỉ xét mỗi ngày một lần). Hàng cần đủ cho
+  U + nhu cầu của k − 1 ngày tới khi hàng về. Với mỗi k (xác suất p_k), nhu cầu đó xấp xỉ log-chuẩn (lệch phải như
+  nhu cầu thật) cùng kỳ vọng và phương sai; U lấy theo phần dư cân bằng của nhu cầu một ngày X:
+  E[U] = E[X²] / 2E[X], E[U²] = E[X³] / 3E[X].
+  ROP = mức r sao cho Σ_k p_k · P(U + D_{k−1} > r) = 1 − CSL      (tìm bằng chia đôi)
+  μ_L = Σ_k p_k · E[U + D_{k−1}],   SS = ROP − μ_L,   σ_L = độ lệch chuẩn của hỗn hợp (chỉ để hiển thị)
+  Trước bản này dùng SS = z · sqrt(Σ Var + (μ_L/L)² σ_LT²) (xấp xỉ chuẩn, L làm tròn, không tính phần hụt): đo trên giả lập,
+  mức 99 % chỉ đạt khoảng 97,7–98,7 %. Xem lịch sử trong tai_lieu/DU_AN.md.
   I_avail = tồn thực + hàng đang về − hàng giữ chỗ;  đặt khi I_avail ≤ ROP
   Q*  = min( EOQ, trần hạn dùng, trần ngân sách ),  EOQ = sqrt(2·D·S/H),  D = 365/30 · Σ_{t<30} d̂_t
         trần hạn dùng = lượng dự báo bán được trong α·(hạn dùng) ngày
@@ -47,17 +53,76 @@ def _L(tp):
     return max(1, int(round(float(tp["lead_time_ngay"]))))
 
 
+_CHUAN = NormalDist()
+
+
+def phan_bo_lead_time(tb, do_lech):
+    """[(k ngày, xác suất)] khi số ngày hàng về = round(N(tb, do_lech)), không dưới 1 ngày."""
+    tb, do_lech = float(tb), float(do_lech)
+    if do_lech <= 1e-9:
+        return [(max(1, int(round(tb))), 1.0)]
+    ra, truoc = [], 0.0
+    for k in range(1, int(math.ceil(tb + 6 * do_lech)) + 2):
+        tich = _CHUAN.cdf((k + 0.5 - tb) / do_lech)
+        if tich - truoc > 1e-6:
+            ra.append((k, tich - truoc))
+        truoc = tich
+    tong = sum(x for _, x in ra)
+    return [(k, x / tong) for k, x in ra]
+
+
+def _duoi_log_chuan(r, m, s):
+    """P(X > r) với X log-chuẩn có kỳ vọng m, độ lệch chuẩn s (m ≈ 0 thì coi như không có nhu cầu)."""
+    if m <= 1e-9:
+        return 0.0
+    s2 = math.log1p((s / m) ** 2)
+    if s2 <= 1e-12:
+        return float(m > r)
+    return 1.0 - _CHUAN.cdf((math.log(max(r, 1e-12)) - (math.log(m) - s2 / 2)) / math.sqrt(s2))
+
+
+def nguong_dat(d_hat, var, j, phan_bo, csl):
+    """(ROP, μ_L, σ_L) cho quyết định cuối ngày j (xem quy ước đầu file). d_hat, var phải dài ít nhất j + k_max."""
+    d, v = np.asarray(d_hat, float), np.asarray(var, float)
+    x, vx = max(float(d[j]), 1e-9), max(float(v[j]), 0.0)
+    eu = (vx + x * x) / (2 * x)                                       # phần hụt dưới ROP lúc đặt
+    vu = max((x ** 3 + 3 * x * vx) / (3 * x) - eu * eu, 0.0)
+    nhanh = [(pk, float(d[j + 1:j + k].sum()) + eu, math.sqrt(float(v[j + 1:j + k].sum()) + vu)) for k, pk in phan_bo]
+    thieu = 1.0 - float(csl)
+    thap, cao = 0.0, max(m + 10 * s for _, m, s in nhanh) + 1.0
+    for _ in range(60):
+        giua = (thap + cao) / 2
+        if sum(pk * _duoi_log_chuan(giua, m, s) for pk, m, s in nhanh) > thieu:
+            thap = giua
+        else:
+            cao = giua
+    mu = sum(pk * m for pk, m, _ in nhanh)
+    sigma = math.sqrt(max(sum(pk * (s * s + m * m) for pk, m, s in nhanh) - mu * mu, 0.0))
+    return cao, mu, sigma
+
+
 def an_toan(d_hat, var, tp, csl=None):
     """SS, ROP và các thành phần cho một mức phục vụ (dùng cho cả khuyến nghị và thanh trượt what-if)."""
     L = _L(tp)
     csl = float(csl if csl is not None else tp["muc_phuc_vu"])
-    z = NormalDist().inv_cdf(min(max(csl, 0.5), 0.999))
-    mu = float(np.sum(d_hat[:L]))
-    sigma = math.sqrt(float(np.sum(var[:L])) + (mu / L) ** 2 * float(tp["do_lech_lead_time"]) ** 2)
-    ss = z * sigma
+    z = _CHUAN.inv_cdf(min(max(csl, 0.5), 0.999))
+    pb = phan_bo_lead_time(tp["lead_time_ngay"], tp["do_lech_lead_time"])
+    rop, mu, sigma = nguong_dat(d_hat, var, 0, pb, csl)
+    ss = rop - mu
     H = float(tp["ty_le_giu_hang_nam"]) * float(tp["gia_von"])
-    return {"csl": csl, "z": z, "L": L, "mu_L": mu, "sigma_L": sigma, "ss": ss, "rop": mu + ss, "H": H,
-            "chi_phi_giu_ss_nam": ss * H}
+    return {"csl": csl, "z": z, "L": L, "mu_L": mu, "sigma_L": sigma, "ss": ss, "rop": rop, "H": H,
+            "chi_phi_giu_ss_nam": ss * H, "phan_bo_lt": [[k, x] for k, x in pb]}
+
+
+def chinh_sach(d_hat, var, tp, so_ngay):
+    """SS, ROP, Q* theo từng ngày cho giả lập: Q* như loi.chinh_sach, ROP theo cùng công thức với an_toan.
+    loi.chinh_sach (xấp xỉ chuẩn) giữ nguyên cho mô phỏng cửa hàng của pipeline để không đổi kết quả đã công bố."""
+    cs = loi.chinh_sach(d_hat, var, tp, so_ngay)
+    pb = phan_bo_lead_time(tp["lead_time_ngay"], tp["do_lech_lead_time"])
+    for j in range(so_ngay):
+        r, mu, _ = nguong_dat(d_hat, var, j, pb, tp["muc_phuc_vu"])
+        cs["rop"][j], cs["ss"][j] = r, r - mu
+    return cs
 
 
 def what_if(d_hat, var, tp, cac_csl=CSL_WHAT_IF):
@@ -147,6 +212,7 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
         "mau": mau, "tinh_trang": tinh_trang, "nen_dat": bool(nen_dat),
         "ton_kho": ton_kho, "hang_dang_ve": hang_ve, "giu_cho": float(giu_cho), "kha_dung": kha_dung,
         "ss": ss, "rop": rop, "z": at["z"], "csl": at["csl"], "L": L, "mu_L": at["mu_L"], "sigma_L": at["sigma_L"],
+        "phan_bo_lt": at["phan_bo_lt"],
         "chi_phi_giu_ss_nam": at["chi_phi_giu_ss_nam"],
         "q": ld["q"], "so_don_vi_q": n, "so_luong_dat": n * ld["q"], "tien_dat": n * ld["q"] * float(tp["gia_von"]),
         "rang_buoc": ld["rang_buoc"], "eoq": ld["eoq"], "tran_han_dung": ld["tran_han_dung"],
@@ -160,21 +226,22 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
 
 
 def do_muc_phuc_vu(d_hat, var, tp, csl=None, so_lan=20, so_ngay=90, seed=0):
-    """Đo CSL THỰC TẾ và fill rate bằng mô phỏng: nhu cầu ngẫu nhiên quanh dự báo (có sai số dự báo), lead time
-    ngẫu nhiên. CSL = tỷ lệ chu kỳ đặt hàng không bị hết hàng; fill rate = lượng bán được / nhu cầu.
-    Hai chỉ số KHÁC NHAU: một chu kỳ hết hàng có thể chỉ thiếu vài đơn vị."""
+    """Đo CSL THỰC TẾ và fill rate bằng mô phỏng: nhu cầu ngẫu nhiên quanh dự báo (có sai số dự báo), số ngày hàng về
+    ngẫu nhiên = round(N(L thật, σ_LT)) như giả định của công thức. CSL = tỷ lệ chu kỳ đặt hàng không bị hết hàng;
+    fill rate = lượng bán được / nhu cầu. Hai chỉ số KHÁC NHAU: một chu kỳ hết hàng có thể chỉ thiếu vài đơn vị."""
     tp = dict(tp, muc_phuc_vu=float(csl if csl is not None else tp["muc_phuc_vu"]))
     T = min(so_ngay, len(d_hat) - loi.can_them_ngay(tp))
     if T < 14:
         return None
-    cs = loi.chinh_sach(d_hat, var, tp, T)
+    cs = chinh_sach(d_hat, var, tp, T)
     L, sd = cs["L"], float(tp["do_lech_lead_time"])
+    lt_tb = float(tp["lead_time_ngay"])                     # không làm tròn: làm tròn 1,33 → 1 làm giả lập về nhanh hơn thật
     rng = np.random.default_rng(seed)
     chu_ky = het = 0
     nhu_cau = ban = het_han = 0.0
     for _ in range(so_lan):
         nc = nm.sinh_nhu_cau(d_hat[:T], var[:T], rng)
-        lt = np.maximum(1, np.round(rng.normal(L, sd, T))).astype(int)
+        lt = np.maximum(1, np.round(rng.normal(lt_tb, sd, T))).astype(int)
         sim = loi.mo_phong(d_hat, cs["rop"], cs["ss"], cs["q"], L, cs["rop"][0] + cs["q"][0], 0, int(tp["han_dung_ngay"]),
                            pd.Timestamp("2000-01-01"), so_ngay=T, nhu_cau=nc, lead_times=lt,
                            han_con_lai0=int(tp["han_dung_ngay"]))
