@@ -25,9 +25,9 @@ GIO_DEM = (22, 5)                       # thao tác từ 22h tới trước 5h s
 NGAY_NGUNG_GHI, NGAY_HANG_DUNG, NGAY_LUI = 3, 14, 7
 
 
-def _p(muc, loai, mo_ta, goi_y, ma_kho=None, ten_kho="Hệ thống", doi_tuong=""):
+def _p(muc, loai, mo_ta, goi_y, ma_kho=None, ten_kho="Hệ thống", doi_tuong="", ma_chu_hang=None):
     return {"muc": muc, "ten_muc": MUC[muc], "loai": loai, "ma_kho": ma_kho, "ten_kho": ten_kho, "doi_tuong": doi_tuong,
-            "mo_ta": mo_ta, "goi_y": goi_y}
+            "mo_ta": mo_ta, "goi_y": goi_y, "ma_chu_hang": ma_chu_hang}
 
 
 def _kho(kho, k, hn):
@@ -38,13 +38,13 @@ def _kho(kho, k, hn):
     lo = [x for x in kho.tim("lo_hang", ma_kho=mk) if x["so_luong"] > 0]
     ds = {d["ma_mat_hang"]: d for d in kho.tim("doanh_so", ma_kho=mk)}
     nk = [x for x in kho.tim("nhat_ky", ma_kho=mk) if x["ngay"] >= hom_qua]
-    P = lambda muc, loai, mo_ta, goi_y, doi_tuong="": _p(muc, loai, mo_ta, goi_y, mk, ten_kho, doi_tuong)  # noqa: E731
+    P = lambda muc, loai, mo_ta, goi_y, doi_tuong="", ch=None: _p(muc, loai, mo_ta, goi_y, mk, ten_kho, doi_tuong, ch)  # noqa: E731
 
     for x in lo:                                                         # hàng quá hạn vẫn nằm trong sổ
         m = mat_hang.get(x["ma_mat_hang"])
         if m and x["han_su_dung"] < hom_nay:
             ra.append(P("canh_bao", "lo_qua_han", f"Lô {dv._so_gon(x['so_luong'])} {m['don_vi']} {m['ten']} đã quá hạn từ {dv.ngay_vn(x['han_su_dung'])} "
-                        "nhưng vẫn còn trong sổ tồn.", "Kiểm lại kệ: huỷ hoặc trả hàng, rồi sửa số lượng lô về 0.", m["ten"]))
+                        "nhưng vẫn còn trong sổ tồn.", "Kiểm lại kệ: huỷ hoặc trả hàng, rồi sửa số lượng lô về 0.", m["ten"], m.get("ma_chu_hang")))
     for m in mat_hang.values():                                          # giá bán thấp hơn giá vốn
         if float(m.get("gia_ban") or 0) and float(m["gia_ban"]) < float(m.get("gia_von") or 0):
             ra.append(P("canh_bao", "gia_ban_duoi_von", f"{m['ten']}: giá bán {dv._so_gon(m['gia_ban'])} đ thấp hơn giá vốn {dv._so_gon(m['gia_von'])} đ.",
@@ -54,11 +54,11 @@ def _kho(kho, k, hn):
         if x["hanh_dong"] == "xuat_ban" and ct.get("tang", 0) > ct.get("ton_truoc", 0) + 1e-9 and ct.get("tru_ton", True):
             ra.append(P("nghiem_trong", "ban_vuot_ton", f"{x['ten_nguoi']} ghi xuất / bán {dv._so_gon(ct['tang'])} {x['ten_mat_hang']} lúc {x['luc'][11:16]} "
                         f"ngày {dv.ngay_vn(x['ngay'])} nhưng sổ chỉ còn {dv._so_gon(ct['ton_truoc'])}.",
-                        "Sổ tồn đang thiếu (hàng nhập chưa ghi) hoặc ghi nhầm số bán. Kiểm kho mặt hàng này.", x["ten_mat_hang"]))
+                        "Sổ tồn đang thiếu (hàng nhập chưa ghi) hoặc ghi nhầm số bán. Kiểm kho mặt hàng này.", x["ten_mat_hang"], x.get("ma_chu_hang")))
         if x["hanh_dong"] == "sua_lo" and ct.get("cu", 0) - ct.get("moi", 0) >= max(5, 0.2 * ct.get("cu", 0)):
             ra.append(P("canh_bao", "hao_hut", f"{x['ten_nguoi']} giảm lô {x['ten_mat_hang']} từ {dv._so_gon(ct['cu'])} xuống {dv._so_gon(ct['moi'])} "
                         f"lúc {x['luc'][11:16]} ngày {dv.ngay_vn(x['ngay'])}.", "Hụt nhiều khi kiểm kho: hỏi lại người kiểm, đối chiếu phiếu xuất.",
-                        x["ten_mat_hang"]))
+                        x["ten_mat_hang"], x.get("ma_chu_hang")))
         if x["hanh_dong"] == "xuat_ban" and ct.get("ngay_ban") and (pd.Timestamp(x["ngay"]) - pd.Timestamp(ct["ngay_ban"])).days > NGAY_LUI:
             ra.append(P("luu_y", "ghi_lui_ngay", f"{x['ten_nguoi']} sửa số bán ngày {dv.ngay_vn(ct['ngay_ban'])} của {x['ten_mat_hang']} "
                         f"(lùi hơn {NGAY_LUI} ngày) vào lúc {x['luc'][11:16]} ngày {dv.ngay_vn(x['ngay'])}.",
@@ -81,12 +81,12 @@ def _kho(kho, k, hn):
             tb_, sd = float(np.mean(truoc)), float(np.std(truoc))
             if x > 5 and x > max(3 * float(np.median(truoc)), tb_ + 4 * sd):
                 ra.append(P("canh_bao", "dot_bien", f"{m['ten']}: ngày {dv.ngay_vn(cuoi)} ghi {dv._so_gon(x)} {m['don_vi']}, gấp {x / max(tb_, 1e-9):.1f} lần "
-                            f"trung bình 28 ngày ({dv._so_gon(tb_)}).", "Có thể gõ thừa số 0 hoặc có đơn sỉ lớn; xác nhận rồi sửa nếu nhầm.", m["ten"]))
+                            f"trung bình 28 ngày ({dv._so_gon(tb_)}).", "Có thể gõ thừa số 0 hoặc có đơn sỉ lớn; xác nhận rồi sửa nếu nhầm.", m["ten"], m.get("ma_chu_hang")))
         ton = sum(b["so_luong"] for b in lo if b["ma_mat_hang"] == ma)
         gan = [float(chuoi[n]) for n in ngay if n > dv.chuoi_ngay(hn - pd.Timedelta(days=NGAY_HANG_DUNG))]
         if ton > 0 and len(ngay) > 60 and len(gan) >= NGAY_HANG_DUNG - 2 and sum(gan) == 0:
             ra.append(P("luu_y", "hang_dung", f"{m['ten']}: còn {dv._so_gon(ton)} {m['don_vi']} nhưng {NGAY_HANG_DUNG} ngày qua không bán được.",
-                        "Hàng đứng: báo chủ hàng, cân nhắc giảm giá hoặc trả hàng.", m["ten"]))
+                        "Hàng đứng: báo chủ hàng, cân nhắc giảm giá hoặc trả hàng.", m["ten"], m.get("ma_chu_hang")))
     if co_so:
         cuoi_kho = max((max((n for n in ((ds.get(ma) or {}).get("chuoi") or {}) if n <= hom_nay), default="") for ma in mat_hang), default="")
         if cuoi_kho and (hn - pd.Timestamp(cuoi_kho)).days > NGAY_NGUNG_GHI:
@@ -220,6 +220,13 @@ def chay(kho, hn, viet_lai=None, nguoi="Hệ thống"):
     for mk, ds in theo_kho.items():
         tb.gui(kho, "kho", f"Kiểm tra cuối ngày: {len(ds)} điểm cần xem trong kho", "\n".join(f"- {p['mo_ta']} {p['goi_y']}" for p in ds[:8]),
                "kiem_tra", hn, ma_kho=mk, lien_ket="#/lich-su")
+        theo_ch = {}
+        for p in ds:                                                   # chủ sạp chỉ được báo điểm dính tới hàng của mình
+            if p.get("ma_chu_hang") and p["loai"] in ("lo_qua_han", "ban_vuot_ton", "hao_hut", "dot_bien", "hang_dung"):
+                theo_ch.setdefault(p["ma_chu_hang"], []).append(p)
+        for ch, ds_ch in theo_ch.items():
+            tb.gui_chu_hang(kho, mk, ch, f"Kiểm tra cuối ngày: {len(ds_ch)} điểm về hàng của bạn", "\n".join(f"- {p['mo_ta']}" for p in ds_ch[:6]),
+                            "kiem_tra", hn, "Hệ thống", nguon="he_thong")
     return ban
 
 

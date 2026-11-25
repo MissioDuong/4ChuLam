@@ -245,3 +245,17 @@ table.tt-tk td:first-child { color: var(--phu); width: 11rem; }
 .nhan-mau.nk-goi { color: var(--xanh); background: var(--xanh-nen); }
 .nhan-mau.nk-danh_muc, .nhan-mau.nk-tai_khoan, .nhan-mau.nk-khac { color: var(--xam); background: var(--xam-nen); }
 .tb-dong small { display: block; }
+
+/* ---------- màu theo nguồn: hệ thống vàng, chủ sạp xanh dương, chủ kho tím, admin xanh lá, nhà cung cấp cam ---------- */
+.ng-he_thong { --ng: #b8860b; --ng-nen: #fbf1cf; --ng-chu: #7a5a00; }
+.ng-chu_hang { --ng: #2f6fb3; --ng-nen: #e0ebf8; --ng-chu: #1d4f86; }
+.ng-chu_kho { --ng: #7b4fae; --ng-nen: #eee5f7; --ng-chu: #5a3687; }
+.ng-quan_tri { --ng: #3b8558; --ng-nen: #e2f0e6; --ng-chu: #2b6542; }
+.ng-nha_cung_cap { --ng: #b86e14; --ng-nen: #f8e9d0; --ng-chu: #8a520f; }
+.nhan-mau[class*="ng-"] { color: var(--ng-chu); background: var(--ng-nen); }
+.vien-ng { border-left: 5px solid var(--ng, var(--vien)); padding-left: .6rem; }
+tr.vien-ng > td:first-child { border-left: 5px solid var(--ng, var(--vien)); }
+tr.vien-ng { border-left: 0; }
+.cham { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--ng); margin-right: .3rem; vertical-align: -.05rem; }
+.chu-giai { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .85rem; color: var(--phu); margin: .2rem 0 .6rem; }
+.nut.chon { background: var(--chinh); color: #f6f4ee; border-color: var(--chinh); }

@@ -102,4 +102,45 @@ def test_admin_gui_thong_bao(c):
     lan = c.get("/api/thong-bao", headers=vao(c, "lan@smartstock.demo")).json()["thong_bao"]
     assert minh[0]["tieu_de"] == "Nhắc gia hạn" and not any(x["tieu_de"] == "Nhắc gia hạn" for x in lan)
     assert any(x["tieu_de"] == "Chào mừng tới SmartStock AI" for x in lan)                       # thông báo chung tới mọi kho
-    assert c.get("/api/thong-bao", headers=vao(c, "hung@smartstock.demo")).json()["thong_bao"] == []   # chủ hàng không có chuông
+    hung = c.get("/api/thong-bao", headers=vao(c, "hung@smartstock.demo")).json()["thong_bao"]
+    assert hung and all(x["ma_chu_hang"] == "ch-hung" for x in hung)                            # chủ sạp chỉ nhận thông báo của mình
+
+
+def test_thong_bao_rieng_tung_vai_tro_va_mau_theo_nguon(c):
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    tb_hung = c.get("/api/thong-bao", headers=hung).json()
+    assert any(x["tieu_de"] == "Hàng của bạn đã nhập kho" and x["nguon"] == "chu_kho" for x in tb_hung["thong_bao"])
+    assert not any("Mứt Tết" in x["noi_dung"] for x in tb_hung["thong_bao"])                      # hàng chị Mai: anh Hùng không nhận
+    pia = next(m for m in c.get("/api/so-ban", headers=lan).json()["dong"] if m["ten"].startswith("Bánh pía"))
+    c.post("/api/lo-hang", headers=lan, json={"ma_mat_hang": pia["ma"], "so_luong": 12})
+    c.post("/api/so-ban", headers=lan, json={"dong": [{"ma": pia["ma"], "so_luong": 2}], "nguoi_lay": "Anh Hùng"})
+    moi = c.get("/api/thong-bao", headers=hung).json()["thong_bao"]
+    assert moi[0]["tieu_de"].startswith("Kho đã ghi xuất") and "người lấy hàng: Anh Hùng" in moi[0]["noi_dung"]
+    assert moi[1]["tieu_de"] == "Hàng của bạn đã nhập kho" and "12 hộp" in moi[1]["noi_dung"]
+    tb_lan = c.get("/api/thong-bao", headers=lan).json()["thong_bao"]
+    assert {x["nguon"] for x in tb_lan} >= {"chu_hang", "quan_tri"}                                 # chủ kho: yêu cầu chủ sạp (xanh dương), admin
+    assert not any(x["tieu_de"].startswith("Kho đã ghi xuất") for x in tb_lan)                     # thông báo của chủ sạp không lẫn sang chủ kho
+
+
+def test_chu_sap_gui_yeu_cau_cho_kho(c):
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    ds = c.get("/api/tong-quan", headers=hung).json()["mat_hang"]
+    cua_mai = next(m for m in c.get("/api/so-ban", headers=lan).json()["dong"] if m["ten"].startswith("Mứt Tết"))
+    assert c.post("/api/yeu-cau-chu-hang", headers=hung, json={"loai": "nhap_them", "ma_mat_hang": cua_mai["ma"]}).status_code == 400
+    assert c.post("/api/yeu-cau-chu-hang", headers=hung, json={"loai": "khac"}).status_code == 400
+    assert c.post("/api/yeu-cau-chu-hang", headers=lan, json={"noi_dung": "thử"}).status_code == 403  # chỉ chủ sạp
+    r = c.post("/api/yeu-cau-chu-hang", headers=hung, json={"loai": "sai_ton", "ma_mat_hang": ds[0]["ma"], "noi_dung": "trên kệ còn 5"})
+    assert r.status_code == 200
+    tb = c.get("/api/thong-bao", headers=lan).json()["thong_bao"][0]
+    assert tb["nguon"] == "chu_hang" and "số tồn chưa đúng" in tb["tieu_de"] and "trên kệ còn 5" in tb["noi_dung"]
+    ls = c.get(f"/api/lich-su?tu={HN}&vai_tro=chu_hang", headers=hung).json()
+    assert ls["dong"][0]["hanh_dong"] == "yeu_cau_chu_hang" and ls["dong"][0]["ten_vai"] == "Chủ sạp"
+    assert all(x["vai_tro"] == "chu_hang" for x in ls["dong"])
+
+
+def test_admin_thay_toan_bo_hoat_dong_theo_mau(c):
+    qt = vao(c, "admin@smartstock.demo", "admin1234", admin=True)
+    d = c.get("/api/quan-tri/hoat-dong", headers=qt).json()
+    assert d["dem"]["chu_kho"] > 0 and d["dem"]["chu_hang"] >= 1 and d["dem"]["he_thong"] >= 1
+    assert {x["nguon"] for x in c.get("/api/quan-tri/hoat-dong?nguon=chu_hang", headers=qt).json()["hoat_dong"]} == {"chu_hang"}
+    assert c.get("/api/quan-tri/hoat-dong", headers=vao(c, "lan@smartstock.demo")).status_code == 403

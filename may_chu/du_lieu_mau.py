@@ -141,8 +141,18 @@ def _nhat_ky_mau(kho, pv, hn, ma_theo_ten):
            ma_mat_hang=quy["ma"], ten_mat_hang=quy["ten"], ma_chu_hang="ch-lan", so_luong=320.0, chi_tiet={"cu": 400.0, "moi": 320.0})
     nk.ghi(kho, pv.ma_kho, lan, "dat_don", "Đặt hàng Chợ đầu mối Bình Tây: 40 hộp Mứt Tết (hộp) · hẹn giao " + dv.ngay_vn(_ngay(hn, 1)), hn,
            luc_ghi=f"{_ngay(hn, 0)}T08:30:00", cac_chu_hang=["ch-mai"])
+    mut = pv.tim_mot("mat_hang", ma=ma_theo_ten["Mứt Tết (hộp)"])
+    nk.ghi(kho, pv.ma_kho, {"ma_tai_khoan": "ch-mai", "ten_nguoi": "Chị Mai", "vai_tro": "chu_hang"}, "yeu_cau_chu_hang",
+           "Cần nhập thêm: 20 hộp Mứt Tết (hộp) · khách sỉ đặt trước Tết", hn, luc_ghi=f"{_ngay(hn, 0)}T07:45:00", ma_mat_hang=mut["ma"],
+           ten_mat_hang=mut["ten"], ma_chu_hang="ch-mai", so_luong=20.0, chi_tiet={"loai": "nhap_them", "noi_dung": "khách sỉ đặt trước Tết"})
+    tbao.gui(kho, "kho", "Sạp chị Mai: cần nhập thêm", "Cần nhập thêm: 20 hộp Mứt Tết (hộp) · khách sỉ đặt trước Tết", "yeu_cau", hn,
+             ma_kho=pv.ma_kho, nguoi_gui="Chị Mai", nguon="chu_hang", lien_ket="#/lich-su")
+    tbao.gui_chu_hang(kho, pv.ma_kho, "ch-hung", "Hàng của bạn đã nhập kho", f"40 hộp Bánh pía (hộp), hạn dùng {dv.ngay_vn(_ngay(hn, 24))} · nhập bởi Cô Lan",
+                      "hang", hn, "Cô Lan")
+    tbao.gui_chu_hang(kho, pv.ma_kho, "ch-mai", "Kho đã đặt thêm hàng của bạn",
+                      f"40 hộp Mứt Tết (hộp) · nhà cung cấp Chợ đầu mối Bình Tây · hẹn giao {dv.ngay_vn(_ngay(hn, 1))} · bởi Cô Lan", "don", hn, "Cô Lan")
     tbao.gui(kho, "kho", "Gói Nâng cao đã được kích hoạt", "Đã nhận 2.694.000 đ (mã DEMOBT03). Hạn mới: " + dv.ngay_vn(_ngay(hn, 172)) + ".",
-             "goi", hn, ma_kho=pv.ma_kho, nguoi_gui="Nhóm vận hành SmartStock", lien_ket="#/goi")
+             "goi", hn, ma_kho=pv.ma_kho, nguoi_gui="Nhóm vận hành SmartStock", nguon="quan_tri", lien_ket="#/goi")
 
 
 def _da_tra(pv, hn, ds):

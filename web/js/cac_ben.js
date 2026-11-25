@@ -1,5 +1,5 @@
 // MÀN HÌNH CỦA CÁC BÊN CÒN LẠI:
-//   ve_chu_hang      chủ hàng gửi kho: chỉ XEM phần hàng của mình
+//   ve_chu_hang      chủ hàng gửi kho: XEM phần hàng của mình, gửi yêu cầu cho kho (cần nhập thêm, số tồn sai, việc khác)
 //   ve_quan_tri      admin: khách, hạn gói, thống kê gói, nhắc (soạn tin) và gia hạn tay (không có số liệu kinh doanh của khách)
 //   ve_thanh_toan    admin: yêu cầu mua gói chờ xác nhận tiền về, liên hệ gói Doanh nghiệp
 //   mo_tin           ngăn kéo hiện tin nhắn soạn sẵn (dùng chung với màn hình Đơn hàng)
@@ -14,17 +14,34 @@ export async function ve_chu_hang(el) {
       <li><b>Màu của mỗi thẻ:</b> đỏ = đã hết hoặc gần hết, cam = nên nhập thêm, xanh = ổn, xám = chưa có số liệu.</li>
       <li><b>Việc nên làm</b> cho biết nên nhập thêm bao nhiêu và chậm nhất ngày nào. <b>Vì sao</b> nói lý do trong một dòng.</li>
       <li>Bấm <b>Xem chi tiết</b> để xem số đã bán, dự báo và các lô sắp hết hạn.</li>
-      <li>Bạn chỉ <b>xem</b> được. Thấy số tồn sai hoặc muốn nhập thêm hàng: hãy báo người quản lý kho.</li></ol></details>
+      <li>Thấy số tồn sai hoặc muốn nhập thêm hàng: bấm <b>Báo kho</b> trên thẻ mặt hàng, hoặc dùng ô <b>Gửi yêu cầu cho kho</b> bên dưới. Mọi lần hàng của bạn được nhập, xuất, kiểm kho đều có ở <a href="#/lich-su">Lịch sử hàng của tôi</a> và chuông 🔔.</li></ol></details>
     <div class="luoi kpi">
       <div class="the"><div class="so">${so(k.so_mat_hang)}</div><div class="nhan">Mặt hàng của tôi</div></div>
       <div class="the"><div class="so">${tien(k.gia_tri_ton)}</div><div class="nhan">Tiền vốn đang nằm trong kho</div></div>
       <div class="the"><div class="so" style="color:var(--cam)">${so(k.so_can_dat)}</div><div class="nhan">Mặt hàng nên nhập thêm</div></div>
       <div class="the"><div class="so">${tien(k.tien_co_the_mat)}</div><div class="nhan">Có thể mất vì hết hạn (ước tính)</div></div>
     </div>
+    <div class="the" id="o_yc"><h3>Gửi yêu cầu cho kho</h3>
+      <form class="bieu-mau" id="f_yc"><label class="o">Việc<select name="loai"><option value="nhap_them">Cần nhập thêm</option><option value="sai_ton">Số tồn chưa đúng</option><option value="khac">Việc khác</option></select></label>
+        <label class="o">Mặt hàng<select name="ma_mat_hang"><option value="">(không chọn)</option>${d.mat_hang.map((m) => `<option value="${e(m.ma)}">${e(m.ten)}</option>`).join("")}</select></label>
+        <label class="o">Số lượng (nếu có)<input name="so_luong" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label class="o">Ghi chú<input name="noi_dung" maxlength="300" placeholder="Ví dụ: khách sỉ đặt trước Tết"></label>
+        <div style="align-self:end"><button class="nut">Gửi cho kho</button></div></form>
+      <p class="phu">Chủ kho nhận ngay ở chuông thông báo; yêu cầu được lưu trong lịch sử của cả hai bên.</p></div>
     <h2>Từng mặt hàng</h2>
-    <div class="luoi c2">${d.mat_hang.map((m) => the_ba_cau(m, { nut: m.co_du_lieu ? `<button class="nut phu2 nho" data-ct="${e(m.ma)}">Xem chi tiết</button>` : "" })).join("")
+    <div class="luoi c2">${d.mat_hang.map((m) => the_ba_cau(m, { nut: (m.co_du_lieu ? `<button class="nut phu2 nho" data-ct="${e(m.ma)}">Xem chi tiết</button>` : "")
+      + `<button class="nut phu2 nho" data-bao="${e(m.ma)}">Báo kho</button>` })).join("")
       || `<div class="the">Bạn chưa có mặt hàng nào trong kho này.</div>`}</div>`;
   el.querySelectorAll("[data-ct]").forEach((b) => (b.onclick = () => mo_chi_tiet(b.dataset.ct)));
+  const f = el.querySelector("#f_yc");
+  el.querySelectorAll("[data-bao]").forEach((b) => (b.onclick = () => {
+    f.ma_mat_hang.value = b.dataset.bao; f.scrollIntoView({ behavior: "smooth", block: "center" }); f.so_luong.focus();
+  }));
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const body = { loai: f.loai.value, ma_mat_hang: f.ma_mat_hang.value, so_luong: f.so_luong.value, noi_dung: f.noi_dung.value };
+    if (await thu(() => goi("/yeu-cau-chu-hang", { method: "POST", body }), "Đã gửi yêu cầu cho kho") !== undefined) f.reset();
+  };
   el.querySelector(".hd-co-ban").ontoggle = () => localStorage.setItem("ss_da_xem_hd", "1");
 }
 

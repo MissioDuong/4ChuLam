@@ -114,7 +114,7 @@ stateDiagram-v2
 | Trang admin Tổng quan thu nhập, Dữ liệu kho & chủ hàng | `goi_dich_vu.py` (`bao_cao_tong`, `du_lieu_khach`) · `web/js/quan_tri.js` |
 | Duyệt / từ chối / khoá tài khoản bên mua, thông tin admin thấy | `may_chu/phe_duyet.py` · chặn kho chưa duyệt ở `ung_dung.tai_khoan` (`tai_khoan_tho` cho /toi, thông báo) · `quan_tri.js` (`ve_tai_khoan_kh`) · `tai_khoan.js` (`ve_cho_duyet`) |
 | Nhật ký giao dịch: thêm việc mới cần ghi, ai xem được dòng nào | `may_chu/nhat_ky.py` (`TEN_HANH_DONG`, `NHOM`, `xem`) · gọi `_nk(...)` ngay sau thao tác trong `ung_dung.py` · `web/js/lich_su.js`. Không thêm hàm sửa / xoá nhật ký |
-| Thông báo (ai nhận gì) | `may_chu/thong_bao.py` · nơi gửi: `ung_dung.py` (đăng ký, thanh toán, duyệt…), `kiem_tra.chay` · chuông: `web/js/chuong.js` |
+| Thông báo riêng từng vai trò (ai nhận gì), màu theo nguồn (vàng hệ thống, xanh dương chủ sạp, tím chủ kho, xanh lá admin, cam nhà cung cấp) | `may_chu/thong_bao.py` (`gui`, `gui_chu_hang`, `hoat_dong`) · nơi gửi: `ung_dung.py` (đăng ký, thanh toán, duyệt, nhập / xuất / kiểm kho / đơn → chủ sạp, yêu cầu chủ sạp → chủ kho), `kiem_tra.chay` · màu: `NGUON`, `nhan_nguon` trong `web/js/nen_tang.js`, lớp `.ng-*` trong `kieu.css` · chuông: `web/js/chuong.js` |
 | Luật kiểm tra cuối ngày, giờ chạy tự động | `may_chu/kiem_tra.py` (`_kho`, `_he_thong`, `bao_cao_ngay`) · luồng chạy ở `ung_dung._kiem_tra_tu_dong` (`SMARTSTOCK_GIO_KIEM_TRA`, tắt bằng `SMARTSTOCK_KIEM_TRA_TU_DONG=0`) |
 | Đường dẫn nào cần tính năng gì của gói | `may_chu/ung_dung.py` (`ghi("…")`, `dung("…")`) · menu: cột thứ 5 của `MENU` trong `web/js/ung_dung.js` |
 | Thanh toán: yêu cầu mua gói, admin xác nhận, tài khoản nhận tiền | `goi_dich_vu.py` (`tao_yeu_cau`, `xac_nhan_thanh_toan`, `thong_tin_chuyen_khoan`) · `cac_ben.js` (`ve_thanh_toan`) |
@@ -158,7 +158,7 @@ stateDiagram-v2
 ## 1. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng ở mục 4 "Muốn sửa X thì vào đâu"; chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **173**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **176**).
 3. **Sửa** theo quy tắc ở mục 5 và 6. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần
    (test và trợ lý AI gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: thuật toán → `tests/test_<module>.py`; giao diện → `tests/test_giao_dien.py`.

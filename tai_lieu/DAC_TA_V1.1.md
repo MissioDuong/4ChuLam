@@ -342,8 +342,10 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 | Khách & gia hạn, Thanh toán (admin) | Admin | Hạn gói từng kho, soạn tin nhắc, gia hạn tay; xác nhận chuyển khoản; liên hệ gói Doanh nghiệp |
 | Tài khoản & phê duyệt (admin) | Admin | Thông tin bên mua: người đăng ký, email / SĐT đăng nhập, SĐT liên hệ, địa chỉ kho, số chủ hàng dự kiến, ngày đăng ký, lần đăng nhập cuối, các tài khoản trong kho; duyệt, từ chối (có lý do), khoá, mở khoá. Không bao giờ hiện mật khẩu |
 | Kiểm tra cuối ngày (admin) | Admin | Mỗi ngày 21h (hoặc bấm chạy): danh sách điểm bất thường theo 3 mức, tóm tắt do AI viết từ danh sách đó, báo cáo doanh số ngày theo kho (số lượng) |
-| Gửi thông báo (admin), chuông thông báo | Admin, người quản lý kho | Admin gửi cho mọi kho hoặc một kho; chuông hiện thông báo về đăng ký, thanh toán, duyệt, gói, kiểm tra, báo cáo |
-| Lịch sử giao dịch | Người quản lý kho (cả kho), chủ hàng (hàng của mình), admin (mọi kho) | Ai làm gì, lúc mấy giờ: xuất / bán (kèm người lấy hàng, số tồn trước khi ghi), nhập lô, kiểm kho, đặt / nhận / huỷ đơn, nhà cung cấp xác nhận, danh mục, đăng nhập, thanh toán, duyệt; lọc theo ngày, loại, người; tải CSV |
+| Chuông thông báo (riêng từng vai trò, màu theo nguồn) | Admin, chủ kho, chủ sạp | Màu: vàng = hệ thống, xanh dương = chủ sạp, tím = chủ kho, xanh lá = admin, cam = nhà cung cấp. **Chủ sạp:** hàng của mình đã nhập, đã xuất (kèm người lấy hàng), kiểm kho, kho đã đặt thêm / đơn huỷ, điểm bất thường về hàng mình. **Chủ kho:** yêu cầu của chủ sạp, nhà cung cấp xác nhận đơn, duyệt / gói / thanh toán, kiểm tra cuối ngày, thông báo của admin. **Admin:** đăng ký mới, thanh toán, liên hệ, kiểm tra, báo cáo doanh số, và tab *Toàn bộ hoạt động* (mọi việc của mọi kho, lọc theo màu) |
+| Gửi yêu cầu cho kho | Chủ sạp | Cần nhập thêm / số tồn chưa đúng / việc khác, chọn mặt hàng của mình, số lượng, ghi chú; chủ kho nhận ở chuông, lưu trong lịch sử của cả hai bên |
+| Gửi thông báo (admin) | Admin | Gửi cho mọi kho hoặc một kho, xem lại số người đã đọc |
+| Lịch sử giao dịch | Người quản lý kho (cả kho), chủ hàng (hàng của mình), admin (mọi kho) | Mỗi dòng tô màu theo vai trò người làm, lọc theo vai trò. Ai làm gì, lúc mấy giờ: xuất / bán (kèm người lấy hàng, số tồn trước khi ghi), nhập lô, kiểm kho, đặt / nhận / huỷ đơn, nhà cung cấp xác nhận, danh mục, đăng nhập, thanh toán, duyệt; lọc theo ngày, loại, người; tải CSV |
 
 ### 4.3 Các giao diện triển khai
 

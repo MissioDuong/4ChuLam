@@ -41,6 +41,11 @@ export const tien = (x) => (x == null ? "–" : so(x) + " đ");
 export const pt = (x, le = 0) => (x == null ? "–" : so(x * 100, le) + "%");
 export const ngay = (s) => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "–");
 export const ngay_ngan = (s) => (s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "–");
+/** Màu theo NGUỒN của thông báo / dòng lịch sử: ai gây ra việc đó. Dùng chung cho chuông, luồng hoạt động admin, lịch sử. */
+export const NGUON = { he_thong: "Hệ thống", chu_hang: "Chủ sạp", chu_kho: "Chủ kho", quan_tri: "Admin", nha_cung_cap: "Nhà cung cấp" };
+export const nhan_nguon = (n) => `<span class="nhan-mau ng-${e(n)}">${e(NGUON[n] || n)}</span>`;
+export const chu_giai_nguon = (cac = Object.keys(NGUON)) =>
+  `<p class="chu-giai">${cac.map((n) => `<span><span class="cham ng-${n}"></span>${NGUON[n]}</span>`).join("")}</p>`;
 export const TEN_MAU = { do: "Cần xử lý ngay", cam: "Nên đặt hàng", xanh: "Ổn", xam: "Chưa có số liệu" };
 export const nhan_mau = (m) => `<span class="nhan-mau m-${m}">${TEN_MAU[m]}</span>`;
 

@@ -3,7 +3,7 @@
 //                   #/quan-tri (đăng nhập admin, đường dẫn riêng, không có liên kết từ trang user)
 //   Không cần đăng nhập: #/ncc/<liên kết> (cổng nhà cung cấp) · #/bang-gia
 //   Đã đăng nhập: MENU[vai trò] quyết định có những màn hình nào. "Hướng dẫn & sơ đồ" chỉ có ở người quản lý kho.
-import { tt, goi, dat_token, e, ngay, thu } from "./nen_tang.js";
+import { tt, goi, dat_token, e, ngay, thu, dong_ngan } from "./nen_tang.js";
 import * as chu_kho from "./chu_kho.js";
 import * as cac_ben from "./cac_ben.js";
 import * as huong_dan from "./huong_dan.js";
@@ -55,6 +55,7 @@ function sau_khi_vao(trang) {
 }
 
 async function ve() {
+  dong_ngan();                                                          // chuyển màn hình thì đóng ngăn kéo đang mở (chuông, chi tiết)
   const [, trang = "", tham_so] = location.hash.split("/");
   if (trang === "ncc" && tham_so) { tro_ly.go(); return cac_ben.ve_nha_cung_cap(goc, tham_so); }
   if (tt.token && !tt.toi) {
@@ -84,7 +85,7 @@ async function ve() {
   goc.innerHTML = `<div class="khung">
     <header class="dau ${tt.toi.vai_tro === "quan_tri" ? "dau-qt" : ""}"><span class="ten">SmartStock AI</span><span class="vai">${e(tt.toi.ten_vai_tro)}</span><span class="gian"></span>
       <span class="ai">${e(tt.toi.ten)}${kho ? `<br><small>${e(kho.ten)} · gói ${e(kho.ten_goi)}</small>` : ""}</span>
-      ${tt.toi.vai_tro !== "chu_hang" ? `<button id="chuong" class="nut-chuong" aria-label="Thông báo">🔔<span class="dem-chuong" hidden></span></button>` : ""}<button id="dang_xuat">Đăng xuất</button></header>
+      <button id="chuong" class="nut-chuong" aria-label="Thông báo">🔔<span class="dem-chuong" hidden></span></button><button id="dang_xuat">Đăng xuất</button></header>
     <div class="giua"><nav class="menu" aria-label="Màn hình">${menu.map((n) => `<span class="nhan-nhom">${e(n.nhom)}</span>` + n.muc.map((m) =>
       `<a href="#/${m[0]}" data-trang="${m[0]}" class="${m[0] === trang ? "chon" : ""} ${m[4] && !tinh_nang.includes(m[4]) ? "khoa" : ""}"><span class="buoc">${m[2]}</span>${e(m[1])}${m[4] && !tinh_nang.includes(m[4]) ? ` <span class="o-khoa" title="Không có trong gói hiện tại">🔒</span>` : ""}</a>`).join("")).join("")}</nav>
     <main class="than" id="than">${canh_bao_goi}<div id="noi_dung"><p class="phu">Đang tải…</p></div></main></div></div>`;

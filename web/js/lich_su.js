@@ -1,11 +1,11 @@
 // LỊCH SỬ GIAO DỊCH (nhật ký chỉ ghi thêm, không sửa, không xoá): ai làm gì, lúc mấy giờ, với hàng của ai.
 //   Người quản lý kho: cả kho · Chủ hàng: chỉ dòng dính tới hàng của mình · Admin: mọi kho, lọc theo kho.
-import { tt, goi, e, so, ngay } from "./nen_tang.js";
+import { tt, goi, e, so, ngay, nhan_nguon, NGUON } from "./nen_tang.js";
 
-const loc = { tu: "", den: "", nhom: "", ma_kho: "", tim: "", nguoi: "" };
+const loc = { tu: "", den: "", nhom: "", ma_kho: "", tim: "", nguoi: "", vai_tro: "" };
 
 /** Admin mở lịch sử của một kho (từ màn hình Tài khoản & phê duyệt). */
-export function loc_kho(ma_kho) { loc.ma_kho = ma_kho; loc.nguoi = ""; }
+export function loc_kho(ma_kho) { loc.ma_kho = ma_kho; loc.nguoi = ""; loc.vai_tro = ""; }
 
 function tai_csv(ds) {
   const o = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -21,7 +21,7 @@ export async function ve(el) {
   const admin = tt.toi.vai_tro === "quan_tri", chu_hang = tt.toi.vai_tro === "chu_hang";
   if (!loc.tu) loc.tu = new Date(Date.parse(tt.toi.hom_nay) - 6 * 864e5).toISOString().slice(0, 10);
   if (!loc.den) loc.den = tt.toi.hom_nay;
-  const q = new URLSearchParams(Object.entries({ tu: loc.tu, den: loc.den, nhom: loc.nhom, ma_kho: admin ? loc.ma_kho : "" }).filter(([, v]) => v));
+  const q = new URLSearchParams(Object.entries({ tu: loc.tu, den: loc.den, nhom: loc.nhom, ma_kho: admin ? loc.ma_kho : "", vai_tro: loc.vai_tro }).filter(([, v]) => v));
   const [d, ds_kho] = await Promise.all([goi("/lich-su?" + q), admin ? goi("/quan-tri/thong-bao/da-gui").then((x) => x.kho) : Promise.resolve([])]);
   const ve_bang = () => {
     const tim = loc.tim.trim().toLowerCase();
@@ -30,8 +30,8 @@ export async function ve(el) {
     el.querySelector("#bang_ls").innerHTML = `<p class="phu">Đang hiện <b>${ds.length}</b> / ${d.tong} dòng${d.tong > d.dong.length ? ` (chỉ tải ${d.dong.length} dòng mới nhất, hãy thu hẹp ngày)` : ""}
         <button class="nut phu2 nho" id="csv_ls" style="margin-left:.5rem">Tải CSV</button></p>
       <div class="the cuon" style="padding:.3rem .6rem"><table class="bang-sap"><tr><th>Thời gian</th>${admin ? "<th>Kho</th>" : ""}<th>Người làm</th><th>Việc</th><th>Chi tiết</th></tr>
-        ${ds.map((r) => `<tr><td style="white-space:nowrap"><b>${e(r.luc.slice(11, 16))}</b><br><small>${ngay(r.luc)}</small></td>${admin ? `<td>${e(r.ten_kho || "–")}</td>` : ""}
-          <td>${e(r.ten_nguoi || "–")}<br><small>${e(r.ten_vai)}</small></td><td><span class="nhan-mau nk-${e(r.nhom)}">${e(r.ten_hanh_dong)}</span></td>
+        ${ds.map((r) => `<tr class="vien-ng ng-${e(r.vai_tro)}"><td style="white-space:nowrap"><b>${e(r.luc.slice(11, 16))}</b><br><small>${ngay(r.luc)}</small></td>${admin ? `<td>${e(r.ten_kho || "–")}</td>` : ""}
+          <td>${e(r.ten_nguoi || "–")}<br>${nhan_nguon(r.vai_tro)}</td><td><span class="nhan-mau nk-${e(r.nhom)}">${e(r.ten_hanh_dong)}</span></td>
           <td>${e(r.mo_ta)}${r.chi_tiet?.ton_truoc != null && r.hanh_dong === "xuat_ban" ? `<br><small>Sổ trước khi ghi: ${so(r.chi_tiet.ton_truoc)}</small>` : ""}</td></tr>`).join("")
           || `<tr><td colspan="${admin ? 5 : 4}" class="phu">Không có giao dịch nào trong khoảng này.</td></tr>`}</table></div>`;
     el.querySelector("#csv_ls").onclick = () => tai_csv(ds);
@@ -48,7 +48,11 @@ export async function ve(el) {
       ${admin ? `<label class="o">Kho<select data-tai="ma_kho"><option value="">Mọi kho</option>${ds_kho.map((k) => `<option value="${e(k.ma_kho)}" ${loc.ma_kho === k.ma_kho ? "selected" : ""}>${e(k.ten)}</option>`).join("")}</select></label>` : ""}
       <label class="o">Người làm<select data-loc="nguoi"><option value="">Mọi người</option></select></label>
       <label class="o">Tìm<input type="search" data-loc="tim" value="${e(loc.tim)}" placeholder="Mặt hàng, nội dung…"></label>
-    </div><div id="bang_ls"></div>`;
+    </div>
+    <div class="hang-nut" role="group" aria-label="Lọc theo người làm">${["", ...Object.keys(NGUON)].map((n) =>
+      `<button class="nut phu2 nho ${loc.vai_tro === n ? "chon" : ""}" data-vai="${n}">${n ? `<span class="cham ng-${n}"></span>${NGUON[n]} · ${d.dem_vai[n] ?? 0}` : "Mọi vai trò"}</button>`).join("")}</div>
+    <div id="bang_ls"></div>`;
+  el.querySelectorAll("[data-vai]").forEach((b) => (b.onclick = () => { loc.vai_tro = b.dataset.vai; ve(el); }));
   el.querySelectorAll("[data-tai]").forEach((o) => (o.onchange = () => { loc[o.dataset.tai] = o.value; ve(el); }));
   el.querySelectorAll("[data-loc]").forEach((o) => (o.oninput = () => { loc[o.dataset.loc] = o.value; ve_bang(); }));
   ve_bang();
