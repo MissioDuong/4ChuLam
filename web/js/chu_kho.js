@@ -157,6 +157,7 @@ export async function ve_don(el) {
   const o_duyet = (x) => `<span class="nhan-mau ${MAU_DUYET[x.duyet] || "m-xam"}">${e(x.ten_duyet || "")}</span>`
     + (x.duyet === "dong_y" && x.so_luong_de_xuat != null && Math.abs(x.so_luong - x.so_luong_de_xuat) > 1e-9 ? `<br><small>đề xuất ${so(x.so_luong_de_xuat)}, chủ sạp sửa</small>` : "")
     + (x.duyet === "khong_dat" && x.ly_do_chu_hang ? `<br><small>“${e(x.ly_do_chu_hang)}”</small>` : "")
+    + (x.lan_truoc_khong_dat && x.duyet !== "khong_dat" ? `<br><small class="chu-do">Chủ sạp đã không đặt ngày ${ngay_ngan(x.lan_truoc_khong_dat.ngay)}${x.lan_truoc_khong_dat.ly_do ? `: “${e(x.lan_truoc_khong_dat.ly_do)}”` : ""}</small>` : "")
     + (x.ghi_thay ? `<br><small>kho ghi thay</small>` : "") + (x.ma_yeu_cau ? `<br><small>chủ sạp yêu cầu</small>` : "")
     + (x.duyet === "cho_duyet" && !x.co_tai_khoan ? `<br><small>chủ sạp chưa có tài khoản: gọi điện rồi ghi thay</small>` : "");
   const nut_ghi_thay = (x) => (["cho_duyet", "dong_y", "khong_dat"].includes(x.duyet)
@@ -420,6 +421,7 @@ async function tab_tep(o) {
   chon.onchange = async () => {
     const f = chon.files[0];
     if (!f) return;
+    if (f.size > 10 * 1024 * 1024) { kq.innerHTML = `<div class="bao loi">File lớn hơn 10 MB. Hãy bỏ các sheet không cần, hoặc chia nhỏ theo tháng.</div>`; return; }
     kq.innerHTML = `<p class="phu">Đang đọc và kiểm tra file…</p>`;
     const than = { ten_file: f.name, noi_dung_b64: await doc_tep_b64(f) };
     let x;

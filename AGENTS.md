@@ -34,7 +34,7 @@ flowchart TD
     UD --> CB["js/cac_ben.js<br/>chủ hàng, admin, nhà cung cấp"]
     UD --> QTJ["js/quan_tri.js<br/>admin: tổng quan, kiểm tra cuối ngày, dữ liệu, phê duyệt, gửi thông báo"]
     UD --> LSJ["js/lich_su.js + js/chuong.js<br/>lịch sử giao dịch, chuông thông báo"]
-    UD --> HD["js/huong_dan.js<br/>hướng dẫn (chỉ quản lý kho)"]
+    UD --> HD["js/huong_dan.js + huong_dan_noi_dung.js<br/>hướng dẫn từng tính năng cho mọi vai trò"]
     CKJ --> CT["js/chi_tiet.js + js/bieu_do.js"]
     CB --> CT
     CKJ --> NT["js/nen_tang.js: goi() API, định dạng, thẻ 3 câu"]
@@ -128,14 +128,14 @@ stateDiagram-v2
 | Duyệt / từ chối / khoá tài khoản bên mua, thông tin admin thấy | `may_chu/phe_duyet.py` · chặn kho chưa duyệt ở `ung_dung.tai_khoan` (`tai_khoan_tho` cho /toi, thông báo) · `quan_tri.js` (`ve_tai_khoan_kh`) · `tai_khoan.js` (`ve_cho_duyet`) |
 | Nhật ký giao dịch: thêm việc mới cần ghi, ai xem được dòng nào | `may_chu/nhat_ky.py` (`TEN_HANH_DONG`, `NHOM`, `xem`) · gọi `_nk(...)` ngay sau thao tác trong `ung_dung.py` · `web/js/lich_su.js`. Không thêm hàm sửa / xoá nhật ký |
 | Thông báo riêng từng vai trò (ai nhận gì), màu theo nguồn (vàng hệ thống, xanh dương chủ sạp, tím chủ kho, xanh lá admin, cam nhà cung cấp) | `may_chu/thong_bao.py` (`gui`, `gui_chu_hang`, `hoat_dong`) · nơi gửi: `ung_dung.py` (đăng ký, thanh toán, duyệt, nhập / xuất / kiểm kho / đơn → chủ sạp, yêu cầu chủ sạp → chủ kho), `kiem_tra.chay` · màu: `NGUON`, `nhan_nguon` trong `web/js/nen_tang.js`, lớp `.ng-*` trong `kieu.css` · chuông: `web/js/chuong.js` |
-| Luật kiểm tra cuối ngày, giờ chạy tự động | `may_chu/kiem_tra.py` (`_kho`, `_he_thong`, `bao_cao_ngay`) · luồng chạy ở `ung_dung._kiem_tra_tu_dong` (`SMARTSTOCK_GIO_KIEM_TRA`, tắt bằng `SMARTSTOCK_KIEM_TRA_TU_DONG=0`) |
+| Luật kiểm tra cuối ngày (kể cả đề xuất quá ngày đặt chưa được duyệt, yêu cầu chủ sạp chưa trả lời), giờ chạy tự động | `may_chu/kiem_tra.py` (`_kho`, `_he_thong`, `bao_cao_ngay`) · việc đang chờ: `dich_vu.viec_dang_cho` · luồng chạy ở `ung_dung._kiem_tra_tu_dong` (`SMARTSTOCK_GIO_KIEM_TRA`, tắt bằng `SMARTSTOCK_KIEM_TRA_TU_DONG=0`) |
 | Đường dẫn nào cần tính năng gì của gói | `may_chu/ung_dung.py` (`ghi("…")`, `dung("…")`) · menu: cột thứ 5 của `MENU` trong `web/js/ung_dung.js` |
 | Thanh toán: yêu cầu mua gói, admin xác nhận, tài khoản nhận tiền | `goi_dich_vu.py` (`tao_yeu_cau`, `xac_nhan_thanh_toan`, `thong_tin_chuyen_khoan`) · `cac_ben.js` (`ve_thanh_toan`) |
 | Trợ lý AI: lời dặn, danh sách công cụ | `tro_ly_ai/tro_ly_web.py` (`HE_THONG_KHO`, `HE_THONG_QUAN_TRI`, `CONG_CU_KHO`, `CONG_CU_QUAN_TRI`) |
 | Trợ lý AI: công cụ làm gì, thẻ đề xuất gọi đường dẫn nào | `may_chu/cong_cu_ai.py` (`CongCuKho`, `CongCuQuanTri`) · danh sách được phép: `DUONG_DUOC_PHEP` trong `web/js/tro_ly.js` |
 | Câu mẫu khi không có AI: bản tin, tin đặt hàng, tin nhắc gia hạn | `may_chu/cong_cu_ai.py` (`ban_tin_mau`, `tin_dat_hang_mau`, `tin_nhac_gia_han_mau`) |
 | Nơi lưu, thêm bảng dữ liệu | `may_chu/kho_du_lieu.py` · tên bảng trong `du_lieu_mau.BANG` |
-| Dữ liệu mẫu, tài khoản mẫu + mật khẩu demo, nâng cấp dữ liệu V1.1 | `may_chu/du_lieu_mau.py` (`DINH_DANH_DEMO`, `MAT_KHAU_DEMO`, `nang_cap`) |
+| Dữ liệu mẫu, tài khoản mẫu + mật khẩu demo, nâng cấp dữ liệu cũ, mã vạch mẫu, đề xuất chờ duyệt mẫu (chỉ lần chạy đầu / `--lam-lai`) | `may_chu/du_lieu_mau.py` (`DINH_DANH_DEMO`, `MAT_KHAU_DEMO`, `nang_cap`, `MA_VACH_MAU`, `vi_du_cho_duyet`) |
 | File Excel mẫu (sheet, cột), đọc file theo mẫu, bản xem trước, luật ghi (doanh số nối vào sổ, tồn kho là số đếm lại) | `may_chu/nhap_file.py` (`TEN_SHEET`, `COT`, `tao_file_mau`, `xem_truoc`, `nhap`) · giao diện `tab_tep`, `ve_xem_truoc` trong `web/js/chu_kho.js` |
 | AI sắp xếp file lộn xộn: lời dặn AI; kiểm kế hoạch; đổi số / ngày / tên, bỏ dòng, ghi từng chỗ đổi | `tro_ly_ai/sap_xep_file.py` (`LOI_DAN`, `lap_ke_hoach`) · `may_chu/nhap_file.py` (`tom_tat_file`, `kiem_ke_hoach`, `ap_ke_hoach`, `xem_ke_hoach`) · `ve_ai` trong `chu_kho.js` |
 | Mã vạch: kiểm tra, trùng mã, tra cứu; ô quét (máy quét cầm tay, camera) | `may_chu/dich_vu.py` (`chuan_ma_vach`, `_ma_vach_hop_le`, `tim_ma_vach`) · `/api/ma-vach/{mã}` · `web/js/ma_vach.js` |
@@ -191,7 +191,7 @@ stateDiagram-v2
 ## 2. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng 1.4 (ứng dụng web) hoặc 3.2 (lõi tính toán, nghiên cứu); chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **125**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **129**).
 3. **Sửa** theo quy tắc ở mục 1.5 và 4. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần (test, trợ lý AI và
    giao diện gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: `tests/test_<module>.py`.

@@ -43,8 +43,11 @@ def tim_theo_ten(ds, ten, nhan, khoa="ten"):
 def _gon(r):
     """Một dòng mặt hàng rút gọn cho AI (chỉ số liệu đã tính sẵn)."""
     giu = ["ten", "don_vi", "ten_chu_hang", "ten_ncc", "mau", "ton_kho", "hang_dang_ve", "so_ngay_du_ban", "nen_dat", "so_luong_dat",
-           "tien_dat", "ngay_dat_muon_nhat", "cau_tinh_trang", "cau_viec", "cau_ly_do", "luong_sap_het_han", "tien_co_the_mat"]
-    return {k: r.get(k) for k in giu if k in r}
+           "tien_dat", "ngay_dat_muon_nhat", "cau_tinh_trang", "cau_viec", "cau_ly_do", "luong_sap_het_han", "tien_co_the_mat", "canh_bao"]
+    ra = {k: r.get(k) for k in giu if k in r}
+    if r.get("viec_xu_ly"):
+        ra["viec_can_lam"] = [v["nhan"] for v in r["viec_xu_ly"]]          # đúng chữ trên nút ở màn hình, để AI chỉ người dùng bấm
+    return ra
 
 
 def _de_xuat(loai, mo_ta, phuong_thuc, duong, than=None, thay_doi=None):
@@ -70,12 +73,24 @@ def _hien(k, v, ten_ch, ten_ncc):
 
 
 # ------------------------------------------------------------------ câu mẫu (không cần AI)
-def ban_tin_mau(tq):
+def ban_tin_mau(tq, viec=None):
+    """viec: dich_vu.viec_dang_cho (yêu cầu của chủ sạp, đề xuất chờ duyệt) để nhắc lên đầu bản tin."""
     hn, k = pd.Timestamp(tq["hom_nay"]), tq["kpi"]
     can = [m for m in tq["mat_hang"] if m.get("co_du_lieu") and m["mau"] in ("do", "cam")]
     dong = [f"Hôm nay {dv.ngay_vn(hn)}: {k['so_can_dat']} mặt hàng nên đặt"
             + (f" (khoảng {dv._so_gon(k['tien_can_dat'])} đ)" if k.get("tien_can_dat") else "")
             + f", {k['so_nguy_cap']} mặt hàng đã hết hoặc dưới mức dự phòng."]
+    viec = viec or {}
+    if viec.get("yeu_cau_cho"):
+        yc = viec["yeu_cau_cho"]
+        dong.append(f"• {len(yc)} yêu cầu của chủ sạp chờ bạn trả lời (đầu màn hình Tình trạng kho)"
+                    + (f", lâu nhất {yc[0]['so_ngay_cho']} ngày" if yc[0]["so_ngay_cho"] >= 1 else "") + ".")
+    if viec.get("de_xuat_cho"):
+        qua = [x for x in viec["de_xuat_cho"] if x["qua_han"]]
+        dong.append(f"• {len(viec['de_xuat_cho'])} đề xuất nhập hàng đang chờ chủ sạp duyệt"
+                    + (f", {len(qua)} dòng đã tới ngày đặt chậm nhất: nhắc hoặc gọi điện rồi ghi thay" if qua else "") + ".")
+    if viec.get("so_dong_chua_gui"):
+        dong.append(f"• {viec['so_dong_chua_gui']} dòng đơn nháp của chủ sạp chưa gửi duyệt (màn hình Đơn hàng).")
     dong += [f"• {m['ten']}: {m['cau_viec']}." for m in can[:4]]
     if len(can) > 4:
         dong.append(f"• Và {len(can) - 4} mặt hàng khác ở màn hình Khuyến nghị đặt hàng.")
@@ -87,7 +102,7 @@ def ban_tin_mau(tq):
     if chua_ghi >= 2:
         dong.append(f"• Đã {chua_ghi} ngày chưa ghi số bán: hãy ghi để tồn kho trong sổ còn đúng.")
     dong += [f"• {s['ten']} còn {s['con_ngay']} ngày: dự báo đã tính mức bán tăng." for s in tq["su_kien"][:2]]
-    if not can and not k["so_sap_het_han"]:
+    if not can and not k["so_sap_het_han"] and not viec.get("yeu_cau_cho") and not viec.get("de_xuat_cho"):
         dong.append("Kho đang ổn, chưa có mặt hàng nào cần đặt hôm nay.")
     return "\n".join(dong)
 
@@ -138,7 +153,54 @@ class CongCuKho:
 
     # --- đọc
     def tong_quan_kho(self):
-        return {"kpi": self.tq["kpi"], "su_kien": self.tq["su_kien"], "nganh": self.tq["nganh"]["ten"]}
+        v = dv.viec_dang_cho(self.pv, self.hn)
+        return {"kpi": self.tq["kpi"], "su_kien": self.tq["su_kien"], "nganh": self.tq["nganh"]["ten"],
+                "yeu_cau_chu_sap_cho_tra_loi": len(v["yeu_cau_cho"]), "de_xuat_cho_chu_sap_duyet": len(v["de_xuat_cho"]),
+                "de_xuat_qua_ngay_dat": sum(x["qua_han"] for x in v["de_xuat_cho"]), "dong_chua_gui_duyet": v["so_dong_chua_gui"]}
+
+    def yeu_cau_chu_sap(self, chi_dang_cho=True):
+        ds = dv.ds_yeu_cau(self.pv)
+        if chi_dang_cho:
+            ds = [x for x in ds if x["trang_thai"] == "cho_xu_ly"]
+        return {"so_yeu_cau": len(ds), "yeu_cau": [{"chu_sap": x["ten_chu_hang"], "loai": x["ten_loai"], "mat_hang": x.get("ten_mat_hang"),
+                                                    "so_luong": x.get("so_luong"), "ghi_chu": x.get("noi_dung"), "ngay": x.get("ngay"),
+                                                    "trang_thai": x["ten_trang_thai"], "kho_tra_loi": x.get("tra_loi")} for x in ds[:20]]}
+
+    def _yeu_cau_cua(self, chu_sap, mat_hang=None):
+        ds = [x for x in dv.ds_yeu_cau(self.pv) if x["trang_thai"] == "cho_xu_ly"]
+        if not ds:
+            raise dv.LoiNhap("Không có yêu cầu nào của chủ sạp đang chờ trả lời.")
+        ch = tim_theo_ten([{"ten": t} for t in {x["ten_chu_hang"] for x in ds}], chu_sap, "chủ sạp có yêu cầu đang chờ")["ten"]
+        ds = [x for x in ds if x["ten_chu_hang"] == ch]
+        if mat_hang:
+            ten = tim_theo_ten([{"ten": t} for t in {x.get("ten_mat_hang") or "" for x in ds} if t], mat_hang, "mặt hàng trong yêu cầu")["ten"]
+            ds = [x for x in ds if x.get("ten_mat_hang") == ten]
+        if len(ds) > 1:
+            raise dv.LoiNhap(f"{ch} có {len(ds)} yêu cầu đang chờ: " + "; ".join(x.get("mo_ta", "") for x in ds) + ". Hỏi người dùng yêu cầu nào.")
+        return ds[0]
+
+    def de_xuat_nhan_yeu_cau(self, chu_sap, mat_hang=None, so_luong=None, loi_nhan=""):
+        y = self._yeu_cau_cua(chu_sap, mat_hang)
+        if y["loai"] != "nhap_them" or not y.get("ma_mat_hang"):
+            raise dv.LoiNhap("Yêu cầu này không phải nhập thêm một mặt hàng; dùng đề xuất trả lời yêu cầu (đã xử lý / không làm).")
+        sl = dv._so(y.get("so_luong") if so_luong in (None, "") else so_luong, "Số lượng nhận đặt", 0.001)
+        bang = [{"o_dau": f"Yêu cầu của {y['ten_chu_hang']}", "muc": "Trạng thái", "cu": "Chờ kho trả lời", "moi": f"Kho đã nhận đặt {dv._so_gon(sl)}"},
+                {"o_dau": "Đơn hàng › đơn nháp", "muc": y.get("ten_mat_hang", ""), "cu": "chưa có", "moi": f"{dv._so_gon(sl)} (chủ sạp đã đồng ý)"}]
+        if loi_nhan:
+            bang.append({"o_dau": f"Chuông của {y['ten_chu_hang']}", "muc": "Lời nhắn", "cu": "", "moi": loi_nhan})
+        return _de_xuat("nhan_yeu_cau", f"Nhận đặt yêu cầu của {y['ten_chu_hang']}: {dv._so_gon(sl)} {y.get('ten_mat_hang', '')}, thêm vào đơn nháp",
+                        "POST", f"/yeu-cau/{y['ma']}/nhan", {"so_luong": sl, "tra_loi": loi_nhan}, bang)
+
+    def de_xuat_tra_loi_yeu_cau(self, chu_sap, trang_thai, mat_hang=None, loi_nhan=""):
+        if trang_thai not in ("tu_choi", "da_xu_ly"):
+            raise dv.LoiNhap("trang_thai chỉ là tu_choi (không đặt / không làm) hoặc da_xu_ly (đã xử lý).")
+        y = self._yeu_cau_cua(chu_sap, mat_hang)
+        moi = "Kho không đặt" if trang_thai == "tu_choi" else "Kho đã xử lý"
+        bang = [{"o_dau": f"Yêu cầu của {y['ten_chu_hang']}", "muc": y.get("mo_ta", ""), "cu": "Chờ kho trả lời", "moi": moi}]
+        if loi_nhan:
+            bang.append({"o_dau": f"Chuông của {y['ten_chu_hang']}", "muc": "Lời nhắn", "cu": "", "moi": loi_nhan})
+        return _de_xuat("tra_loi_yeu_cau", f"Trả lời yêu cầu của {y['ten_chu_hang']}: {moi.lower()}", "POST", f"/yeu-cau/{y['ma']}/tra-loi",
+                        {"trang_thai": trang_thai, "tra_loi": loi_nhan}, bang)
 
     def danh_sach_mat_hang(self, loc="tat_ca"):
         ds = self.tq["mat_hang"]

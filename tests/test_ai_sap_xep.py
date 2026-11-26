@@ -191,3 +191,27 @@ def test_csv_so_tay_co_dong_tieu_de_ngan_van_doc_duoc(c):
     r, _ = nf.xem_ke_hoach(p, "so.csv", tep, kh, pd.Timestamp(HN))
     assert r["xem"]["co_the_nhap"] and r["xem"]["doanh_so"][0]["tong"] == 1212
     assert {t["loai"] for t in r["thay_doi"]} == {"doi_so", "dien_xuong", "bo_dong", "doi_ten"}
+
+
+def test_ke_hoach_ai_that_tra_nguoc_chieu_van_doc_duoc(c):
+    """Kế hoạch đúng như gpt-4o-mini trả về khi thử thật (26/11/2026): cột ghi ngược {"B": "Ngày"}, tiêu đề "SL xuất",
+    dau_thap_phan "." cho file Việt, tên chủ hàng thiếu phần "(chủ kho)"."""
+    from may_chu import nhap_file as nf
+    p = PhamVi(ung_dung._kho, "kho-ben-thanh")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "T11"
+    for r in [["SỔ XUẤT KHO THÁNG 11/2026"], [], [], ["STT", "Ngày", "Sạp", "Tên hàng", "SL xuất", "Người lấy"],
+              [1, "20/11/2026", "Hùng", "keo lac me xung", "12 gói", "Hùng"], [2, None, "Lan", "Keo dua BT", "1.200", ""],
+              ["", "Tổng cộng", "", "", "1212", ""]]:
+        ws.append(r)
+    f = io.BytesIO()
+    wb.save(f)
+    kh = {"bang": [{"sheet": "T11", "loai": "doanh_so", "dong_tieu_de": 4, "dang": "dai", "cot_mat_hang": [], "dien_xuong": ["B"],
+                    "cot": {"A": "STT", "B": "Ngày", "C": "Sạp", "D": "Tên hàng", "E": "SL xuất", "F": "Người lấy"}, "bo_dong_chua": ["STT", "Tổng cộng"]}],
+          "dinh_dang_ngay": "dmy", "dau_thap_phan": ".",
+          "doi_ten": {"mat_hang": {"keo lac me xung": "Kẹo lạc / kẹo mè xửng", "Keo dua BT": KEO}, "chu_hang": {"Hùng": "Sạp anh Hùng", "Lan": "Sạp cô Lan"}}}
+    r, _ = nf.xem_ke_hoach(p, "so.xlsx", f.getvalue(), kh, pd.Timestamp(HN))
+    assert r["ghi_chu"] == [] and r["xem"]["co_the_nhap"], r["xem"]["loi"]
+    assert {b["ten"]: b["tong"] for b in r["xem"]["doanh_so"]} == {"Kẹo lạc / kẹo mè xửng": 12, KEO: 1200}       # 1.200 là một nghìn hai trăm
+    assert any(t["cu"] == "Lan" and t["moi"] == "Sạp cô Lan (chủ kho)" for t in r["thay_doi"])

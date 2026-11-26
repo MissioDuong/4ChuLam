@@ -7,7 +7,7 @@
 import { goi, e, thu, chu_ai } from "./nen_tang.js";
 
 const DUONG_DUOC_PHEP = [/^\/so-ban$/, /^\/don-hang\/tao-nhap$/, /^\/don-hang\/gui-duyet$/, /^\/don-hang\/[\w-]+\/(dat|nhan)$/,
-  /^\/mat-hang$/, /^\/mat-hang\/[\w-]+$/, /^\/mat-hang\/[\w-]+\/gop$/, /^\/lo-hang\/[\w-]+$/];
+  /^\/mat-hang$/, /^\/mat-hang\/[\w-]+$/, /^\/mat-hang\/[\w-]+\/gop$/, /^\/lo-hang\/[\w-]+$/, /^\/yeu-cau\/[\w-]+\/(nhan|tra-loi)$/];
 const GOI_Y = {
   chu_kho: [["Hôm nay cần làm gì?", "kho"], ["Mặt hàng nào sắp hết?", "hang"], ["Hàng nào sắp hết hạn?", "hang"],
     ["Gộp đơn nháp cho các mặt hàng cần đặt", "khuyen-nghi"], ["Soạn tin đặt hàng cho đơn đang về", "don"]],

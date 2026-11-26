@@ -31,7 +31,10 @@ Trả về DUY NHẤT một JSON:
 Quy tắc:
 - Chỉ đưa vào "bang" những sheet thực sự có dữ liệu thuộc 3 loại trên. cot_mat_hang chỉ dùng khi dang = "rong".
 - doi_ten: chỉ ghép khi chắc chắn là cùng một thứ (viết tắt, thiếu dấu, gõ sai). Tên đích PHẢI có trong danh sách của app. Không chắc thì bỏ qua.
-- Người Việt thường viết ngày dd/mm/yyyy và dùng dấu phẩy cho phần thập phân; hãy kiểm tra trong dữ liệu mẫu.
+- "cot" có KHOÁ là khoá của mẫu ở trên, GIÁ TRỊ là chữ cái cột trong file. Ví dụ đúng: {{"ngay": "B", "chu_hang": "C", "mat_hang": "D", "so_luong": "E"}}.
+  Cột không thuộc mẫu (STT, ghi chú, người lấy hàng) thì không đưa vào. "dien_xuong" cũng dùng khoá, ví dụ ["ngay"].
+- Người Việt thường viết ngày dd/mm/yyyy, dùng dấu chấm phân nghìn (1.200 = một nghìn hai trăm) và dấu phẩy cho phần thập phân:
+  khi đó "dau_thap_phan" là ",".
 - Không nhận ra được gì thì trả về "bang": [] và giải thích trong ghi_chu."""
 
 

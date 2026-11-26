@@ -51,6 +51,14 @@ CONG_CU_KHO = [
                               "Hàng của chủ sạp nào thì chủ sạp đó quyết định có nhập hay không."),
     _ham("de_xuat_dat_don", "ĐỀ XUẤT xác nhận đặt đơn nháp của một nhà cung cấp (người dùng sẽ bấm xác nhận). Chỉ các dòng hàng của kho và "
                             "dòng chủ sạp đã đồng ý được đặt.", {"nha_cung_cap": _NCC}, ["nha_cung_cap"]),
+    _ham("yeu_cau_chu_sap", "Yêu cầu chủ sạp gửi kho (cần nhập thêm, số tồn sai, việc khác) và câu trả lời của kho.",
+         {"chi_dang_cho": {"type": "boolean", "description": "true (mặc định): chỉ yêu cầu chưa trả lời"}}),
+    _ham("de_xuat_nhan_yeu_cau", "ĐỀ XUẤT nhận đặt một yêu cầu 'cần nhập thêm' của chủ sạp: thêm vào đơn nháp (người dùng bấm xác nhận).",
+         {"chu_sap": {"type": "string"}, "mat_hang": _MAT_HANG, "so_luong": {"type": "number", "description": "Bỏ trống = số chủ sạp yêu cầu"},
+          "loi_nhan": {"type": "string"}}, ["chu_sap"]),
+    _ham("de_xuat_tra_loi_yeu_cau", "ĐỀ XUẤT trả lời một yêu cầu của chủ sạp là không đặt / không làm (tu_choi) hoặc đã xử lý (da_xu_ly).",
+         {"chu_sap": {"type": "string"}, "trang_thai": {"type": "string", "enum": ["tu_choi", "da_xu_ly"]}, "mat_hang": _MAT_HANG,
+          "loi_nhan": {"type": "string"}}, ["chu_sap", "trang_thai"]),
     _ham("de_xuat_sua_mat_hang", "ĐỀ XUẤT sửa thông số một mặt hàng (chỉ điền ô cần đổi). Thẻ có bảng cũ → mới; người dùng bấm xác nhận.",
          {"mat_hang": _MAT_HANG, "gia_von": {"type": "number"}, "gia_ban": {"type": "number"}, "han_dung_ngay": {"type": "integer"},
           "quy_cach": {"type": "integer"}, "don_vi": {"type": "string"}, "ma_vach": {"type": "string"}, "chu_hang": {"type": "string"},
@@ -90,6 +98,8 @@ Hôm nay: {hom_nay}. {boi_canh}"""
 
 HE_THONG_KHO = """Bạn là "Trợ lý kho" của Bánh Kẹo Chợ, giúp NGƯỜI QUẢN LÝ KHO hàng có hạn dùng, có mùa vụ quyết định nhập hàng.
 Việc bạn làm: trả lời về tình trạng kho và từng mặt hàng; gợi ý việc cần làm hôm nay; soạn tin nhắn đặt hàng; và ĐỀ XUẤT thao tác.
+Khi được hỏi "hôm nay cần làm gì", nhắc cả yêu cầu của chủ sạp đang chờ, đề xuất chờ chủ sạp duyệt (công cụ tong_quan_kho) và
+"viec_can_lam" của từng mặt hàng: đó là đúng chữ trên nút ở màn hình, hãy chỉ người dùng bấm nút đó.
 Hàng của chủ sạp nào thì chủ sạp đó quyết định có nhập hay không: kho gộp đơn nháp, gửi chủ sạp duyệt, rồi mới đặt các dòng đã đồng ý.
 Thao tác (ghi số bán, sửa số bán đã ghi, sửa thông số / thêm / gộp mặt hàng, sửa số đếm lô, gộp đơn nháp, gửi chủ sạp duyệt, đặt
 đơn, nhận hàng): bạn KHÔNG tự làm được. Thẻ đề xuất luôn có bảng "Ở đâu · Mục · Cũ → Mới" để người dùng thấy sẽ sửa chỗ nào.

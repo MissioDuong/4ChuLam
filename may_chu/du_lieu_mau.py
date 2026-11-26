@@ -230,7 +230,8 @@ def nap(kho, hn=None):
     tbao.gui(kho, "tat_ca_kho", "Chào mừng tới Bánh Kẹo Chợ",
              "Mỗi tối hãy ghi hàng xuất / bán theo phiếu từng chủ hàng để khuyến nghị nhập hàng luôn đúng. Cần hỗ trợ, trả lời thông báo này qua Zalo nhóm vận hành.",
              "chung", hn, nguoi_gui="Nhóm vận hành Bánh Kẹo Chợ")
-    chuyen_yeu_cau_cu(kho)                                               # yêu cầu mẫu của chị Mai: kho trả lời được
+    chuyen_yeu_cau_cu(kho)
+    gan_ma_vach_mau(kho)                                               # yêu cầu mẫu của chị Mai: kho trả lời được
 
 
 def chuyen_yeu_cau_cu(kho):
@@ -253,10 +254,34 @@ def nang_cap(kho):
     chuyen_yeu_cau_cu(kho)
 
 
+# Mã vạch MẪU (dạng EAN-13 đầu 893 nhưng do app đặt, không phải mã thật của sản phẩm nào), để thử máy quét khi demo
+MA_VACH_MAU = {"Kẹo dừa Bến Tre (gói 200g)": "8936100000013", "Bánh quy / bánh gạo (gói)": "8936100000020",
+               "Kẹo lạc / kẹo mè xửng": "8936100000037", "Bánh pía (hộp)": "8936100000044", "Mứt Tết (hộp)": "8936100000051",
+               "Bánh trung thu (cái)": "8936100000068"}
+
+
+def gan_ma_vach_mau(kho, ma_kho="kho-ben-thanh"):
+    for m in kho.tim("mat_hang", ma_kho=ma_kho):
+        if m["ten"] in MA_VACH_MAU and not m.get("ma_vach"):
+            kho.sua("mat_hang", {"ma_kho": ma_kho, "ma": m["ma"]}, {"ma_vach": MA_VACH_MAU[m["ten"]]})
+
+
+def vi_du_cho_duyet(kho, hn=None, ma_kho="kho-ben-thanh"):
+    """Lần chạy đầu: gộp đơn nháp và gửi chủ sạp duyệt, để demo có sẵn một đề xuất chờ anh Hùng / chị Mai trả lời."""
+    pv, hn = PhamVi(kho, ma_kho), hn or dv.hom_nay()
+    cua_kho = {t.get("ma_chu_hang") for t in kho.tim("tai_khoan", ma_kho=ma_kho, vai_tro="chu_kho")}
+    dv.tao_don_nhap(pv, hn, cua_kho)
+    try:
+        dv.gui_duyet(pv, hn)
+    except dv.LoiNhap:
+        pass
+
+
 def nap_neu_trong(kho):
     """Lần chạy đầu (chưa có khách nào): nạp dữ liệu mẫu. Đã có dữ liệu thì chỉ nâng cấp tài khoản mẫu cũ."""
     if not kho.tim("khach"):
         nap(kho)
+        vi_du_cho_duyet(kho)
         return True
     nang_cap(kho)
     return False

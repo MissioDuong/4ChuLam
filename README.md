@@ -1,9 +1,24 @@
 # Bánh Kẹo Chợ
 
-Công cụ gợi ý nhập hàng cho tiểu thương và SME bán hàng có hạn dùng, có mùa vụ. Mỗi ngày cho biết: **còn bao nhiêu hàng,
-có cần đặt không, đặt bao nhiêu và muộn nhất ngày nào**. Bắt đầu với bánh kẹo ở chợ truyền thống (Tết, Trung thu).
+Phần mềm AI giúp **kho giữ hàng cho tiểu thương ở chợ** và **các chủ sạp gửi hàng trong kho** quyết định nhập hàng thực phẩm có hạn
+dùng, có mùa vụ. Mỗi ngày, mỗi mặt hàng trả lời 4 câu: **còn bao nhiêu, có cần đặt không, đặt bao nhiêu, muộn nhất ngày nào**.
+Bắt đầu với bánh kẹo ở chợ truyền thống (mùa Tết, Trung thu).
 
-Đặc tả sản phẩm: **[tai_lieu/DAC_TA_V1.1.md](tai_lieu/DAC_TA_V1.1.md)** · Thuật toán và lịch sử: **[tai_lieu/DU_AN.md](tai_lieu/DU_AN.md)** ·
+## Tóm tắt cho Ban tổ chức
+
+| | |
+|---|---|
+| **Bài toán** | Tiểu thương nhập hàng theo cảm tính: hết hàng đúng mùa cao điểm, hoặc ôm hàng tới hết hạn. Hàng có hạn dùng và mùa vụ (Tết, Trung thu) nên "đặt lại như tháng trước" không đúng. Kho giữ hàng hộ không biết chủ sạp nào sắp cần nhập để chuẩn bị chỗ |
+| **Ai dùng** | ① **Người quản lý kho dịch vụ** (khách trả tiền, ghi phiếu xuất / nhập hằng ngày) · ② **Chủ sạp** gửi hàng trong kho (xem hàng của mình, **quyết định** có nhập hay không) · ③ **Nhà cung cấp** (xác nhận đơn qua liên kết) · ④ **Admin** vận hành dịch vụ |
+| **Cách làm** | **Lõi tính toán minh bạch**, kiểm tra lại được bằng Excel: dự báo nhu cầu theo mùa vụ âm lịch kèm độ bất định → hàng dự phòng, mức báo đặt hàng, lượng đặt tối ưu có trần hạn dùng và ngân sách → ngày đặt chậm nhất. Người dùng chọn **mức yên tâm** (vd 95 %: trong 20 lần nhập chấp nhận hết hàng khoảng 1 lần), app tính phải giữ bao nhiêu dự phòng và tốn bao nhiêu tiền |
+| **AI ở đâu** | (1) **Dự báo**: Gradient Boosting so với mô hình mùa vụ và trung bình trên dữ liệu chưa học, chọn cách sai ít nhất (WAPE); AI không tốt hơn thì không dùng. (2) **Trợ lý làm việc hộ, luôn hỏi trước**: hỏi đáp, sửa dữ liệu, trả lời yêu cầu của chủ sạp, mỗi thao tác là một thẻ có bảng *Ở đâu · Cũ → Mới*, người dùng bấm Xác nhận mới ghi. (3) **Sắp xếp sổ Excel tự ghi** (tiêu đề lệch, ô gộp, "12 gói", dòng tổng, tên viết tắt) thành file đúng mẫu, liệt kê từng chỗ đổi. **AI không tự tính số**: mọi con số do công thức tính |
+| **Luồng chính** | Kho ghi số xuất mỗi tối (có quét mã vạch, nhập file Excel) → app gợi ý từng mặt hàng kèm **nút xử lý** đúng nguyên nhân → kho gộp đơn nháp → **chủ sạp duyệt** hàng của mình (Đồng ý / Sửa số / Không đặt) → kho đặt các dòng đã đồng ý → nhà cung cấp báo ngày giao → nhận hàng, số ngày giao thật quay lại làm dự báo lần sau chính xác hơn. Chủ sạp cũng gửi yêu cầu cho kho và nhận câu trả lời trên app |
+| **Kết quả (mô phỏng)** | 6 mặt hàng × 20 lần lặp × 335 ngày, cùng giới hạn vốn và sức chứa: chính sách **nhập gộp theo nguồn hàng** tốn **8,02 triệu**, so với 17,47 triệu (nhập theo kinh nghiệm) và 10,34 triệu (EOQ từng mặt hàng): **rẻ hơn 22,4 % ± 3,2** so với EOQ từng mặt hàng (20/20 lần), mức không hết hàng 98,9 %. Đây là kết quả của phần nghiên cứu (`nghien_cuu/`); ứng dụng web hiện gộp đơn theo nhà cung cấp nhưng **chưa áp dụng phần "mua kèm"** của chính sách này. Chi tiết: [tai_lieu/DU_AN.md](tai_lieu/DU_AN.md) mục 5 |
+| **Mô hình kinh doanh** | Kho dịch vụ trả tiền theo số chủ sạp đang gửi hàng: dùng thử 30 ngày · Cơ bản 199.000 đ/tháng (5 chủ sạp) · Nâng cao 449.000 đ/tháng (20 chủ sạp, có AI) · Doanh nghiệp theo hợp đồng. Kho bán lại thành dịch vụ "báo tồn, nhắc nhập, báo sắp hết hạn" cho chủ sạp |
+| **Đã làm được** | Ứng dụng web chạy được trên điện thoại, 4 vai trò, đăng nhập và cách ly dữ liệu từng kho, gói dịch vụ và thanh toán chuyển khoản, nhật ký chỉ ghi thêm, kiểm tra bất thường mỗi tối, hướng dẫn sử dụng cho từng bên. 129 bài kiểm thử tự động |
+| **Chưa kiểm chứng (nói thẳng)** | Dữ liệu và kết quả trên là **mô phỏng**, chưa chạy ở kho thật; tham số (giá, hạn dùng, chi phí) là giả định. AI sắp xếp file mới thử với OpenAI thật trên 2 file mẫu tự tạo (đọc đúng cả hai sau khi sửa). Giá gói là giả thuyết cần khảo sát |
+
+Đặc tả sản phẩm: **[tai_lieu/DAC_TA_V1.1.md](tai_lieu/DAC_TA_V1.1.md)** · Thuật toán, kết quả và lịch sử: **[tai_lieu/DU_AN.md](tai_lieu/DU_AN.md)** ·
 Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
 
 > Dữ liệu mẫu là **mô phỏng**; giá, hạn dùng và doanh số chỉ để minh hoạ. Mọi con số hiệu quả phải đo lại bằng dữ liệu thật.
@@ -13,7 +28,7 @@ Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
 ```bash
 pip install -r requirements.txt
 python -m uvicorn may_chu.ung_dung:app --port 8600     # ứng dụng web: http://localhost:8600
-python -m pytest tests -q                               # 125 bài kiểm thử
+python -m pytest tests -q                               # 129 bài kiểm thử
 python -m nghien_cuu.pipeline --so-lan 1 --out <thư_mục_tạm>   # chạy thử phần mô phỏng nghiên cứu
 ```
 

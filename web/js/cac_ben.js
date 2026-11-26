@@ -22,6 +22,7 @@ function ve_de_xuat(ds) {
       <div class="dau-the"><div><h3>${e(x.ten)}</h3><small>nhập từ ${e(x.ten_ncc)}</small></div><span class="nhan-mau ${MAU_DX[x.duyet]}">${e(x.ten_duyet)}</span></div>
       <p>Kho đề xuất <b>${so(x.so_luong_de_xuat ?? x.so_luong)} ${e(x.don_vi || "")}</b>${x.dat_muon_nhat ? `, cần đặt chậm nhất <b class="${x.tre ? "chu-do" : ""}">${ngay(x.dat_muon_nhat)}</b>` : ""}.</p>
       ${x.ly_do ? `<p class="phu">Vì sao: ${e(x.ly_do)}</p>` : ""}
+      ${x.lan_truoc_khong_dat && x.duyet === "cho_duyet" ? `<p class="phu">Lần trước (${ngay_ngan(x.lan_truoc_khong_dat.ngay)}) bạn không đặt mặt hàng này${x.lan_truoc_khong_dat.ly_do ? `: “${e(x.lan_truoc_khong_dat.ly_do)}”` : ""}. Kho đề xuất lại vì hàng vẫn tới mức cần nhập.</p>` : ""}
       ${x.duyet === "khong_dat" && x.ly_do_chu_hang ? `<p class="phu">Lý do bạn không đặt: “${e(x.ly_do_chu_hang)}”</p>` : ""}
       ${x.ghi_thay ? `<p class="phu">Kho đã ghi thay ý của bạn${x.ngay_quyet_dinh ? " ngày " + ngay_ngan(x.ngay_quyet_dinh) : ""}. Sai thì đổi ngay bên dưới.</p>` : ""}
       <div class="bieu-mau"><label class="o">Số lượng bạn muốn nhập<input type="number" min="0" step="any" inputmode="decimal" data-sl value="${x.so_luong}"></label>

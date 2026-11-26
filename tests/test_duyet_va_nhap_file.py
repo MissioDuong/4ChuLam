@@ -232,3 +232,66 @@ def test_viec_xu_ly_theo_nguyen_nhan_canh_bao(c):
     v = next(v for v in mut["viec_xu_ly"] if v["ma"] == "nhan_hang")
     assert v["ma_don"] == don["ma"] and "Mứt Tết" in v["hang"]
     assert c.get("/api/tong-quan", headers=hung).json()["mat_hang"][0]["viec_xu_ly"] is not None
+
+
+def test_nhac_viec_dang_cho_o_kiem_tra_ban_tin_va_tro_ly(c):
+    from may_chu import cong_cu_ai as cc, du_lieu_mau as dlm, kiem_tra as kt
+    from may_chu.kho_du_lieu import PhamVi
+    lan = vao(c, "lan@smartstock.demo")
+    p = PhamVi(ung_dung._kho, "kho-ben-thanh")
+    assert all(m.get("ma_vach") for m in p.tim("mat_hang") if m["ten"] in dlm.MA_VACH_MAU)            # mã vạch mẫu để thử máy quét
+    keo = next(m for m in p.tim("mat_hang") if m["ten"] == "Kẹo dừa Bến Tre (gói 200g)")
+    assert c.get(f"/api/ma-vach/{dlm.MA_VACH_MAU[keo['ten']]}", headers=lan).json()["mat_hang"][0]["ma"] == keo["ma"]
+
+    dlm.vi_du_cho_duyet(ung_dung._kho, pd.Timestamp(HN))                                  # như lần chạy đầu: có đề xuất chờ anh Hùng
+    dong = next(x for d in _nhap(c, lan) for x in d["dong"] if x["duyet"] == "cho_duyet")
+    ung_dung._kho.sua("yeu_cau_chu_hang", {"ma_kho": "kho-ben-thanh", "trang_thai": "cho_xu_ly"}, {"ngay": "2026-11-20"})
+
+    from may_chu import dich_vu as dv                                                    # bản tin mẫu (không gọi AI thật)
+    v = cc.ban_tin_mau(dv.tong_quan(p, pd.Timestamp(HN)), dv.viec_dang_cho(p, pd.Timestamp(HN)))
+    assert "yêu cầu của chủ sạp chờ bạn trả lời" in v and "đề xuất nhập hàng đang chờ chủ sạp duyệt" in v
+
+    loai = {x["loai"] for x in kt._kho(ung_dung._kho, ung_dung._kho.tim_mot("khach", ma_kho="kho-ben-thanh"), pd.Timestamp(HN))}
+    assert {"yeu_cau_cho_lau"} <= loai
+    if dong.get("dat_muon_nhat") and dong["dat_muon_nhat"] <= HN:
+        assert "de_xuat_qua_han" in loai
+
+    cong = cc.CongCuKho(p, pd.Timestamp(HN))
+    tq = cong.tong_quan_kho()
+    assert tq["yeu_cau_chu_sap_cho_tra_loi"] >= 1 and tq["de_xuat_cho_chu_sap_duyet"] >= 1
+    assert cong.yeu_cau_chu_sap()["yeu_cau"][0]["chu_sap"] == "Sạp chị Mai"
+    the = cong.de_xuat_nhan_yeu_cau("chi mai", so_luong=15, loi_nhan="đặt sáng mai")["de_xuat"]
+    assert the["goi"]["duong"].endswith("/nhan") and the["goi"]["than"] == {"so_luong": 15.0, "tra_loi": "đặt sáng mai"} and the["thay_doi"]
+    assert c.post("/api" + the["goi"]["duong"], headers=dict(lan, **{"X-SmartStock-AI": "1"}), json=the["goi"]["than"]).json()["trang_thai"] == "da_nhan"
+    assert "viec_can_lam" in next(m for m in cong.danh_sach_mat_hang()["mat_hang"] if m["mau"] == "do")
+
+
+def test_bo_dong_tu_yeu_cau_thi_mo_lai_va_nho_lan_khong_dat(c):
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    pia = next(m for m in c.get("/api/tong-quan", headers=hung).json()["mat_hang"] if m["ten"].startswith("Bánh pía"))
+    r = c.post("/api/yeu-cau-chu-hang", headers=hung, json={"loai": "nhap_them", "ma_mat_hang": pia["ma"], "so_luong": 30}).json()
+    c.post(f"/api/yeu-cau/{r['ma']}/nhan", headers=lan, json={})
+    don = next(d for d in _nhap(c, lan) if any(x["ma_mat_hang"] == pia["ma"] for x in d["dong"]))
+    assert c.put(f"/api/don-hang/{don['ma']}", headers=lan, json={"so_luong": {pia["ma"]: 0}}).status_code == 200    # kho bỏ dòng đó
+    yc = next(x for x in c.get("/api/yeu-cau", headers=hung).json() if x["ma"] == r["ma"])
+    assert yc["trang_thai"] == "cho_xu_ly" and "bỏ khỏi đơn" in yc["tra_loi"]
+    assert any("bỏ hàng bạn yêu cầu" in t["tieu_de"] for t in c.get("/api/thong-bao", headers=hung).json()["thong_bao"])
+    c.post(f"/api/yeu-cau/{r['ma']}/nhan", headers=lan, json={})                             # nhận lại rồi huỷ cả đơn
+    don = next(d for d in _nhap(c, lan) if any(x["ma_mat_hang"] == pia["ma"] for x in d["dong"]))
+    c.post(f"/api/don-hang/{don['ma']}/huy", headers=lan)
+    assert next(x for x in c.get("/api/yeu-cau", headers=hung).json() if x["ma"] == r["ma"])["trang_thai"] == "cho_xu_ly"
+
+    # chủ sạp không đặt → kho đặt đơn → lần gộp sau đề xuất lại kèm lần không đặt đó
+    c.post("/api/don-hang/tao-nhap", headers=lan)
+    c.post("/api/don-hang/gui-duyet", headers=lan, json={})
+    dx = c.get("/api/de-xuat-dat", headers=hung).json()[0]
+    c.post("/api/de-xuat-dat/tra-loi", headers=hung, json={"ma_don": dx["ma_don"], "ma_mat_hang": dx["ma_mat_hang"], "quyet_dinh": "khong_dat", "ly_do": "còn ở sạp"})
+    c.post(f"/api/don-hang/{dx['ma_don']}/dat", headers=lan)
+    c.post("/api/don-hang/tao-nhap", headers=lan)
+    lai = next(x for d in _nhap(c, lan) for x in d["dong"] if x["ma_mat_hang"] == dx["ma_mat_hang"])
+    assert lai["duyet"] == "chua_gui" and lai["lan_truoc_khong_dat"]["ly_do"] == "còn ở sạp"
+
+
+def test_file_qua_lon_bi_tu_choi(c):
+    r = c.post("/api/nhap-file/xem-truoc", headers=vao(c, "lan@smartstock.demo"), json={"ten_file": "a.csv", "noi_dung_b64": "A" * (15 * 1024 * 1024)})
+    assert r.status_code == 400 and "10 MB" in r.json()["loi"]

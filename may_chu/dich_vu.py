@@ -677,6 +677,15 @@ TEN_DUYET = {"kho": "Hàng của kho", "chua_gui": "Chưa gửi chủ sạp", "c
 DA_GUI_DUYET = ("cho_duyet", "dong_y", "khong_dat")
 
 
+NGAY_NHO_TU_CHOI = 14            # chủ sạp không đặt trong chừng này ngày: đề xuất mới ghi kèm lần không đặt đó
+
+
+def lan_khong_dat(mh, hn):
+    """Lần chủ sạp không đặt mặt hàng này gần đây (trong NGAY_NHO_TU_CHOI ngày), hoặc None."""
+    t = (mh or {}).get("tu_choi_gan_nhat")
+    return t if t and (hn - pd.Timestamp(t["ngay"])).days <= NGAY_NHO_TU_CHOI else None
+
+
 def duyet_cua(x):
     return x.get("duyet") or "kho"                                   # đơn nháp tạo trước V1.3: coi như hàng của kho
 
@@ -690,7 +699,7 @@ def tao_don_nhap(pv, hn, cua_kho=()):
         for x in d["dong"]:
             if duyet_cua(x) in DA_GUI_DUYET:
                 giu[x["ma_mat_hang"]] = (d["ma_ncc"], x)
-    theo_ncc = {}
+    theo_ncc, ds_mh = {}, {m["ma"]: m for m in pv.tim("mat_hang")}
     for r in tong_quan(pv, hn)["mat_hang"]:
         if r["co_du_lieu"] and r["nen_dat"] and r["ma_ncc"] and r["ma"] not in giu:
             ch = r.get("ma_chu_hang")
@@ -698,6 +707,7 @@ def tao_don_nhap(pv, hn, cua_kho=()):
                                                          "so_luong": r["so_luong_dat"], "so_luong_de_xuat": r["so_luong_dat"],
                                                          "don_gia": r["gia_von"], "ma_chu_hang": ch, "ten_chu_hang": r["ten_chu_hang"],
                                                          "duyet": "kho" if ch in cua_kho else "chua_gui",
+                                                         "lan_truoc_khong_dat": lan_khong_dat(ds_mh.get(r["ma"]), hn),
                                                          "dat_muon_nhat": r["ngay_dat_muon_nhat"], "ly_do": r["cau_ly_do"]})
     for ma_ncc, x in giu.values():
         theo_ncc.setdefault(ma_ncc, []).append(x)
@@ -723,6 +733,7 @@ def them_vao_don_nhap(pv, ma, hn, cua_kho=()):
     ch = mh.get("ma_chu_hang")
     dong = {"ma_mat_hang": ma, "ten": mh["ten"], "don_vi": mh["don_vi"], "so_luong": r["so_luong_dat"], "so_luong_de_xuat": r["so_luong_dat"],
             "don_gia": mh["gia_von"], "ma_chu_hang": ch, "ten_chu_hang": r["ten_chu_hang"], "duyet": "kho" if ch in cua_kho else "chua_gui",
+            "lan_truoc_khong_dat": lan_khong_dat(mh, hn),
             "dat_muon_nhat": r["ngay_dat_muon_nhat"], "ly_do": r["cau_ly_do"]}
     don = pv.tim_mot("don_hang", trang_thai="nhap", ma_ncc=mh["ma_ncc"])
     if don:
@@ -776,8 +787,11 @@ def quyet_dinh_dong(pv, ma_don, ma_mat_hang, quyet_dinh, hn, so_luong=None, ly_d
     if quyet_dinh == "dong_y":
         sl = _so(x["so_luong"] if so_luong in (None, "") else so_luong, f"Số lượng '{x['ten']}'", 0.001)
         x.update(duyet="dong_y", so_luong=sl, ly_do_chu_hang="")
+        pv.sua("mat_hang", {"ma": ma_mat_hang}, {"tu_choi_gan_nhat": None})
     elif quyet_dinh == "khong_dat":
         x.update(duyet="khong_dat", ly_do_chu_hang=str(ly_do or "").strip()[:200])
+        pv.sua("mat_hang", {"ma": ma_mat_hang}, {"tu_choi_gan_nhat": {"ngay": chuoi_ngay(hn), "ly_do": x["ly_do_chu_hang"],
+                                                                    "so_luong": x["so_luong"], "ghi_thay": bool(ghi_thay)}})
     else:
         raise LoiNhap("Chỉ chọn Đồng ý hoặc Không đặt.")
     x.update(ghi_thay=bool(ghi_thay), ngay_quyet_dinh=chuoi_ngay(hn))
@@ -810,6 +824,24 @@ def ds_yeu_cau(pv, ma_chu_hang=None, gioi_han=50):
     ds.sort(key=lambda x: x.get("luc", ""), reverse=True)
     ds.sort(key=lambda x: x["trang_thai"] != "cho_xu_ly")
     return ds[:gioi_han]
+
+
+def viec_dang_cho(pv, hn):
+    """Việc giữa kho và chủ sạp đang chờ: yêu cầu của chủ sạp chưa trả lời, đề xuất chủ sạp chưa duyệt, dòng chưa gửi duyệt."""
+    ten_ch = {c["ma"]: c["ten"] for c in pv.tim("chu_hang")}
+    yc = [{"ma": x["ma"], "ten_chu_hang": ten_ch.get(x.get("ma_chu_hang"), x.get("nguoi_gui", "")), "loai": LOAI_YEU_CAU.get(x["loai"], x["loai"]),
+           "mo_ta": x.get("mo_ta", ""), "ngay": x.get("ngay"), "so_ngay_cho": (hn - pd.Timestamp(x["ngay"])).days if x.get("ngay") else 0}
+          for x in pv.tim("yeu_cau_chu_hang", trang_thai="cho_xu_ly")]
+    dx, chua_gui = [], 0
+    for d in pv.tim("don_hang", trang_thai="nhap"):
+        for x in d["dong"]:
+            if duyet_cua(x) == "chua_gui":
+                chua_gui += 1
+            elif duyet_cua(x) == "cho_duyet":
+                dx.append({"ten": x["ten"], "ten_chu_hang": x.get("ten_chu_hang", ""), "so_luong": x["so_luong"], "don_vi": x.get("don_vi", ""),
+                           "dat_muon_nhat": x.get("dat_muon_nhat"),
+                           "qua_han": bool(x.get("dat_muon_nhat")) and pd.Timestamp(x["dat_muon_nhat"]) <= hn})
+    return {"yeu_cau_cho": sorted(yc, key=lambda x: -x["so_ngay_cho"]), "de_xuat_cho": dx, "so_dong_chua_gui": chua_gui}
 
 
 def _yeu_cau_cho(pv, ma):
@@ -872,12 +904,12 @@ def _don(pv, ma, trang_thai):
 
 def sua_don(pv, ma, so_luong):
     """Sửa số lượng từng dòng của đơn nháp. so_luong = {ma_mat_hang: số lượng}; 0 = bỏ dòng.
-    Dòng đã gửi chủ sạp thì kho không sửa số nữa: số do chủ sạp quyết định."""
+    Dòng đã gửi chủ sạp thì kho không sửa số nữa (số do chủ sạp quyết định), chỉ bỏ được cả dòng; chủ sạp được báo."""
     d = _don(pv, ma, ("nhap",))
     dong = []
     for x in d["dong"]:
         sl = _so(so_luong.get(x["ma_mat_hang"], x["so_luong"]), f"Số lượng '{x['ten']}'", 0)
-        if duyet_cua(x) in DA_GUI_DUYET and abs(sl - float(x["so_luong"])) > 1e-9:
+        if duyet_cua(x) in DA_GUI_DUYET and sl > 0 and abs(sl - float(x["so_luong"])) > 1e-9:     # bỏ dòng (0) thì vẫn được
             raise LoiNhap(f"'{x['ten']}' đã gửi chủ sạp duyệt nên kho không sửa số được; chủ sạp sửa khi trả lời.")
         if sl > 0:
             dong.append(dict(x, so_luong=sl))
@@ -885,6 +917,8 @@ def sua_don(pv, ma, so_luong):
         pv.xoa("don_hang", ma=ma)
     else:
         pv.sua("don_hang", {"ma": ma}, {"dong": dong})
+    giu = {x["ma_mat_hang"] for x in dong}
+    return [x for x in d["dong"] if x["ma_mat_hang"] not in giu]            # các dòng bị bỏ (để mở lại yêu cầu của chủ sạp)
 
 
 def dat_don(pv, ma, hn):
@@ -929,6 +963,21 @@ def huy_don(pv, ma):
         pv.xoa("don_hang", ma=ma)
     else:
         pv.sua("don_hang", {"ma": ma}, {"trang_thai": "huy"})
+    return d["dong"]
+
+
+def mo_lai_yeu_cau(pv, dong_bo, hn):
+    """Dòng hàng đến từ yêu cầu của chủ sạp ("Nhận đặt") bị bỏ khỏi đơn / đơn bị huỷ: yêu cầu quay lại "chờ kho trả lời",
+    để chủ sạp không thấy "kho đã nhận đặt" trong khi thực tế không đặt. Trả về các yêu cầu đã mở lại."""
+    ra = []
+    for x in dong_bo:
+        yc = pv.tim_mot("yeu_cau_chu_hang", ma=x.get("ma_yeu_cau")) if x.get("ma_yeu_cau") else None
+        if yc and yc["trang_thai"] == "da_nhan":
+            gt = {"trang_thai": "cho_xu_ly", "ma_don": None, "so_luong_nhan": None,
+                  "tra_loi": f"Kho đã bỏ khỏi đơn ngày {ngay_vn(hn)}, sẽ trả lời lại"}
+            pv.sua("yeu_cau_chu_hang", {"ma": yc["ma"]}, gt)
+            ra.append(dict(yc, **gt))
+    return ra
 
 
 def don_cho_ncc(kho, ma_lien_ket):

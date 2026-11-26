@@ -580,7 +580,12 @@ def tai_len(d: dict = Body(...), tk=Depends(ghi("nhap_lieu"))):
     return kq
 
 
+TEP_TOI_DA_MB = 10                                                  # file Excel / CSV sổ kho thường dưới 1 MB
+
+
 def _tep_tai_len(d):
+    if len(d.get("noi_dung_b64") or "") > TEP_TOI_DA_MB * 1024 * 1024 * 4 // 3 + 4:
+        raise dv.LoiNhap(f"File lớn hơn {TEP_TOI_DA_MB} MB. Hãy bỏ các sheet không cần, hoặc chia nhỏ theo tháng.")
     try:
         du_lieu = base64.b64decode(d.get("noi_dung_b64") or "")
     except Exception:                                        # noqa: BLE001
@@ -840,11 +845,25 @@ def tra_loi_de_xuat(d: dict = Body(...), tk=Depends(can("chu_hang"))):
 
 @app.put("/api/don-hang/{ma}")
 def sua_don(ma: str, d: dict = Body(...), tk=Depends(ghi("don_hang"))):
-    dv.sua_don(pv(tk), ma, d.get("so_luong") or {})
+    bo = dv.sua_don(pv(tk), ma, d.get("so_luong") or {})
     moi = pv(tk).tim_mot("don_hang", ma=ma)
     if moi:
         _nk_don(tk, moi, "sua_don", "Sửa đơn nháp gửi")
+    _bao_mo_lai(tk, bo)
+    for x in bo:                                                       # dòng chủ sạp đã được hỏi / đã đồng ý mà kho bỏ: báo chủ sạp
+        if dv.duyet_cua(x) in dv.DA_GUI_DUYET and not x.get("ma_yeu_cau"):
+            tbao.gui_chu_hang(kho(), tk["ma_kho"], x.get("ma_chu_hang"), "Kho đã bỏ một đề xuất nhập hàng của bạn",
+                              f"{x['ten']}: kho bỏ khỏi đơn nháp, không đặt lần này · bởi {tk['ten']}", "don", dv.hom_nay(), tk["ten"],
+                              lien_ket="#/hang-cua-toi")
     return {"ok": True}
+
+
+def _bao_mo_lai(tk, dong_bo):
+    """Dòng từ yêu cầu của chủ sạp bị bỏ: yêu cầu về lại "chờ kho trả lời" và báo chủ sạp."""
+    for yc in dv.mo_lai_yeu_cau(pv(tk), dong_bo, dv.hom_nay()):
+        tbao.gui_chu_hang(kho(), tk["ma_kho"], yc.get("ma_chu_hang"), "Kho đã bỏ hàng bạn yêu cầu khỏi đơn",
+                          f"{yc.get('ten_mat_hang') or yc.get('mo_ta', '')}: yêu cầu của bạn quay lại chờ kho trả lời · bởi {tk['ten']}",
+                          "yeu_cau", dv.hom_nay(), tk["ten"], lien_ket="#/hang-cua-toi")
 
 
 @app.post("/api/don-hang/{ma}/dat")
@@ -866,8 +885,9 @@ def nhan_don(ma: str, d: dict = Body(default={}), tk=Depends(ghi("don_hang"))):
 @app.post("/api/don-hang/{ma}/huy")
 def huy_don(ma: str, tk=Depends(ghi("don_hang"))):
     cu = _don_cua(tk, ma)
-    dv.huy_don(pv(tk), ma)
+    bo = dv.huy_don(pv(tk), ma)
     _nk_don(tk, cu, "huy_don", "Huỷ đơn gửi")
+    _bao_mo_lai(tk, bo)
     return {"ok": True}
 
 
@@ -913,12 +933,16 @@ def ban_tin(tk=Depends(CHU_KHO)):
     """Bản tin việc cần làm hôm nay. Câu mẫu luôn có; gói có AI thì AI viết lại (lưu theo nội dung để khỏi gọi lại)."""
     p, hn, k = pv(tk), dv.hom_nay(), khach_cua(tk)
     tq = dv.tong_quan(p, hn)
-    mau = cc.ban_tin_mau(tq)
+    viec = dv.viec_dang_cho(p, hn)
+    mau = cc.ban_tin_mau(tq, viec)
     if not gdv.co_quyen(k, "ai", hn):
         return {"van_ban": mau, "nguon": "mau", "ngay": dv.chuoi_ngay(hn)}
     so_lieu = {"kpi": tq["kpi"], "su_kien": tq["su_kien"],
                "viec": [{"ten": m["ten"], "viec": m["cau_viec"], "ly_do": m["cau_ly_do"]} for m in tq["mat_hang"]
-                        if m.get("co_du_lieu") and m["mau"] in ("do", "cam")][:8]}
+                        if m.get("co_du_lieu") and m["mau"] in ("do", "cam")][:8],
+               "yeu_cau_chu_sap_cho": [{"chu_sap": x["ten_chu_hang"], "noi_dung": x["mo_ta"], "so_ngay_cho": x["so_ngay_cho"]} for x in viec["yeu_cau_cho"][:5]],
+               "de_xuat_cho_chu_sap_duyet": [{"mat_hang": x["ten"], "chu_sap": x["ten_chu_hang"], "qua_ngay_dat": x["qua_han"]} for x in viec["de_xuat_cho"][:5]],
+               "dong_chua_gui_duyet": viec["so_dong_chua_gui"]}
     van_tay = cc.dau_van_tay(so_lieu)
     da_luu = p.tim_mot("ban_tin", ngay=dv.chuoi_ngay(hn), dau_van_tay=van_tay)
     if da_luu:

@@ -38,7 +38,7 @@ COT = {
     "doanh_so": [("ngay", "Ngày *", {"ngayban", "date", "thoigian"}, True),
                  ("chu_hang", "Chủ hàng", {"chusap", "sap"}, False),
                  ("mat_hang", "Mặt hàng *", {"tenmathang", "tenhang", "sanpham", "item", "sku"}, True),
-                 ("so_luong", "Số lượng xuất / bán *", {"soluong", "soluongban", "sl", "qty", "ban", "xuat"}, True),
+                 ("so_luong", "Số lượng xuất / bán *", {"soluong", "soluongban", "sl", "qty", "ban", "xuat", "slxuat", "slban", "soluongxuat", "xuatban", "soluongxuatban", "daban", "daxuat"}, True),
                  ("het_hang", "Hết hàng (ghi x)", {"hethang", "stockout"}, False)],
     "mat_hang": [("ten", "Tên mặt hàng *", {"mathang", "ten", "tenhang", "sanpham"}, True),
                  ("ma_vach", "Mã vạch", {"barcode", "ean", "mavachean"}, False),
@@ -54,7 +54,7 @@ COT = {
                  ("ul_nhieu", "Bán nhiều nhất / ngày", {"bannhieunhat"}, False)],
     "ton_kho": [("chu_hang", "Chủ hàng", {"chusap", "sap"}, False),
                 ("mat_hang", "Mặt hàng *", {"tenmathang", "tenhang", "sanpham"}, True),
-                ("so_luong", "Số lượng đếm được *", {"soluong", "sl", "ton"}, True),
+                ("so_luong", "Số lượng đếm được *", {"soluong", "sl", "ton", "tonkho", "sldem", "soluongdem", "demduoc"}, True),
                 ("han_su_dung", "Hạn sử dụng", {"hsd", "handung"}, False),
                 ("ngay_nhap", "Ngày nhập", {"ngaynhap"}, False)],
 }
@@ -609,6 +609,8 @@ def _doc_so_ban(s, dau_tp):
     if not m or re.search(r"[^\W\d_]", t[:m.start()]):            # có chữ đứng trước con số: là tên, không phải số lượng
         return None
     t = m.group().replace(" ", "").rstrip(".,")
+    if re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t) or re.fullmatch(r"-?\d{1,3}(,\d{3}){2,}", t):
+        return float(re.sub(r"[.,]", "", t))                         # 1.200 · 1.200.000 · 1,200,000: dấu phân nghìn
     nghin, tp = (".", ",") if dau_tp == "," else (",", ".")
     if tp not in t and nghin in t and not re.fullmatch(r"-?\d{1,3}(%s\d{3})+" % re.escape(nghin), t):
         nghin, tp = tp, nghin                                    # '12.5' khi chọn dấu phẩy: chấm này là thập phân, không phải nghìn
@@ -636,6 +638,51 @@ def _doc_ngay_ban(v, kieu):
     return pd.Timestamp(t).normalize(), not chuan
 
 
+def _bang_khoa(loai):
+    """Tên cột (đã bỏ dấu, gộp chữ) → khoá của mẫu, gồm cả các tên khác được chấp nhận."""
+    ra = {}
+    for k, nhan, khac, _ in COT[loai]:
+        for t in {khoa(nhan), khoa(k)} | khac:
+            ra[t] = k
+    return ra
+
+
+def _doc_cot(cot_ai, loai, df, dong_tieu_de):
+    """{khoá: chỉ số cột} từ phần "cot" của AI. Thử thật cho thấy AI có lúc trả ngược ({"B": "Ngày"}) hoặc dùng tên cột trong file
+    làm giá trị; cả ba cách đều được hiểu. Cột không ứng với khoá nào của mẫu (STT, Ghi chú…) thì bỏ."""
+    bang = _bang_khoa(loai)
+    tieu_de = {}
+    if dong_tieu_de and dong_tieu_de <= len(df):
+        for j, v in enumerate(df.iloc[dong_tieu_de - 1].tolist()):
+            if not _rong(v):
+                tieu_de[khoa(v)] = j
+    ra = {}
+    for a, b in (cot_ai or {}).items():
+        if not b:
+            continue
+        a_j, b_j = _so_cot(a), _so_cot(b)
+        if a in {k for k, *_ in COT[loai]} and b_j is not None:          # {"ngay": "B"}
+            k, j = a, b_j
+        elif a_j is not None and bang.get(khoa(b)):                     # {"B": "Ngày"}
+            k, j = bang[khoa(b)], a_j
+        elif a in {k for k, *_ in COT[loai]} and khoa(b) in tieu_de:   # {"ngay": "Ngày bán"} (tên cột trong file)
+            k, j = a, tieu_de[khoa(b)]
+        else:
+            continue
+        if j < df.shape[1] and k not in ra:
+            ra[k] = j
+    return ra
+
+
+def _tim_ten(co, den):
+    """Tên đích AI đưa: trùng hẳn, hoặc là phần đầu / phần chứa của đúng MỘT tên đã có ('Sạp cô Lan' → 'Sạp cô Lan (chủ kho)')."""
+    k = _ten(den)
+    if k in co:
+        return co[k]
+    gan = [v for t, v in co.items() if k and (t.startswith(k) or k in t)]
+    return gan[0] if len(gan) == 1 else None
+
+
 def kiem_ke_hoach(ke_hoach, sheets, pv):
     """Chỉ giữ phần hợp lệ của kế hoạch AI trả về; ghi chú những gì bị bỏ. Trả về (kế hoạch sạch, các ghi chú)."""
     ke_hoach = ke_hoach if isinstance(ke_hoach, dict) else {}
@@ -650,22 +697,27 @@ def kiem_ke_hoach(ke_hoach, sheets, pv):
             bo.append(f"Bỏ một bảng AI đề xuất vì không có sheet '{(b or {}).get('sheet')}' hoặc loại bảng không hợp lệ.")
             continue
         df = sheets[b["sheet"]]
-        khoa_hop_le = {k for k, *_ in COT[b["loai"]]}
-        cot = {k: _so_cot(v) for k, v in (b.get("cot") or {}).items() if k in khoa_hop_le and v}
-        cot = {k: j for k, j in cot.items() if j is not None and j < df.shape[1]}
+        try:
+            dtd = max(0, min(int(b.get("dong_tieu_de") or 1), len(df)))
+        except (TypeError, ValueError):
+            dtd = 1
+        cot = _doc_cot(b.get("cot"), b["loai"], df, dtd)
         rong = b["loai"] == "doanh_so" and b.get("dang") == "rong"
-        cot_mh = [j for j in (_so_cot(x) for x in b.get("cot_mat_hang") or []) if j is not None and j < df.shape[1]] if rong else []
+        if rong:                                                         # dạng rộng: cột mặt hàng không phải cột của mẫu
+            cot = {k: j for k, j in cot.items() if k == "ngay"}
+        cot_mh = [j for j in (_so_cot(x) for x in b.get("cot_mat_hang") or []) if j is not None and j < df.shape[1] and j not in cot.values()] if rong else []
         can = {"doanh_so": ["ngay"] + ([] if rong else ["mat_hang", "so_luong"]), "mat_hang": ["ten"], "ton_kho": ["mat_hang", "so_luong"]}[b["loai"]]
         thieu = [k for k in can if k not in cot] + (["các cột mặt hàng"] if rong and not cot_mh else [])
         if thieu:
             bo.append(f"Sheet '{b['sheet']}': AI chưa chỉ ra cột {', '.join(thieu)} nên bỏ qua sheet này.")
             continue
-        try:
-            dtd = max(0, min(int(b.get("dong_tieu_de") or 1), len(df)))
-        except (TypeError, ValueError):
-            dtd = 1
+        xuong = []
+        for x in b.get("dien_xuong") or []:                              # nhận cả khoá ("ngay") lẫn chữ cái cột ("B")
+            k = x if x in cot else next((k for k, j in cot.items() if j == _so_cot(x)), None)
+            if k and k not in xuong:
+                xuong.append(k)
         sach["bang"].append({"sheet": b["sheet"], "loai": b["loai"], "dang": "rong" if rong else "dai", "dong_tieu_de": dtd, "cot": cot,
-                             "cot_mat_hang": cot_mh, "dien_xuong": [k for k in (b.get("dien_xuong") or []) if k in cot],
+                             "cot_mat_hang": cot_mh, "dien_xuong": xuong,
                              "bo_dong_chua": [str(x)[:30] for x in (b.get("bo_dong_chua") or []) if str(x).strip()][:10]})
     co = {"mat_hang": {_ten(m["ten"]): m["ten"] for m in pv.tim("mat_hang")}, "chu_hang": {_ten(c["ten"]): c["ten"] for c in pv.tim("chu_hang")},
           "ncc": {_ten(n["ten"]): n["ten"] for n in pv.tim("nha_cung_cap")}}
@@ -673,7 +725,7 @@ def kiem_ke_hoach(ke_hoach, sheets, pv):
         if loai not in co or not isinstance(ghep, dict):
             continue
         for tu, den in list(ghep.items())[:300]:
-            dich = co[loai].get(_ten(den))
+            dich = _tim_ten(co[loai], den)
             if dich and _ten(tu) != _ten(dich):
                 sach["doi_ten"][loai][str(tu).strip()] = dich
             elif not dich:

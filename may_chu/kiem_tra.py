@@ -96,6 +96,19 @@ def _kho(kho, k, hn):
         if d["trang_thai"] in dv.DON_DANG_VE and d.get("ngay_giao_du_kien") and d["ngay_giao_du_kien"] < hom_nay:
             ra.append(P("luu_y", "don_tre", f"Đơn đặt ngày {dv.ngay_vn(d['ngay_dat'])} hẹn giao {dv.ngay_vn(d['ngay_giao_du_kien'])} chưa ghi nhận hàng về.",
                         "Hỏi nhà cung cấp, hoặc ghi nhận hàng về nếu đã nhận."))
+    # Việc giữa kho và chủ sạp bị bỏ quên (V1.3)
+    for d in kho.tim("don_hang", ma_kho=mk, trang_thai="nhap"):
+        for x in d["dong"]:
+            if dv.duyet_cua(x) == "cho_duyet" and x.get("dat_muon_nhat") and x["dat_muon_nhat"] <= hom_nay:
+                ra.append(P("canh_bao", "de_xuat_qua_han", f"Đề xuất nhập {dv._so_gon(x['so_luong'])} {x.get('don_vi', '')} {x['ten']} cho "
+                            f"{x.get('ten_chu_hang', '')} đã tới ngày đặt chậm nhất {dv.ngay_vn(x['dat_muon_nhat'])} mà chủ sạp chưa trả lời.",
+                            "Kho bấm Nhắc chủ sạp, hoặc gọi điện rồi Ghi thay ở màn hình Đơn hàng; để lâu dễ hết hàng.", x["ten"], x.get("ma_chu_hang")))
+    for y in kho.tim("yeu_cau_chu_hang", ma_kho=mk, trang_thai="cho_xu_ly"):
+        n = (hn - pd.Timestamp(y["ngay"])).days if y.get("ngay") else 0
+        if n >= 1:
+            ra.append(P("canh_bao" if n >= 3 else "luu_y", "yeu_cau_cho_lau", f"{y.get('nguoi_gui', 'Chủ sạp')} gửi yêu cầu “{y.get('mo_ta', '')}” "
+                        f"từ {dv.ngay_vn(y['ngay'])} ({n} ngày) chưa được kho trả lời.",
+                        "Kho trả lời ở đầu màn hình Tình trạng kho: Nhận đặt, Không đặt hoặc Đã xử lý.", y.get("ten_mat_hang") or "", y.get("ma_chu_hang")))
     # Phi logic: gói đã hết hạn mà vẫn có thao tác ghi dữ liệu sau ngày hết hạn
     ghi_sau_han = [x for x in nk if x["vai_tro"] == "chu_kho" and x["hanh_dong"] in nhat_ky.NHOM["hang"] + nhat_ky.NHOM["don"]
                    and x["ngay"] > k["ngay_het_han"]]
