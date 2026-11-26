@@ -1,19 +1,60 @@
 // MÀN HÌNH CỦA CHỦ KHO (người dùng chính), theo đúng thứ tự công việc:
-//   ① ve_nhap  ② ve_kho  ③ ve_hang  ④ ve_khuyen_nghi  ⑤ ve_don   + công cụ ve_anh (chụp ảnh nhận diện)
-import { goi, e, so, tien, ngay, ngay_ngan, nhan_mau, bao, thu, mo_ngan, dong_ngan, the_ba_cau, doc_bieu_mau, tt, co, khoa_goi, chu_ai } from "./nen_tang.js";
-import { mo_chi_tiet } from "./chi_tiet.js";
+//   ① ve_nhap  ② ve_kho  ③ ve_hang  ④ ve_khuyen_nghi  ⑤ ve_don   (ô quét mã vạch ở ③ và ở Nhập liệu: ma_vach.js)
+import { goi, e, so, tien, ngay, ngay_ngan, nhan_mau, bao, thu, mo_ngan, dong_ngan, the_ba_cau, doc_bieu_mau, tt, co, khoa_goi, chu_ai, tai_ve, doc_tep_b64 } from "./nen_tang.js";
+import { gan_chi_tiet } from "./chi_tiet.js";
 import { mo_tin } from "./cac_ben.js";
+import { o_quet, gan_quet, hoi_chon } from "./ma_vach.js";
+import { nut_xu_ly, gan_xu_ly } from "./xu_ly.js";
 
-const xem_chi_tiet = (el, ve_lai) => el.querySelectorAll("[data-ct]").forEach((b) => (b.onclick = () => mo_chi_tiet(b.dataset.ct, { duoc_sua: true, sau_khi_luu: ve_lai })));
 const nut_ct = (m) => (m.co_du_lieu ? `<button class="nut phu2 nho" data-ct="${e(m.ma)}">Xem chi tiết và chọn mức yên tâm</button>` : "");
 const dau_trang = (ten, mo_ta) => `<h1>${ten}</h1><p class="phu">${mo_ta}</p>`;
 const luu_y_mau = (d) => (d.nganh.minh_hoa ? `<div class="bao canh">Ngành <b>${e(d.nganh.ten)}</b> là gói cấu hình minh hoạ: ngày sự kiện và tham số mặc định cần người trong ngành xác nhận.</div>` : "");
 
+// ============================================================ YÊU CẦU CỦA CHỦ SẠP (hiện ở ② Tình trạng kho và ⑤ Đơn hàng)
+const MAU_YC = { cho_xu_ly: "m-cam", da_nhan: "m-xanh", tu_choi: "m-do", da_xu_ly: "m-xam" };
+const gio = (luc) => (luc ? `${luc.slice(11, 16)} ${ngay_ngan(luc.slice(0, 10))}` : "");
+
+function ve_yeu_cau(ds) {
+  const cho = ds.filter((x) => x.trang_thai === "cho_xu_ly"), xong = ds.filter((x) => x.trang_thai !== "cho_xu_ly").slice(0, 8);
+  if (!ds.length) return "";
+  return `<section id="yeu_cau" class="${cho.length ? "can-lam" : ""}"><h2 style="margin-top:.5rem">Yêu cầu của chủ sạp ${cho.length ? `chờ bạn trả lời (${cho.length})` : ""}</h2>
+    ${cho.length ? `<div class="luoi c2">${cho.map((x) => {
+      const dat = x.loai === "nhap_them" && x.ma_mat_hang;
+      return `<div class="the the-de-xuat" data-yc="${e(x.ma)}"><div class="dau-the"><div><h3>${e(x.ten_chu_hang)}</h3><small>${e(gio(x.luc))}</small></div>
+        <span class="nhan-mau m-cam">${e(x.ten_loai)}</span></div>
+        <p>${x.ten_mat_hang ? `<b>${x.so_luong ? so(x.so_luong) + " " : ""}${e(x.ten_mat_hang)}</b>` : ""}${x.noi_dung ? `${x.ten_mat_hang ? " · " : ""}“${e(x.noi_dung)}”` : ""}</p>
+        <div class="bieu-mau">${dat ? `<label class="o">Số lượng nhận đặt<input type="number" min="0" step="any" inputmode="decimal" data-sl value="${x.so_luong ?? ""}"></label>` : ""}
+          <label class="o">Nhắn chủ sạp (tuỳ chọn)<input maxlength="200" data-nhan placeholder="${dat ? "Ví dụ: đặt chuyến sáng mai" : "Ví dụ: đã đếm lại, sửa sổ"}"></label></div>
+        <div class="hang-nut" style="margin-top:.6rem">${dat ? `<button class="nut nho" data-viec-yc="nhan">Nhận đặt (thêm vào đơn nháp)</button>
+          <button class="nut phu2 nho" data-viec-yc="tu_choi">Không đặt</button>`
+          : `<button class="nut nho" data-viec-yc="da_xu_ly">Đã xử lý</button><button class="nut phu2 nho" data-viec-yc="tu_choi">Không làm</button>`}</div></div>`;
+    }).join("")}</div>` : ""}
+    ${xong.length ? `<details style="margin-top:.6rem"><summary>Đã trả lời gần đây (${xong.length})</summary><div class="cuon"><table>
+      ${xong.map((x) => `<tr><td>${e(gio(x.luc))}</td><td>${e(x.ten_chu_hang)}</td><td>${e(x.mo_ta || x.ten_loai)}</td>
+        <td><span class="nhan-mau ${MAU_YC[x.trang_thai]}">${e(x.ten_trang_thai)}</span>${x.so_luong_nhan ? ` ${so(x.so_luong_nhan)}` : ""}${x.tra_loi ? `<br><small>“${e(x.tra_loi)}”</small>` : ""}</td></tr>`).join("")}
+      </table></div></details>` : ""}</section>`;
+}
+
+function gan_yeu_cau(el, lai) {
+  el.querySelectorAll("[data-viec-yc]").forEach((b) => (b.onclick = async () => {
+    const the = b.closest("[data-yc]"), ma = the.dataset.yc, viec = b.dataset.viecYc, tra_loi = the.querySelector("[data-nhan]").value;
+    b.disabled = true;
+    const r = viec === "nhan"
+      ? await thu(() => goi(`/yeu-cau/${ma}/nhan`, { method: "POST", body: { so_luong: the.querySelector("[data-sl]")?.value, tra_loi } }))
+      : await thu(() => goi(`/yeu-cau/${ma}/tra-loi`, { method: "POST", body: { trang_thai: viec, tra_loi } }), "Đã trả lời chủ sạp");
+    b.disabled = false;
+    if (!r) return;
+    if (viec === "nhan") bao(r.vao_don_nhap ? "Đã nhận đặt và thêm vào đơn nháp. Vào Đơn hàng để đặt với nhà cung cấp." : "Đã nhận đặt và báo chủ sạp.");
+    lai();
+  }));
+}
+
 // ============================================================ ② TÌNH TRẠNG KHO
 export async function ve_kho(el) {
-  const d = await goi("/tong-quan"), k = d.kpi;
+  const [d, yc] = await Promise.all([goi("/tong-quan"), goi("/yeu-cau").catch(() => [])]), k = d.kpi;
   const can_lam = d.mat_hang.filter((m) => m.mau === "do" || m.mau === "cam" || m.cau_het_han);
   el.innerHTML = `${dau_trang("Tình trạng kho", `Hôm nay ${ngay(d.hom_nay)}. Tổng quan cả kho và những việc cần làm trước.`)}
+    ${ve_yeu_cau(yc)}
     <div class="the ban-tin" id="ban_tin"><h3>Bản tin hôm nay</h3><p class="phu">Đang soạn…</p></div>
     ${luu_y_mau(d)}
     ${d.su_kien.map((s) => `<div class="bao tin">📅 <b>${e(s.ten)}</b> còn <b>${s.con_ngay} ngày</b> nữa: dự báo đã tính mức bán tăng theo mùa.</div>`).join("")}
@@ -26,10 +67,12 @@ export async function ve_kho(el) {
       <div class="the"><div class="so">${tien(k.tien_co_the_mat)}</div><div class="nhan">Có thể mất vì hết hạn (ước tính)</div></div>
     </div>
     <h2>Việc cần làm hôm nay</h2>
-    ${can_lam.length ? `<div class="luoi c2">${can_lam.map((m) => the_ba_cau(m, { nut: nut_ct(m) })).join("")}</div>
+    ${can_lam.length ? `<div class="luoi c2">${can_lam.map((m) => the_ba_cau(m, { nut: nut_xu_ly(m) + nut_ct(m) })).join("")}</div>
       <div class="hang-nut" style="margin-top:1rem"><a class="nut" href="#/khuyen-nghi">Sang bước ④: xem khuyến nghị đặt hàng →</a></div>`
       : `<div class="the">Hôm nay chưa có mặt hàng nào cần đặt hay cần xử lý. 👍</div>`}`;
-  xem_chi_tiet(el, () => ve_kho(el));
+  gan_chi_tiet(el);
+  gan_xu_ly(el, d.mat_hang, () => ve_kho(el));
+  gan_yeu_cau(el, () => ve_kho(el));
   try {
     const bt = await goi("/ban-tin");
     el.querySelector("#ban_tin").innerHTML = `<div class="dau-the"><h3>Bản tin hôm nay</h3><small>${bt.nguon === "ai" ? "✦ AI viết từ số liệu của app" : "Tự động từ số liệu của app"}</small></div>
@@ -44,20 +87,25 @@ export async function ve_hang(el) {
   const chu = [...new Map(d.mat_hang.map((m) => [m.ma_chu_hang, m.ten_chu_hang])).entries()];
   const ds = d.mat_hang.filter((m) => (!loc_hang.mau || m.mau === loc_hang.mau) && (!loc_hang.chu || m.ma_chu_hang === loc_hang.chu));
   el.innerHTML = `${dau_trang("Tình trạng hàng", "Từng mặt hàng: của ai, còn bao nhiêu, đang về bao nhiêu, bán được mấy ngày nữa. Bấm một dòng để xem chi tiết.")}
+    ${o_quet("quet_hang", "Quét mã vạch để mở mặt hàng")}
     <div class="hang-nut"><div class="the-tab" style="margin:0">${[["", "Tất cả"], ["do", "Cần xử lý ngay"], ["cam", "Nên đặt"], ["xanh", "Ổn"]].map(([m, t]) =>
       `<button data-mau="${m}" class="${loc_hang.mau === m ? "chon" : ""}">${t}</button>`).join("")}</div>
       <select id="loc_chu" style="width:auto"><option value="">Mọi chủ hàng</option>${chu.map(([ma, ten]) => `<option value="${e(ma)}" ${loc_hang.chu === ma ? "selected" : ""}>${e(ten)}</option>`).join("")}</select></div>
     <div class="the cuon" style="margin-top:.75rem;padding:.3rem .6rem"><table>
-      <tr><th>Mặt hàng</th><th>Của ai</th><th>Tình trạng</th><th class="so">Tồn</th><th class="so">Đang về</th><th class="so">Đủ bán</th><th class="so">Sắp hết hạn</th></tr>
+      <tr><th>Mặt hàng</th><th>Của ai</th><th>Tình trạng</th><th class="so">Tồn</th><th class="so">Đang về</th><th class="so">Đủ bán</th><th class="so">Sắp hết hạn</th><th>Việc cần làm</th></tr>
       ${ds.map((m) => `<tr class="bam" data-ct="${e(m.ma)}" tabindex="0"><td><b>${e(m.ten)}</b></td><td>${e(m.ten_chu_hang)}</td><td>${nhan_mau(m.mau)}</td>
         <td class="so">${so(m.ton_kho)} ${e(m.don_vi)}</td><td class="so">${m.co_du_lieu && m.hang_dang_ve ? so(m.hang_dang_ve) : "–"}</td>
         <td class="so">${!m.co_du_lieu ? "–" : m.so_ngay_du_ban == null ? "lâu" : m.so_ngay_du_ban + " ngày"}</td>
-        <td class="so">${m.luong_sap_het_han ? so(m.luong_sap_het_han) + " " + e(m.don_vi) : "–"}</td></tr>`).join("") || `<tr><td colspan="7" class="phu">Không có mặt hàng nào khớp bộ lọc.</td></tr>`}
+        <td class="so">${m.luong_sap_het_han ? so(m.luong_sap_het_han) + " " + e(m.don_vi) : "–"}</td>
+        <td>${nut_xu_ly(m, 1) || "–"}${(m.viec_xu_ly || []).length > 1 ? `<br><small class="phu">+${m.viec_xu_ly.length - 1} việc nữa trong chi tiết</small>` : ""}</td></tr>`).join("") || `<tr><td colspan="8" class="phu">Không có mặt hàng nào khớp bộ lọc.</td></tr>`}
     </table></div>
     <p class="phu">"Đủ bán" là số ngày dự kiến còn hàng nếu không nhập thêm. "Sắp hết hạn" là lượng hàng thuộc các lô còn dưới 20% hạn dùng.</p>`;
   el.querySelectorAll("[data-mau]").forEach((b) => (b.onclick = () => { loc_hang.mau = b.dataset.mau; ve_hang(el); }));
   el.querySelector("#loc_chu").onchange = (ev) => { loc_hang.chu = ev.target.value; ve_hang(el); };
-  xem_chi_tiet(el, () => ve_hang(el));
+  gan_chi_tiet(el);
+  gan_xu_ly(el, d.mat_hang, () => ve_hang(el));
+  const mo = (m) => { location.hash = "#/mat-hang/" + m.ma; };
+  gan_quet(el, "quet_hang", (ds) => (ds.length === 1 ? mo(ds[0]) : hoi_chon(el, "quet_hang", ds, mo)));
 }
 
 // ============================================================ ④ KHUYẾN NGHỊ ĐẶT HÀNG
@@ -67,14 +115,15 @@ export async function ve_khuyen_nghi(el) {
   el.innerHTML = `${dau_trang("Khuyến nghị đặt hàng", "Đặt bao nhiêu, muộn nhất ngày nào, vì sao. App chỉ gợi ý; bạn xem, sửa rồi mới xác nhận.")}
     ${luu_y_mau(d)}
     <h2>Nên đặt (${nen.length})</h2>
-    ${nen.length ? `<div class="luoi c2">${nen.map((m) => the_ba_cau(m, { nut: nut_ct(m) })).join("")}</div>
+    ${nen.length ? `<div class="luoi c2">${nen.map((m) => the_ba_cau(m, { nut: nut_xu_ly(m) + nut_ct(m) })).join("")}</div>
       <div class="the" style="margin-top:1rem"><b>Tổng tiền hàng theo gợi ý: ${tien(d.kpi.tien_can_dat)}</b>
         <p class="phu">Bước tiếp theo: gom các mặt hàng trên thành đơn nháp, mỗi nhà cung cấp một đơn. Bạn vẫn sửa được số lượng trước khi xác nhận.</p>
         ${co("don_hang") ? `<button class="nut" id="gop">Gộp thành đơn nháp theo nhà cung cấp →</button>` : khoa_goi("Gộp đơn theo nhà cung cấp và theo dõi hàng về")}</div>`
       : `<div class="the">Hôm nay chưa có mặt hàng nào chạm mức báo đặt hàng.</div>`}
     <h2>Chưa cần đặt (${chua.length})</h2>
-    <div class="luoi c2">${chua.map((m) => the_ba_cau(m, { nut: nut_ct(m) })).join("")}</div>`;
-  xem_chi_tiet(el, () => ve_khuyen_nghi(el));
+    <div class="luoi c2">${chua.map((m) => the_ba_cau(m, { nut: nut_xu_ly(m) + nut_ct(m) })).join("")}</div>`;
+  gan_chi_tiet(el);
+  gan_xu_ly(el, d.mat_hang, () => ve_khuyen_nghi(el));
   const gop = el.querySelector("#gop");
   if (gop) gop.onclick = async () => {
     const r = await thu(() => goi("/don-hang/tao-nhap", { method: "POST" }));
@@ -100,19 +149,42 @@ export async function ve_don(el) {
       <p class="phu">Với gói hiện tại, bạn vẫn dùng khuyến nghị để biết đặt gì, bao nhiêu; khi hàng về hãy thêm lô ở <a href="#/nhap">Nhập liệu › Tồn kho theo lô</a>.</p>`;
     return;
   }
-  const ds = await goi("/don-hang");
+  const [ds, yc] = await Promise.all([goi("/don-hang"), goi("/yeu-cau").catch(() => [])]);
   const nhap = ds.filter((d) => d.trang_thai === "nhap"), ve = ds.filter((d) => ["da_dat", "ncc_xac_nhan"].includes(d.trang_thai));
   const xong = ds.filter((d) => d.trang_thai === "da_ve" || d.trang_thai === "huy");
-  const dong = (d, sua) => `<table><tr><th>Mặt hàng</th><th>Của ai</th><th class="so">Số lượng</th><th class="so">Thành tiền</th></tr>
-    ${d.dong.map((x) => `<tr><td>${e(x.ten)}${sua && x.dat_muon_nhat ? `<br><small>Đặt chậm nhất ${ngay_ngan(x.dat_muon_nhat)}</small>` : ""}</td><td>${e(x.ten_chu_hang || "")}</td>
-      <td class="so">${sua ? `<input class="ngan" type="number" min="0" inputmode="numeric" data-sl="${e(x.ma_mat_hang)}" value="${x.so_luong}" aria-label="Số lượng ${e(x.ten)}">` : so(x.so_luong)} ${e(x.don_vi || "")}</td>
-      <td class="so">${tien(x.so_luong * x.don_gia)}</td></tr>`).join("")}
-    <tr><td colspan="3"><b>Tổng</b></td><td class="so"><b>${tien(d.tong_tien)}</b></td></tr></table>`;
-  el.innerHTML = `${dau_trang("Đơn hàng", "Đơn nháp → bạn xác nhận → nhà cung cấp báo ngày giao → nhận hàng. App không tự gửi đơn.")}
-    <h2>Đơn nháp chờ bạn duyệt (${nhap.length})</h2>
+  const MAU_DUYET = { kho: "m-xam", chua_gui: "m-xam", cho_duyet: "m-cam", dong_y: "m-xanh", khong_dat: "m-do" };
+  const sua_duoc = (x) => ["kho", "chua_gui"].includes(x.duyet);
+  const o_duyet = (x) => `<span class="nhan-mau ${MAU_DUYET[x.duyet] || "m-xam"}">${e(x.ten_duyet || "")}</span>`
+    + (x.duyet === "dong_y" && x.so_luong_de_xuat != null && Math.abs(x.so_luong - x.so_luong_de_xuat) > 1e-9 ? `<br><small>đề xuất ${so(x.so_luong_de_xuat)}, chủ sạp sửa</small>` : "")
+    + (x.duyet === "khong_dat" && x.ly_do_chu_hang ? `<br><small>“${e(x.ly_do_chu_hang)}”</small>` : "")
+    + (x.ghi_thay ? `<br><small>kho ghi thay</small>` : "") + (x.ma_yeu_cau ? `<br><small>chủ sạp yêu cầu</small>` : "")
+    + (x.duyet === "cho_duyet" && !x.co_tai_khoan ? `<br><small>chủ sạp chưa có tài khoản: gọi điện rồi ghi thay</small>` : "");
+  const nut_ghi_thay = (x) => (["cho_duyet", "dong_y", "khong_dat"].includes(x.duyet)
+    ? `<div class="hang-nut" style="margin-top:.3rem"><button class="nut phu2 nho" data-ghi-thay="dong_y" data-mh="${e(x.ma_mat_hang)}">Ghi thay: đồng ý</button>
+       <button class="nut phu2 nho" data-ghi-thay="khong_dat" data-mh="${e(x.ma_mat_hang)}">Ghi thay: không đặt</button></div>` : "");
+  const dong = (d, nhap) => `<table><tr><th>Mặt hàng</th><th>Của ai</th>${nhap ? "<th>Chủ sạp duyệt</th>" : ""}<th class="so">Số lượng</th><th class="so">Thành tiền</th></tr>
+    ${d.dong.map((x) => `<tr class="${x.duyet === "khong_dat" ? "gach" : ""}"><td>${e(x.ten)}${nhap && x.dat_muon_nhat ? `<br><small>Đặt chậm nhất ${ngay_ngan(x.dat_muon_nhat)}</small>` : ""}</td><td>${e(x.ten_chu_hang || "")}</td>
+      ${nhap ? `<td>${o_duyet(x)}${nut_ghi_thay(x)}</td>` : ""}
+      <td class="so">${nhap && sua_duoc(x) ? `<input class="ngan" type="number" min="0" inputmode="numeric" data-sl="${e(x.ma_mat_hang)}" value="${x.so_luong}" aria-label="Số lượng ${e(x.ten)}">` : so(x.so_luong)} ${e(x.don_vi || "")}</td>
+      <td class="so">${x.duyet === "khong_dat" ? "–" : tien(x.so_luong * x.don_gia)}</td></tr>`).join("")}
+    <tr><td colspan="${nhap ? 4 : 3}"><b>Tổng${nhap ? " (không tính dòng không đặt)" : ""}</b></td><td class="so"><b>${tien(d.tong_tien)}</b></td></tr></table>`;
+  const tat_ca = nhap.flatMap((d) => d.dong);
+  const chua_gui = tat_ca.filter((x) => x.duyet === "chua_gui"), cho = tat_ca.filter((x) => x.duyet === "cho_duyet");
+  const gap = cho.filter((x) => x.dat_muon_nhat && x.dat_muon_nhat <= tt.toi.hom_nay);
+  const so_dat = (d) => d.dong.filter((x) => ["kho", "dong_y"].includes(x.duyet)).length;
+  el.innerHTML = `${dau_trang("Đơn hàng", "Đơn nháp → chủ sạp duyệt hàng của mình → bạn đặt → nhà cung cấp báo ngày giao → nhận hàng. App không tự gửi đơn.")}
+    ${ve_yeu_cau(yc.filter((x) => x.trang_thai === "cho_xu_ly"))}
+    <h2>Đơn nháp (${nhap.length})</h2>
+    ${nhap.length ? `<div class="the" style="margin-bottom:.75rem"><p>Hàng của chủ sạp nào thì <b>chủ sạp đó quyết định</b> có nhập hay không. Xem và sửa số trước, rồi gửi chủ sạp duyệt.
+        Bạn chỉ đặt được hàng của kho và các dòng chủ sạp đã đồng ý.</p>
+      ${gap.length ? `<div class="bao loi">${gap.length} dòng đã tới ngày đặt chậm nhất mà chủ sạp chưa trả lời: ${gap.map((x) => `${e(x.ten)} (${e(x.ten_chu_hang)})`).join(", ")}. Nhắc hoặc gọi điện cho chủ sạp.</div>` : ""}
+      <div class="hang-nut">${chua_gui.length ? `<button class="nut" id="gui_duyet">Gửi chủ sạp duyệt (${chua_gui.length} dòng)</button>` : ""}
+        ${cho.length ? `<button class="nut phu2" id="nhac_duyet">Nhắc chủ sạp chưa trả lời (${cho.length} dòng)</button>` : ""}
+        ${!chua_gui.length && !cho.length ? `<span class="phu">Không còn dòng nào chờ chủ sạp.</span>` : ""}</div></div>` : ""}
     ${nhap.map((d) => `<div class="the" style="margin-bottom:.75rem" data-don="${e(d.ma)}"><h3>${e(d.ten_ncc)}</h3><div class="cuon">${dong(d, true)}</div>
-      <div class="hang-nut" style="margin-top:.7rem"><button class="nut" data-viec="dat">Xác nhận đặt đơn này</button>
-      <button class="nut phu2" data-viec="luu">Lưu số lượng đã sửa</button><button class="nut nguy" data-viec="huy">Bỏ đơn nháp</button></div></div>`).join("")
+      <div class="hang-nut" style="margin-top:.7rem"><button class="nut" data-viec="dat" ${so_dat(d) ? "" : "disabled"}>Đặt ${so_dat(d)} dòng đã duyệt</button>
+      ${d.dong.some(sua_duoc) ? `<button class="nut phu2" data-viec="luu">Lưu số lượng đã sửa</button>` : ""}<button class="nut nguy" data-viec="huy">Bỏ đơn nháp</button></div>
+      ${so_dat(d) < d.dong.length ? `<p class="phu">Dòng chưa được duyệt sẽ ở lại đơn nháp; dòng chủ sạp không đặt sẽ bị bỏ khi bạn đặt.</p>` : ""}</div>`).join("")
       || `<div class="the">Chưa có đơn nháp. Vào <a href="#/khuyen-nghi">Khuyến nghị đặt hàng</a> và bấm "Gộp thành đơn nháp".</div>`}
     <h2>Đang về (${ve.length})</h2>
     ${ve.map((d) => `<div class="the" style="margin-bottom:.75rem" data-don="${e(d.ma)}">
@@ -128,6 +200,25 @@ export async function ve_don(el) {
       <tr><th>Nhà cung cấp</th><th>Trạng thái</th><th>Ngày đặt</th><th>Ngày về</th><th class="so">Mất</th></tr>
       ${xong.map((d) => `<tr><td>${e(d.ten_ncc)}</td><td>${e(d.ten_trang_thai)}</td><td>${ngay(d.ngay_dat)}</td><td>${ngay(d.ngay_ve)}</td>
         <td class="so">${d.ngay_ve ? Math.round((new Date(d.ngay_ve) - new Date(d.ngay_dat)) / 864e5) + " ngày" : "–"}</td></tr>`).join("")}</table></div></details>`;
+  gan_yeu_cau(el, () => ve_don(el));
+  const gui = el.querySelector("#gui_duyet"), nhac = el.querySelector("#nhac_duyet");
+  const sau_gui = (r) => { if (r) { if (r.chua_co_tai_khoan.length) bao(`Chưa có tài khoản: ${r.chua_co_tai_khoan.join(", ")}. Gọi điện hỏi rồi bấm "Ghi thay".`, true); ve_don(el); } };
+  if (gui) gui.onclick = async () => sau_gui(await thu(() => goi("/don-hang/gui-duyet", { method: "POST", body: {} }), "Đã gửi chủ sạp duyệt"));
+  if (nhac) nhac.onclick = async () => sau_gui(await thu(() => goi("/don-hang/gui-duyet", { method: "POST", body: { nhac: true } }), "Đã nhắc chủ sạp"));
+  el.querySelectorAll("[data-ghi-thay]").forEach((b) => (b.onclick = async () => {
+    const ma = b.closest("[data-don]").dataset.don, x = ds.find((d) => d.ma === ma).dong.find((y) => y.ma_mat_hang === b.dataset.mh);
+    const than = { ma_mat_hang: x.ma_mat_hang, quyet_dinh: b.dataset.ghiThay };
+    if (than.quyet_dinh === "dong_y") {
+      const sl = window.prompt(`Chủ sạp ${x.ten_chu_hang} đồng ý nhập bao nhiêu ${x.don_vi || ""} ${x.ten}?`, x.so_luong);
+      if (sl === null) return;
+      than.so_luong = sl;
+    } else {
+      const ly_do = window.prompt(`Lý do ${x.ten_chu_hang} không đặt ${x.ten} (có thể để trống):`, "");
+      if (ly_do === null) return;
+      than.ly_do = ly_do;
+    }
+    if (await thu(() => goi(`/don-hang/${ma}/ghi-thay`, { method: "POST", body: than }), "Đã ghi thay ý của chủ sạp") !== undefined) ve_don(el);
+  }));
   el.querySelectorAll("[data-viec]").forEach((b) => (b.onclick = async () => {
     const the = b.closest("[data-don]"), ma = the.dataset.don, d = ds.find((x) => x.ma === ma), viec = b.dataset.viec;
     const so_luong = Object.fromEntries([...the.querySelectorAll("[data-sl]")].map((i) => [i.dataset.sl, i.value]));
@@ -141,7 +232,10 @@ export async function ve_don(el) {
     if (viec === "lk") return chep(lien_ket_ncc(d), "Đã chép liên kết");
     let ok;
     if (viec === "luu") ok = await thu(() => goi(`/don-hang/${ma}`, { method: "PUT", body: { so_luong } }), "Đã lưu số lượng");
-    if (viec === "dat") ok = await thu(async () => { await goi(`/don-hang/${ma}`, { method: "PUT", body: { so_luong } }); return goi(`/don-hang/${ma}/dat`, { method: "POST" }); }, "Đã xác nhận. Hàng được tính là đang về.");
+    if (viec === "dat") {
+      ok = await thu(async () => { await goi(`/don-hang/${ma}`, { method: "PUT", body: { so_luong } }); return goi(`/don-hang/${ma}/dat`, { method: "POST" }); });
+      if (ok) bao(`Đã đặt. Hàng được tính là đang về.${ok.so_dong_cho ? ` ${ok.so_dong_cho} dòng chưa duyệt ở lại đơn nháp.` : ""}${ok.dong_bo.length ? ` Bỏ ${ok.dong_bo.length} dòng chủ sạp không đặt.` : ""}`);
+    }
     if (viec === "nhan") ok = await thu(() => goi(`/don-hang/${ma}/nhan`, { method: "POST", body: { ngay_ve: the.querySelector("[data-ngay-ve]").value } }), "Đã nhập kho và ghi ngày hàng về");
     if (viec === "huy" && window.confirm("Bỏ đơn này?")) ok = await thu(() => goi(`/don-hang/${ma}/huy`, { method: "POST" }), "Đã bỏ đơn");
     if (ok !== undefined) ve_don(el);
@@ -149,10 +243,17 @@ export async function ve_don(el) {
 }
 
 // ============================================================ ① NHẬP LIỆU
-const TAB_NHAP = [["ban", "Hàng xuất / bán trong ngày"], ["ton", "Tồn kho theo lô"], ["tep", "Tải file doanh số"], ["mh", "Mặt hàng"], ["ncc", "Nhà cung cấp"], ["ch", "Chủ hàng"]];
+const TAB_NHAP = [["ban", "Hàng xuất / bán trong ngày"], ["ton", "Tồn kho theo lô"], ["tep", "Nhập file Excel"], ["mh", "Mặt hàng"], ["ncc", "Nhà cung cấp"], ["ch", "Chủ hàng"]];
 let tab_nhap = "ban", ngay_ban = null, ch_ban = "";
 
 export async function ve_nhap(el) {
+  const [, , tab, ngay_mo, ch_mo] = location.hash.split("/");
+  if (TAB_NHAP.some(([m]) => m === tab)) {
+    tab_nhap = tab;
+    if (ngay_mo) ngay_ban = ngay_mo;
+    ch_ban = ch_mo || "";
+    history.replaceState(null, "", "#/nhap");                          // chỉ áp dụng một lần; bấm thẻ khác không bị kéo lại
+  }
   el.innerHTML = `${dau_trang("Nhập liệu", "Khuyến nghị chỉ đúng khi số bán và tồn kho trong sổ đúng. Kho ghi lượng hàng mỗi chủ hàng lấy ra trong ngày (như phiếu xuất kho), không cần máy bán hàng.")}
     <div class="the-tab">${TAB_NHAP.map(([m, t]) => `<button data-tab="${m}" class="${tab_nhap === m ? "chon" : ""}">${t}</button>`).join("")}</div><div id="o_tab"></div>`;
   el.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tab_nhap = b.dataset.tab; ve_nhap(el); }));
@@ -172,6 +273,7 @@ async function tab_ban(o, lai) {
         `<option value="${e(m)}" ${ch_ban === m ? "selected" : ""}>${e(t)}</option>`).join("")}</select></label>` : ""}
       <label class="o">Người lấy hàng (ghi vào lịch sử)<input id="nguoi_lay" maxlength="80" placeholder="${ch_ban ? "Ví dụ: chủ sạp hoặc người được nhờ" : "Tên người nhận hàng ra"}" style="width:auto"></label>
       <label class="hang-nut"><input type="checkbox" id="tru_ton" checked> Tự trừ tồn kho (lấy lô gần hết hạn trước)</label></div>
+    ${o_quet("quet_ban", "Quét mã từng gói chủ hàng lấy ra: mỗi lần quét cộng 1")}
     ${cac_ch.length > 1 && chua_ghi ? `<p class="phu">${chua_ghi}/${cac_ch.length} chủ hàng còn mặt hàng chưa ghi ngày này. Ghi theo từng chủ hàng giống phiếu xuất kho: chọn chủ hàng, điền, lưu.</p>` : ""}
     <div class="cuon"><table><tr><th>Mặt hàng</th><th class="so">Tồn trong sổ</th><th>Đã xuất / bán</th><th>Hôm đó hết hàng?</th></tr>
     ${dong.map((x, i) => `${cac_ch.length > 1 && !ch_ban && (i === 0 || dong[i - 1].ma_chu_hang !== x.ma_chu_hang) ? `<tr class="nhom-ch"><td colspan="4"><b>${e(x.ten_chu_hang)}</b></td></tr>` : ""}
@@ -181,6 +283,19 @@ async function tab_ban(o, lai) {
     <div class="hang-nut" style="margin-top:.75rem"><button class="nut" id="luu_ban">Lưu ${ch_ban ? "phiếu " + e(cac_ch.find(([m]) => m === ch_ban)[1]) : "số xuất / bán"} ngày ${ngay_ngan(ngay_ban)}</button></div>
     <p class="phu">Ô để trống = chưa ghi (app coi là thiếu số liệu, không coi là bán 0). Đánh dấu "hết hàng" để app không hiểu nhầm là khách không hỏi mua.</p></div>`;
   o.querySelector("#ngay_ban").onchange = (ev) => { ngay_ban = ev.target.value; lai(); };
+  const cong_mot = (m) => {
+    const tr = o.querySelector(`tr[data-ma="${CSS.escape(m.ma)}"]`);
+    if (!tr) { bao(`${m.ten} là hàng của ${m.ten_chu_hang}: chọn phiếu của chủ hàng đó (hoặc Tất cả chủ hàng) rồi quét lại.`, true); return; }
+    const o_so = tr.querySelector("input[type=number]");
+    o_so.value = (Number(o_so.value) || 0) + 1;
+    tr.classList.remove("vua-quet"); void tr.offsetWidth; tr.classList.add("vua-quet");
+    tr.scrollIntoView({ block: "nearest" });
+    o.querySelector("#quet_ban").focus();
+  };
+  gan_quet(o, "quet_ban", (ds) => {
+    const thay = ds.filter((m) => o.querySelector(`tr[data-ma="${CSS.escape(m.ma)}"]`));
+    if (thay.length === 1 || ds.length === 1) cong_mot(thay[0] || ds[0]); else hoi_chon(o, "quet_ban", thay.length ? thay : ds, cong_mot);
+  });
   const chon_ch = o.querySelector("#ch_ban");
   if (chon_ch) chon_ch.onchange = () => { ch_ban = chon_ch.value; lai(); };
   o.querySelector("#luu_ban").onclick = async () => {
@@ -193,6 +308,7 @@ async function tab_ban(o, lai) {
 async function tab_ton(o, lai) {
   const [lo, dm] = await Promise.all([goi("/lo-hang"), goi("/danh-muc")]);
   o.innerHTML = `<div class="the"><h3>Thêm lô hàng (hàng mới về, hoặc kiểm kho lần đầu)</h3>
+      ${o_quet("quet_lo", "Quét mã vạch để chọn mặt hàng")}
       <form class="bieu-mau" id="f_lo"><label class="o">Mặt hàng<select name="ma_mat_hang">${dm.mat_hang.map((m) => `<option value="${e(m.ma)}">${e(m.ten)}</option>`).join("")}</select></label>
         <label class="o">Số lượng<input name="so_luong" type="number" min="0" step="any" required></label>
         <label class="o">Hạn sử dụng (để trống: tính từ hôm nay)<input name="han_su_dung" type="date"></label>
@@ -204,6 +320,8 @@ async function tab_ton(o, lai) {
       <td><input class="ngan" type="number" min="0" step="any" value="${b.so_luong}" aria-label="Số lượng lô ${e(b.ten)}"> ${e(b.don_vi)}</td>
       <td><button class="nut phu2 nho">Lưu số đếm lại</button></td></tr>`).join("") || `<tr><td colspan="5" class="phu">Sổ tồn kho đang trống.</td></tr>`}</table></div>
     <p class="phu">Đếm lại thấy khác sổ thì sửa số rồi bấm lưu; nhập 0 để xoá lô (hàng hỏng, đã loại). Hàng nhận từ đơn ở bước ⑤ được tự thêm vào đây.</p>`;
+  const chon_lo = (m) => { const f = o.querySelector("#f_lo"); f.ma_mat_hang.value = m.ma; f.so_luong.focus(); };
+  gan_quet(o, "quet_lo", (ds) => (ds.length === 1 ? chon_lo(ds[0]) : hoi_chon(o, "quet_lo", ds, chon_lo)));
   o.querySelector("#f_lo").onsubmit = async (ev) => {
     ev.preventDefault();
     if (await thu(() => goi("/lo-hang", { method: "POST", body: doc_bieu_mau(ev.target) }), "Đã thêm lô") !== undefined) lai();
@@ -214,30 +332,127 @@ async function tab_ton(o, lai) {
   }));
 }
 
-async function tab_tep(o, lai) {
-  o.innerHTML = `<div class="the"><h3>Tải file doanh số (CSV hoặc Excel)</h3>
-    <p>Dùng khi bạn có file xuất từ phần mềm bán hàng hoặc sổ Excel. Cần ít nhất 60 ngày; từ 1 năm trở lên thì app mới thấy được mùa Tết và Trung thu.</p>
-    <div class="luoi c2"><div><b>Dạng dài</b> (mỗi dòng một mặt hàng một ngày)<div class="cong-thuc">ngay,mat_hang,so_luong_ban
+const o_bang = (cot, dong) => `<div class="cuon"><table><tr>${cot.map((c) => `<th>${c}</th>`).join("")}</tr>${dong.join("")}</table></div>`;
+const gt_hien = (v) => (v == null || v === "" ? "trống" : typeof v === "number" ? so(v) : e(v));
+const vi_tri = (r) => (r.nguon ? `${e(r.nguon)}<br><small>file đã sắp xếp: ${e(r.sheet)} · dòng ${e(r.dong)}${r.cot ? " · cột " + e(r.cot) : ""}</small>`
+  : [r.sheet, r.dong ? "dòng " + r.dong : "", r.cot ? "cột " + r.cot : ""].filter(Boolean).map(e).join(" · "));
+
+/** Bản xem trước của một file: lỗi có vị trí, hoặc những gì sẽ được ghi. Không có gì được ghi ở bước này. */
+export function ve_xem_truoc(x) {
+  if (x.loi.length) return `<div class="bao loi"><b>File có ${x.loi.length} lỗi nên chưa nhập được.</b> Sửa trong file rồi chọn lại file.</div>
+    ${o_bang(["Ở đâu", "Lỗi"], x.loi.slice(0, 200).map((r) => `<tr><td style="white-space:nowrap">${vi_tri(r) || "–"}</td><td>${e(r.noi_dung)}</td></tr>`))}
+    ${x.loi.length > 200 ? `<p class="phu">… và ${x.loi.length - 200} lỗi khác.</p>` : ""}`;
+  const phan = [];
+  if (x.mat_hang_moi.length) phan.push(`<h3>Tạo ${x.mat_hang_moi.length} mặt hàng mới</h3>` + o_bang(["Dòng", "Mặt hàng", "Chủ hàng", "Nhà cung cấp", "Giá vốn", "Hạn dùng", "Mã vạch"],
+    x.mat_hang_moi.map((m) => `<tr><td>${e(m.dong || "–")}</td><td><b>${e(m.ten)}</b></td><td>${e(m.chu_hang || "chủ hàng đầu tiên")}</td><td>${e(m.ncc || "nhà cung cấp đầu tiên")}</td>
+      <td class="so">${m.gia_von == null ? "mặc định" : tien(m.gia_von)}</td><td class="so">${m.han_dung_ngay == null ? "mặc định" : m.han_dung_ngay + " ngày"}</td><td>${e(m.ma_vach || "–")}</td></tr>`)));
+  if (x.mat_hang_sua.length) phan.push(`<h3>Sửa ${x.mat_hang_sua.length} mặt hàng</h3>` + o_bang(["Ở đâu", "Mặt hàng", "Mục", "Cũ → Mới"],
+    x.mat_hang_sua.flatMap((m) => m.thay_doi.map((t, i) => `<tr><td>${i ? "" : "Mặt hàng · dòng " + e(m.dong)}</td><td>${i ? "" : `<b>${e(m.ten)}</b>`}</td><td>${e(t.truong)}</td>
+      <td>${gt_hien(t.cu)} → <b>${gt_hien(t.moi)}</b></td></tr>`))));
+  if (x.doanh_so.length) phan.push(`<h3>Ghi số xuất / bán cho ${x.doanh_so.length} mặt hàng</h3>` + o_bang(["Mặt hàng", "Số ngày", "Từ → đến", "Tổng", "Ghi đè ngày đã có số", "Sổ bán sau khi nhập"],
+    x.doanh_so.map((b) => `<tr><td><b>${e(b.ten)}</b></td><td class="so">${so(b.so_ngay)}</td><td>${ngay(b.tu)} → ${ngay(b.den)}</td><td class="so">${so(b.tong)}</td>
+      <td class="so">${b.ghi_de ? `<span class="nhan-mau m-cam">${so(b.ghi_de)} ngày</span>` : "–"}</td><td class="so">${so(b.so_ngay_sau)} ngày</td></tr>`)));
+  if (x.ton_kho.length) phan.push(`<h3>Thay tồn kho của ${x.ton_kho.length} mặt hàng (số đếm lại)</h3>` + o_bang(["Mặt hàng", "Tồn trong app", "Tồn theo file", "Số lô"],
+    x.ton_kho.map((t) => `<tr><td><b>${e(t.ten)}</b></td><td class="so">${so(t.cu)}</td><td class="so"><b>${so(t.moi)}</b></td><td class="so">${so(t.so_lo)}</td></tr>`)));
+  return `<div class="bao tin"><b>Xem trước:</b> chưa có gì được ghi. Kiểm tra rồi bấm <b>Nhập vào app</b>.${x.dang === "doanh_so" ? " File không theo mẫu nên chỉ đọc được số bán." : ""}</div>
+    ${x.canh_bao.map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}${phan.join("")}`;
+}
+
+/** Kết quả AI sắp xếp file: các chỗ đổi (bỏ chọn được ghép tên / bỏ dòng), xem trước, tải file hoặc nhập. Chưa ghi gì cho tới khi bấm Nhập. */
+function ve_ai(o, r, than, ten_file, xong) {
+  const bo_qua = new Set(r.thay_doi.filter((t) => !t.dong_y).map((t) => t.id));
+  const goi_ke_hoach = () => ({ ...than, ke_hoach: r.ke_hoach, bo_qua: [...bo_qua] });
+  o.innerHTML = `<h3 style="margin-top:1rem">AI đề xuất cách sắp xếp</h3>
+    ${r.ghi_chu_ai ? `<div class="bao tin">✦ ${e(r.ghi_chu_ai)}</div>` : ""}${r.ghi_chu.map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}
+    <p><b>${so(r.so_thay_doi)} chỗ sẽ đổi</b>${Object.entries(r.dem_thay_doi).map(([k, n]) => ` · ${e(k)}: ${so(n)}`).join("")}. Chưa có gì được ghi.
+      Bỏ chọn những chỗ ghép tên hoặc bỏ dòng mà bạn không đồng ý; các chỗ còn lại chỉ đổi cách viết, không đổi giá trị.</p>
+    ${r.thay_doi.length ? `<div class="cuon" style="max-height:24rem"><table class="bang-cho-doi" aria-label="Các chỗ sẽ đổi, vị trí theo file gốc; ô đánh dấu là đồng ý">
+      ${r.thay_doi.map((t) => `<tr><td>${t.bo_duoc ? `<input type="checkbox" data-id="${e(t.id)}" ${bo_qua.has(t.id) ? "" : "checked"} aria-label="Đồng ý: ${e(t.ten_loai)} ${e(t.cu)}">` : `<span title="Chỉ đổi cách viết">✓</span>`}</td>
+        <td><b>${e(t.ten_loai)}</b> · ${e(t.o_dau)}<br>${e(t.cu)} → <b>${e(t.moi)}</b><br><small class="phu">${e(t.ly_do)}</small></td></tr>`).join("")}</table></div>
+      ${r.so_thay_doi > r.thay_doi.length ? `<p class="phu">Chỉ hiện ${r.thay_doi.length} chỗ đầu; tải file đã sắp xếp để xem hết.</p>` : ""}` : ""}
+    <div class="hang-nut" style="margin-top:.6rem"><button class="nut phu2 nho" id="ap_lai" hidden>Áp dụng lựa chọn</button></div>
+    <h3>Kết quả sau khi sắp xếp</h3>${ve_xem_truoc(r.xem)}
+    <div class="hang-nut" style="margin-top:1rem">${r.xem.co_the_nhap ? `<button class="nut" id="nhap_ai">Nhập vào app</button>` : ""}
+      <button class="nut phu2" id="tai_ai">Tải file đã sắp xếp (.xlsx)</button></div>`;
+  o.querySelectorAll("[data-id]").forEach((c) => (c.onchange = () => {
+    if (c.checked) bo_qua.delete(c.dataset.id); else bo_qua.add(c.dataset.id);
+    o.querySelector("#ap_lai").hidden = false;
+    const n = o.querySelector("#nhap_ai");
+    if (n) n.disabled = true;                                        // phải xem lại kết quả trước khi nhập
+  }));
+  o.querySelector("#ap_lai").onclick = async () => {
+    const moi = await thu(() => goi("/nhap-file/ke-hoach", { method: "POST", body: goi_ke_hoach() }));
+    if (moi) ve_ai(o, moi, than, ten_file, xong);
+  };
+  o.querySelector("#tai_ai").onclick = () => thu(() => tai_ve("/nhap-file/ke-hoach/tai", "banh-keo-cho-file-da-sap-xep.xlsx", goi_ke_hoach()), "Đã tải file đã sắp xếp");
+  const nhap = o.querySelector("#nhap_ai");
+  if (nhap) nhap.onclick = async () => {
+    nhap.disabled = true;
+    const kq = await thu(() => goi("/nhap-file/ke-hoach/nhap", { method: "POST", body: goi_ke_hoach() }));
+    if (!kq) { nhap.disabled = false; return; }
+    o.innerHTML = `<div class="bao tin" style="margin-top:1rem"><b>Đã nhập ${e(ten_file)} (AI sắp xếp, bạn đã duyệt):</b> ${kq.mat_hang_moi.length} mặt hàng mới,
+      ${so(kq.so_mat_hang_sua || 0)} mặt hàng sửa, ${so(kq.so_ngay)} ngày số bán, ${so(kq.so_lo || 0)} lô. Các chỗ đổi được lưu ở <a href="#/lich-su">Lịch sử giao dịch</a>.</div>
+      ${(kq.canh_bao || []).map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}`;
+    xong();
+  };
+}
+
+async function tab_tep(o) {
+  o.innerHTML = `<div class="luoi c2">
+    <div class="the"><h3>1. Tải file mẫu</h3>
+      <p>File Excel riêng cho kho của bạn, gồm các sheet <b>Doanh số</b>, <b>Mặt hàng</b> (đã điền sẵn hàng đang có), <b>Tồn kho</b> và một sheet hướng dẫn.
+        Ô chủ hàng, nhà cung cấp có sẵn danh sách để chọn.</p>
+      <button class="nut" id="tai_mau">Tải file mẫu (.xlsx)</button></div>
+    <div class="the"><h3>2. Tải file đã điền lên</h3>
+      <p>App đọc và cho <b>xem trước</b> những gì sẽ được ghi. Lỗi ghi rõ sheet, dòng, cột. Bạn bấm <b>Nhập vào app</b> thì mới ghi.</p>
+      <input type="file" id="tep" accept=".xlsx,.xls,.csv"></div></div>
+    <div id="kq_tep"></div>
+    <details class="the" style="margin-top:1rem"><summary>File doanh số kiểu cũ (CSV, một sheet) vẫn dùng được</summary>
+      <p>File xuất từ phần mềm bán hàng có thể ở dạng dài hoặc dạng rộng, cần ít nhất 60 ngày. Mặt hàng mới sẽ nhận giá và hạn dùng mặc định, nên dùng file mẫu thì tốt hơn.</p>
+      <div class="luoi c2"><div><b>Dạng dài</b><div class="cong-thuc">ngay,mat_hang,so_luong_ban
 2026-01-01,Kẹo dừa,18
 2026-01-01,Bánh pía,10</div></div>
-      <div><b>Dạng rộng</b> (mỗi cột một mặt hàng)<div class="cong-thuc">ngay,Kẹo dừa,Bánh pía
+      <div><b>Dạng rộng</b><div class="cong-thuc">ngay,Kẹo dừa,Bánh pía
 2026-01-01,18,10
-2026-01-02,20,9</div></div></div>
-    <p class="phu">Có thể thêm cột <code>het_hang</code> (ghi 1 hoặc x) ở dạng dài để đánh dấu ngày hết hàng. Mặt hàng trùng tên được cập nhật; tên mới được tạo thành mặt hàng mới.</p>
-    <input type="file" id="tep" accept=".csv,.xlsx,.xls"><div id="kq_tep"></div></div>`;
-  o.querySelector("#tep").onchange = async (ev) => {
-    const f = ev.target.files[0];
+2026-01-02,20,9</div></div></div></details>`;
+  o.querySelector("#tai_mau").onclick = () => thu(() => tai_ve("/nhap-file/mau", "banh-keo-cho-file-mau.xlsx"), "Đã tải file mẫu");
+  const kq = o.querySelector("#kq_tep"), chon = o.querySelector("#tep");
+  chon.onchange = async () => {
+    const f = chon.files[0];
     if (!f) return;
-    const kq = o.querySelector("#kq_tep");
     kq.innerHTML = `<p class="phu">Đang đọc và kiểm tra file…</p>`;
-    const byte = new Uint8Array(await f.arrayBuffer());
-    let nhi_phan = "";
-    for (let i = 0; i < byte.length; i += 8192) nhi_phan += String.fromCharCode(...byte.subarray(i, i + 8192));
-    try {
-      const r = await goi("/doanh-so/tai-len", { method: "POST", body: { ten_file: f.name, noi_dung_b64: btoa(nhi_phan) } });
-      kq.innerHTML = `<div class="bao tin">Đã nhập <b>${so(r.so_ngay)} ngày</b> (${ngay(r.tu_ngay)} → ${ngay(r.den_ngay)}): cập nhật ${r.mat_hang_cap_nhat.length} mặt hàng, tạo mới ${r.mat_hang_moi.length}.</div>
-        ${r.canh_bao.map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}`;
-    } catch (x) { kq.innerHTML = `<div class="bao loi"><b>File chưa nhập được.</b> ${e(x.message)}</div>`; }
+    const than = { ten_file: f.name, noi_dung_b64: await doc_tep_b64(f) };
+    let x;
+    try { x = await goi("/nhap-file/xem-truoc", { method: "POST", body: than }); } catch (loi) { kq.innerHTML = `<div class="bao loi">${e(loi.message)}</div>`; return; }
+    kq.innerHTML = `<div class="the" style="margin-top:1rem"><h2 style="margin-top:0">${e(f.name)}</h2>${ve_xem_truoc(x)}
+      <div class="hang-nut" style="margin-top:1rem">${x.co_the_nhap ? `<button class="nut" id="nhap_that">Nhập vào app</button>` : ""}<button class="nut phu2" id="bo_tep">Chọn file khác</button></div></div>
+      <div class="the" style="margin-top:1rem"><h3>File chưa theo mẫu hoặc còn lỗi?</h3>
+        ${co("ai") ? `<p>AI đọc phần đầu file, đoán cột nào là ngày, mặt hàng, số lượng, dòng nào là dòng tổng, tên nào trùng với hàng đã có.
+          App làm theo bằng công thức và <b>liệt kê từng chỗ sẽ đổi</b> kèm vị trí. Bạn bỏ chọn chỗ không đồng ý, rồi mới nhập hoặc tải file đã sắp xếp về.</p>
+          <p class="phu">Chỉ phần đầu file (khoảng 25 dòng) và các tên hay gặp được gửi tới dịch vụ AI bên ngoài. Tính 1 lượt AI.</p>
+          <button class="nut phu2" id="ai_sap_xep">✦ Nhờ AI sắp xếp file</button>` : khoa_goi("AI sắp xếp file lộn xộn về đúng mẫu")}
+        <div id="kq_ai"></div></div>`;
+    const nut_ai = kq.querySelector("#ai_sap_xep");
+    if (nut_ai) nut_ai.onclick = async () => {
+      nut_ai.disabled = true;
+      kq.querySelector("#kq_ai").innerHTML = `<p class="phu">AI đang đọc file…</p>`;
+      try {
+        const r = await goi("/nhap-file/ai-sap-xep", { method: "POST", body: than });
+        if (r.loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao canh">${e(r.loi)}</div>`; return; }
+        ve_ai(kq.querySelector("#kq_ai"), r, than, f.name, () => { chon.value = ""; });
+      } catch (loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao loi">${e(loi.message)}</div>`; } finally { nut_ai.disabled = false; }
+    };
+    kq.querySelector("#bo_tep").onclick = () => { chon.value = ""; kq.innerHTML = ""; chon.click(); };
+    const nut = kq.querySelector("#nhap_that");
+    if (nut) nut.onclick = async () => {
+      nut.disabled = true;
+      const r = await thu(() => goi("/nhap-file/nhap", { method: "POST", body: than }));
+      if (!r) { nut.disabled = false; return; }
+      kq.innerHTML = `<div class="bao tin" style="margin-top:1rem"><b>Đã nhập ${e(f.name)}:</b> ${r.mat_hang_moi.length} mặt hàng mới, ${so(r.so_mat_hang_sua || 0)} mặt hàng sửa,
+        ${so(r.so_ngay)} ngày số bán, ${so(r.so_lo || 0)} lô tồn kho. Khuyến nghị đã được tính lại. Chi tiết ở <a href="#/lich-su">Lịch sử giao dịch</a>.</div>
+        ${(r.canh_bao || []).map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}`;
+      chon.value = "";
+    };
   };
 }
 
@@ -250,10 +465,10 @@ async function tab_mat_hang(o, lai) {
   o.innerHTML = `<div class="bao tin">Ngành: <b>${e(dm.nganh.ten)}</b> · sự kiện mùa vụ: ${dm.nganh.su_kien.map(e).join(", ")}. ${e(dm.nganh.rang_buoc)}</div>
     <div class="hang-nut"><button class="nut" id="them_mh">+ Thêm mặt hàng</button></div>
     <div class="the cuon" style="margin-top:.75rem;padding:.3rem .6rem"><table>
-      <tr><th>Mặt hàng</th><th>Của ai</th><th>Nhập từ</th><th class="so">Giá vốn</th><th class="so">Hạn dùng</th><th class="so">Mức yên tâm</th><th></th></tr>
-      ${dm.mat_hang.map((m) => `<tr><td><b>${e(m.ten)}</b>${m.can_bo_sung ? `<br><span class="nhan-mau m-cam">cần sửa thông số</span>` : ""}</td><td>${e(ten(dm.chu_hang, m.ma_chu_hang))}</td><td>${e(ten(dm.nha_cung_cap, m.ma_ncc))}</td>
+      <tr><th>Mặt hàng</th><th>Của ai</th><th>Nhập từ</th><th>Mã vạch</th><th class="so">Giá vốn</th><th class="so">Hạn dùng</th><th class="so">Mức yên tâm</th><th></th></tr>
+      ${dm.mat_hang.map((m) => `<tr><td><b>${e(m.ten)}</b>${m.can_bo_sung ? `<br><span class="nhan-mau m-cam">cần sửa thông số</span>` : ""}</td><td>${e(ten(dm.chu_hang, m.ma_chu_hang))}</td><td>${e(ten(dm.nha_cung_cap, m.ma_ncc))}</td><td>${m.ma_vach ? `<code>${e(m.ma_vach)}</code>` : "–"}</td>
         <td class="so">${tien(m.gia_von)}</td><td class="so">${so(m.han_dung_ngay)} ngày</td><td class="so">${so(m.muc_phuc_vu * 100)}%</td>
-        <td><button class="nut phu2 nho" data-sua="${e(m.ma)}">Sửa</button></td></tr>`).join("") || `<tr><td colspan="7" class="phu">Chưa có mặt hàng nào.</td></tr>`}</table></div>`;
+        <td><button class="nut phu2 nho" data-sua="${e(m.ma)}">Sửa</button></td></tr>`).join("") || `<tr><td colspan="8" class="phu">Chưa có mặt hàng nào.</td></tr>`}</table></div>`;
   const mo = (m) => {
     const md = dm.mac_dinh, ul = (m && m.uoc_luong) || ["", "", ""];
     const chon = (nhan, t, ds, gt) => `<label class="o">${nhan}<select name="${t}">${ds.map((x) => `<option value="${e(x.ma)}" ${x.ma === gt ? "selected" : ""}>${e(x.ten)}</option>`).join("")}</select></label>`;
@@ -261,7 +476,8 @@ async function tab_mat_hang(o, lai) {
       <h3>Thông tin cơ bản</h3><div class="bieu-mau">${o_nhap("Tên mặt hàng", "ten", m?.ten, "required")}${o_nhap("Đơn vị (gói, hộp, cái…)", "don_vi", m?.don_vi ?? "gói")}
         ${chon("Hàng này của ai", "ma_chu_hang", dm.chu_hang, m?.ma_chu_hang)}${chon("Nhập từ nhà cung cấp", "ma_ncc", dm.nha_cung_cap, m?.ma_ncc)}
         ${o_nhap("Giá vốn (đ)", "gia_von", m?.gia_von, 'type="number" min="1" required')}${o_nhap("Giá bán (đ)", "gia_ban", m?.gia_ban, 'type="number" min="0"')}
-        ${o_nhap("Hạn dùng (ngày)", "han_dung_ngay", m?.han_dung_ngay ?? md.han_dung_ngay, 'type="number" min="1"')}${o_nhap("Quy cách (mua theo bội số)", "quy_cach", m?.quy_cach ?? 1, 'type="number" min="1"')}</div>
+        ${o_nhap("Hạn dùng (ngày)", "han_dung_ngay", m?.han_dung_ngay ?? md.han_dung_ngay, 'type="number" min="1"')}${o_nhap("Quy cách (mua theo bội số)", "quy_cach", m?.quy_cach ?? 1, 'type="number" min="1"')}
+        ${o_nhap("Mã vạch (tuỳ chọn: bấm vào ô rồi quét)", "ma_vach", m?.ma_vach, 'inputmode="numeric" autocomplete="off"')}</div>
       <h3 style="margin-top:1rem">Chưa có số bán? Nhập ước lượng bán mỗi ngày</h3><div class="bieu-mau">
         ${o_nhap("Ngày ít nhất", "ul0", ul[0], 'type="number" min="0" step="any"')}${o_nhap("Ngày thường", "ul1", ul[1], 'type="number" min="0" step="any"')}${o_nhap("Ngày nhiều nhất", "ul2", ul[2], 'type="number" min="0" step="any"')}</div>
       <details><summary>Thông số nâng cao (có sẵn giá trị mặc định của ngành)</summary><div class="bieu-mau">
@@ -336,7 +552,7 @@ async function tab_chu_hang(o, lai) {
   o.insertAdjacentHTML("beforeend", `<p class="phu">Kho giữ hàng cho nhiều người thì mỗi mặt hàng phải ghi rõ của ai. Muốn chủ hàng tự xem phần hàng của họ: bấm <b>Tạo mã mời</b>,
     gửi mã cho họ; họ mở trang đăng nhập › "Bạn là chủ hàng và có mã mời?" để tạo tài khoản. Mã dùng một lần, hết hạn sau ${mm.ngay_hieu_luc || 7} ngày.</p>
     ${co("chu_hang") ? "" : khoa_goi("Tài khoản cho chủ hàng gửi kho")}`);
-  const loi_moi = (ma) => `Mời bạn xem phần hàng gửi ở ${tt.toi.kho.ten} trên SmartStock AI. Mở ${location.origin}/#/dang-ky/${ma} (mã mời: ${ma}) để tạo tài khoản.`;
+  const loi_moi = (ma) => `Mời bạn xem phần hàng gửi ở ${tt.toi.kho.ten} trên Bánh Kẹo Chợ. Mở ${location.origin}/#/dang-ky/${ma} (mã mời: ${ma}) để tạo tài khoản.`;
   o.querySelectorAll("[data-moi]").forEach((b) => (b.onclick = async () => {
     if (await thu(() => goi("/ma-moi", { method: "POST", body: { ma_chu_hang: b.dataset.moi } }), "Đã tạo mã mời") !== undefined) lai();
   }));
@@ -344,66 +560,4 @@ async function tab_chu_hang(o, lai) {
   o.querySelectorAll("[data-thu-hoi]").forEach((b) => (b.onclick = async () => {
     if (window.confirm("Thu hồi mã mời này?") && (await thu(() => goi(`/ma-moi/${b.dataset.thuHoi}`, { method: "DELETE" }), "Đã thu hồi")) !== undefined) lai();
   }));
-}
-
-// ============================================================ CÔNG CỤ: CHỤP ẢNH NHẬN DIỆN
-function thu_nho_anh(tep, canh = 1024) {
-  return new Promise((xong, hong) => {
-    const anh = new Image();
-    anh.onload = () => {
-      const ty = Math.min(1, canh / Math.max(anh.width, anh.height)), c = document.createElement("canvas");
-      c.width = Math.round(anh.width * ty); c.height = Math.round(anh.height * ty);
-      c.getContext("2d").drawImage(anh, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(anh.src);
-      xong(c.toDataURL("image/jpeg", 0.82));
-    };
-    anh.onerror = () => hong(new Error("Không mở được ảnh này."));
-    anh.src = URL.createObjectURL(tep);
-  });
-}
-
-export async function ve_anh(el) {
-  if (!co("ai")) {
-    el.innerHTML = `${dau_trang("Chụp ảnh nhận diện", "Chụp bao bì, app nhận ra đó là mặt hàng nào rồi cho biết tồn kho và có nên đặt không.")}${khoa_goi("Nhận diện mặt hàng bằng ảnh")}`;
-    return;
-  }
-  const [d, ai] = await Promise.all([goi("/tong-quan"), goi("/ai/trang-thai")]);
-  el.innerHTML = `${dau_trang("Chụp ảnh nhận diện", "Không nhớ tên mặt hàng? Chụp bao bì, app nhận ra đó là mặt hàng nào rồi cho biết tồn kho và có nên đặt không. Ảnh chỉ để nhận ra tên, không dùng để đếm hàng.")}
-    ${ai.san_sang ? `<div class="bao tin">AI đã sẵn sàng (${e(ai.mo_hinh)}). Ảnh được gửi tới dịch vụ AI bên ngoài, mỗi lượt có chi phí. Độ chính xác chưa được đo trên ảnh thật: luôn kiểm tra lại tên trước khi xác nhận.</div>`
-      : `<div class="bao canh"><b>Chưa cấu hình khoá API cho AI</b> nên chưa nhận diện được bằng ảnh. Bạn vẫn tìm mặt hàng bằng tay ở ô bên dưới.</div>`}
-    <div class="luoi c2"><div class="the"><h3>1. Chụp hoặc chọn ảnh bao bì</h3>
-        <input type="file" id="anh" accept="image/*" capture="environment" ${ai.san_sang ? "" : "disabled"}><div id="xem_anh" style="margin-top:.6rem"></div></div>
-      <div class="the"><h3>Hoặc tìm bằng tay</h3><input id="tim" type="search" placeholder="Gõ vài chữ trong tên mặt hàng" aria-label="Tìm mặt hàng"><div id="kq_tim" class="hang-nut" style="margin-top:.6rem"></div></div></div>
-    <div id="ung_vien"></div><div id="ket_qua" style="margin-top:1rem"></div>`;
-  const kq = el.querySelector("#ket_qua"), uv = el.querySelector("#ung_vien");
-  const chon = (ma) => {
-    const m = d.mat_hang.find((x) => x.ma === ma);
-    kq.innerHTML = `<h2>3. Kết quả</h2>${the_ba_cau(m, { nut: nut_ct(m) })}<p class="phu">Tồn kho ${so(m.ton_kho)} ${e(m.don_vi)}${m.co_du_lieu && m.hang_dang_ve ? ", đang về " + so(m.hang_dang_ve) : ""}. Con số lấy từ sổ tồn kho đã lưu: sổ sai thì gợi ý sai.</p>`;
-    xem_chi_tiet(kq, () => {});
-    kq.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  };
-  const nut_mh = (m, phu = "") => `<button class="nut phu2 nho" data-chon="${e(m.ma)}">${e(m.ten)}${phu}</button>`;
-  const gan = (o) => o.querySelectorAll("[data-chon]").forEach((b) => (b.onclick = () => chon(b.dataset.chon)));
-  el.querySelector("#tim").oninput = (ev) => {
-    const q = ev.target.value.trim().toLowerCase(), o = el.querySelector("#kq_tim");
-    o.innerHTML = q ? d.mat_hang.filter((m) => m.ten.toLowerCase().includes(q)).slice(0, 8).map((m) => nut_mh(m)).join("") || `<span class="phu">Không có mặt hàng nào chứa "${e(q)}".</span>` : "";
-    gan(o);
-  };
-  el.querySelector("#anh").onchange = async (ev) => {
-    const tep = ev.target.files[0];
-    if (!tep) return;
-    kq.innerHTML = ""; uv.innerHTML = `<p class="phu">Đang nhận diện…</p>`;
-    try {
-      const url = await thu_nho_anh(tep);
-      el.querySelector("#xem_anh").innerHTML = `<img class="anh-xem" src="${url}" alt="Ảnh vừa chụp">`;
-      const r = await goi("/nhan-dien", { method: "POST", body: { anh_b64: url.split(",")[1], mime: "image/jpeg" } });
-      if (r.loi) { uv.innerHTML = `<div class="bao loi">${e(r.loi)}</div>`; return; }
-      uv.innerHTML = r.khong_nhan_ra
-        ? `<div class="bao canh"><b>Không nhận ra mặt hàng này trong danh mục.</b> Có thể là hàng chưa đăng ký hoặc ảnh chưa rõ nhãn. Hãy chụp lại gần nhãn hơn, hoặc tìm bằng tay.${r.chu_tren_nhan ? ` Chữ đọc được trên nhãn: "${e(r.chu_tren_nhan)}".` : ""}</div>`
-        : `<h2>2. ${r.can_hoi_lai ? "App chưa chắc. Bạn chọn giúp đúng mặt hàng" : "Có phải mặt hàng này không? Chạm để xác nhận"}</h2>
-           <div class="hang-nut">${r.ung_vien.map((u) => nut_mh(u, ` · chắc ${so(u.do_chac_chan * 100)}%`)).join("")}</div>
-           <p class="phu">Bao bì cùng hãng khác vị rất dễ nhầm. Không đúng mặt hàng nào thì tìm bằng tay.</p>`;
-      gan(uv);
-    } catch (x) { uv.innerHTML = `<div class="bao loi">${e(x.message)}</div>`; }
-  };
 }

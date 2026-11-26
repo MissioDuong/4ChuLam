@@ -6,7 +6,8 @@
 //   Lịch sử hội thoại chỉ giữ trong trình duyệt, mất khi đăng xuất hoặc tải lại trang.
 import { goi, e, thu, chu_ai } from "./nen_tang.js";
 
-const DUONG_DUOC_PHEP = [/^\/so-ban$/, /^\/don-hang\/tao-nhap$/, /^\/don-hang\/[\w-]+\/(dat|nhan)$/];
+const DUONG_DUOC_PHEP = [/^\/so-ban$/, /^\/don-hang\/tao-nhap$/, /^\/don-hang\/gui-duyet$/, /^\/don-hang\/[\w-]+\/(dat|nhan)$/,
+  /^\/mat-hang$/, /^\/mat-hang\/[\w-]+$/, /^\/mat-hang\/[\w-]+\/gop$/, /^\/lo-hang\/[\w-]+$/];
 const GOI_Y = {
   chu_kho: [["Hôm nay cần làm gì?", "kho"], ["Mặt hàng nào sắp hết?", "hang"], ["Hàng nào sắp hết hạn?", "hang"],
     ["Gộp đơn nháp cho các mặt hàng cần đặt", "khuyen-nghi"], ["Soạn tin đặt hàng cho đơn đang về", "don"]],
@@ -37,7 +38,9 @@ export function gan(tai_khoan) {
 
 function the_de_xuat(d, i) {
   const xong = d.trang_thai === "xong", bo = d.trang_thai === "bo";
-  return `<div class="de-xuat ${xong ? "xong" : bo ? "bo" : ""}"><b>Đề xuất:</b> ${e(d.mo_ta)}
+  const bang = (d.thay_doi || []).length ? `<div class="cuon"><table class="bang-doi"><tr><th>Ở đâu</th><th>Mục</th><th>Cũ → Mới</th></tr>${d.thay_doi.map((t) =>
+    `<tr><td>${e(t.o_dau)}</td><td>${e(t.muc)}</td><td>${e(t.cu)} → <b>${e(t.moi)}</b></td></tr>`).join("")}</table></div>` : "";
+  return `<div class="de-xuat ${xong ? "xong" : bo ? "bo" : ""}"><b>Đề xuất:</b> ${e(d.mo_ta)}${bang}
     ${xong ? `<div class="phu">✓ Đã ghi.</div>` : bo ? `<div class="phu">Đã bỏ qua.</div>`
       : `<div class="hang-nut" style="margin-top:.4rem"><button class="nut nho" data-xn="${i}">Xác nhận</button><button class="nut phu2 nho" data-bo="${i}">Bỏ qua</button></div>`}</div>`;
 }
@@ -101,7 +104,7 @@ async function hoi(cau) {
 async function xac_nhan(d) {
   const g = d.goi;
   if (!DUONG_DUOC_PHEP.some((r) => r.test(g.duong))) { d.trang_thai = "bo"; ve(); return; }
-  const r = await thu(() => goi(g.duong, { method: g.phuong_thuc, body: g.than }), "Đã ghi theo đề xuất");
+  const r = await thu(() => goi(g.duong, { method: g.phuong_thuc, body: g.than, tu_ai: true }), "Đã ghi theo đề xuất");
   if (r === undefined) return;
   d.trang_thai = "xong"; ve();
   window.dispatchEvent(new HashChangeEvent("hashchange"));            // vẽ lại màn hình đang mở với số liệu mới

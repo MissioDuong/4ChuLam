@@ -15,7 +15,7 @@ Tài khoản mẫu (chỉ dùng được khi SMARTSTOCK_DEMO khác "0"); mật k
   minh@smartstock.demo (quản lý sạp hoa, gói Cơ bản) · sau@smartstock.demo (quản lý tạp hoá, gói dùng thử đã hết hạn)
   tam@smartstock.demo (quản lý kho chợ Kim Biên, đang chờ duyệt)
 
-Chạy `python -m may_chu.du_lieu_mau --lam-lai` để XOÁ dữ liệu SmartStock hiện có và nạp lại dữ liệu mẫu.
+Chạy `python -m may_chu.du_lieu_mau --lam-lai` để XOÁ dữ liệu Bánh Kẹo Chợ hiện có và nạp lại dữ liệu mẫu.
 """
 import functools
 import sys
@@ -33,11 +33,20 @@ from . import xac_thuc
 from .kho_du_lieu import PhamVi, mo_kho
 
 BANG = ["khach", "tai_khoan", "phien", "chu_hang", "nha_cung_cap", "mat_hang", "doanh_so", "lo_hang", "don_hang",
-        "ma_moi", "yeu_cau_thanh_toan", "lien_he", "ban_tin", "luot_ai", "nhat_ky", "thong_bao", "kiem_tra"]
+        "ma_moi", "yeu_cau_thanh_toan", "lien_he", "ban_tin", "luot_ai", "nhat_ky", "thong_bao", "kiem_tra", "yeu_cau_chu_hang"]
 MAT_KHAU_DEMO, MAT_KHAU_ADMIN_DEMO = "demo1234", "admin1234"
 DINH_DANH_DEMO = {"qt-van-hanh": "admin@smartstock.demo", "ck-lan": "lan@smartstock.demo", "ch-hung": "hung@smartstock.demo",
                   "ch-mai": "mai@smartstock.demo", "ck-minh": "minh@smartstock.demo", "ck-sau": "sau@smartstock.demo",
                   "ck-tam": "tam@smartstock.demo"}
+# Gợi ý thử gì với từng tài khoản mẫu: hiện ở ô "Dùng thử với tài khoản mẫu" để ban tổ chức chọn đúng tài khoản theo gói muốn xem
+THU_GI_DEMO = {
+    "lan@smartstock.demo": "Đủ tính năng: nhập liệu, khuyến nghị, gộp đơn theo nhà cung cấp, chủ sạp duyệt đơn, trợ lý AI.",
+    "hung@smartstock.demo": "Chủ sạp: xem hàng của mình, duyệt đề xuất nhập hàng, gửi yêu cầu cho kho.",
+    "mai@smartstock.demo": "Chủ sạp: có đơn nháp chờ duyệt và yêu cầu nhập thêm Mứt Tết đã gửi kho.",
+    "minh@smartstock.demo": "Gói Cơ bản: các tính năng nâng cao (AI, gộp đơn) bị khoá kèm nút nâng cấp; có yêu cầu mua gói chờ admin xác nhận.",
+    "sau@smartstock.demo": "Gói hết hạn: chỉ xem, mọi thao tác ghi bị chặn; thử mua / gia hạn gói.",
+    "tam@smartstock.demo": "Vừa đăng ký, chưa được duyệt: chỉ thấy lời báo chờ duyệt (admin duyệt ở trang quản trị).",
+}
 
 
 @functools.lru_cache(maxsize=2)
@@ -146,13 +155,13 @@ def _nhat_ky_mau(kho, pv, hn, ma_theo_ten):
            "Cần nhập thêm: 20 hộp Mứt Tết (hộp) · khách sỉ đặt trước Tết", hn, luc_ghi=f"{_ngay(hn, 0)}T07:45:00", ma_mat_hang=mut["ma"],
            ten_mat_hang=mut["ten"], ma_chu_hang="ch-mai", so_luong=20.0, chi_tiet={"loai": "nhap_them", "noi_dung": "khách sỉ đặt trước Tết"})
     tbao.gui(kho, "kho", "Sạp chị Mai: cần nhập thêm", "Cần nhập thêm: 20 hộp Mứt Tết (hộp) · khách sỉ đặt trước Tết", "yeu_cau", hn,
-             ma_kho=pv.ma_kho, nguoi_gui="Chị Mai", nguon="chu_hang", lien_ket="#/lich-su")
+             ma_kho=pv.ma_kho, nguoi_gui="Chị Mai", nguon="chu_hang", lien_ket="#/kho")
     tbao.gui_chu_hang(kho, pv.ma_kho, "ch-hung", "Hàng của bạn đã nhập kho", f"40 hộp Bánh pía (hộp), hạn dùng {dv.ngay_vn(_ngay(hn, 24))} · nhập bởi Cô Lan",
                       "hang", hn, "Cô Lan")
     tbao.gui_chu_hang(kho, pv.ma_kho, "ch-mai", "Kho đã đặt thêm hàng của bạn",
                       f"40 hộp Mứt Tết (hộp) · nhà cung cấp Chợ đầu mối Bình Tây · hẹn giao {dv.ngay_vn(_ngay(hn, 1))} · bởi Cô Lan", "don", hn, "Cô Lan")
     tbao.gui(kho, "kho", "Gói Nâng cao đã được kích hoạt", "Đã nhận 2.694.000 đ (mã DEMOBT03). Hạn mới: " + dv.ngay_vn(_ngay(hn, 172)) + ".",
-             "goi", hn, ma_kho=pv.ma_kho, nguoi_gui="Nhóm vận hành SmartStock", nguon="quan_tri", lien_ket="#/goi")
+             "goi", hn, ma_kho=pv.ma_kho, nguoi_gui="Nhóm vận hành Bánh Kẹo Chợ", nguon="quan_tri", lien_ket="#/goi")
 
 
 def _da_tra(pv, hn, ds):
@@ -200,7 +209,7 @@ def _sap_hoa(kho, hn):
 
 def nap(kho, hn=None):
     hn = hn or dv.hom_nay()
-    _tai_khoan(kho, "qt-van-hanh", "Nhóm vận hành SmartStock", "quan_tri", None, None)
+    _tai_khoan(kho, "qt-van-hanh", "Nhóm vận hành Bánh Kẹo Chợ", "quan_tri", None, None)
     _kho_banh_keo(kho, hn)
     _sap_hoa(kho, hn)
     kho.them("khach", {"ma_kho": "kho-chi-sau", "ten": "Tạp hoá chị Sáu", "chu": "Chị Sáu", "nganh": "banh_keo", "goi": "dung_thu",
@@ -218,16 +227,30 @@ def nap(kho, hn=None):
              "Anh Tâm · tam@smartstock.demo · liên hệ 0900000001 · dự kiến 12 chủ hàng.", "dang_ky", hn, lien_ket="#/tai-khoan-kh")
     tbao.gui(kho, "quan_tri", "Yêu cầu thanh toán mới: Sạp hoa tươi Đà Lạt", "Gói Nâng cao 3 tháng · 1.347.000 đ · nội dung CK SS DEMO0001.",
              "thanh_toan", hn, lien_ket="#/thanh-toan")
-    tbao.gui(kho, "tat_ca_kho", "Chào mừng tới SmartStock AI",
+    tbao.gui(kho, "tat_ca_kho", "Chào mừng tới Bánh Kẹo Chợ",
              "Mỗi tối hãy ghi hàng xuất / bán theo phiếu từng chủ hàng để khuyến nghị nhập hàng luôn đúng. Cần hỗ trợ, trả lời thông báo này qua Zalo nhóm vận hành.",
-             "chung", hn, nguoi_gui="Nhóm vận hành SmartStock")
+             "chung", hn, nguoi_gui="Nhóm vận hành Bánh Kẹo Chợ")
+    chuyen_yeu_cau_cu(kho)                                               # yêu cầu mẫu của chị Mai: kho trả lời được
+
+
+def chuyen_yeu_cau_cu(kho):
+    """Yêu cầu của chủ sạp gửi trước V1.3 chỉ nằm trong nhật ký: tạo bản ghi "chờ kho trả lời" để kho xử lý được. Không trùng (ma_nk)."""
+    for x in kho.tim("nhat_ky", hanh_dong="yeu_cau_chu_hang"):
+        if kho.tim_mot("yeu_cau_chu_hang", ma_nk=x["ma"]):
+            continue
+        ct = x.get("chi_tiet") or {}
+        kho.them("yeu_cau_chu_hang", {"ma": dv._ma("ych"), "ma_kho": x.get("ma_kho"), "ma_nk": x["ma"], "ma_chu_hang": x.get("ma_chu_hang"),
+                                      "loai": ct.get("loai") or "khac", "ma_mat_hang": x.get("ma_mat_hang"), "ten_mat_hang": x.get("ten_mat_hang"),
+                                      "so_luong": x.get("so_luong"), "noi_dung": ct.get("noi_dung") or "", "mo_ta": x.get("mo_ta", ""),
+                                      "nguoi_gui": x.get("ten_nguoi", ""), "luc": x.get("luc", ""), "ngay": x.get("ngay"), "trang_thai": "cho_xu_ly"})
 
 
 def nang_cap(kho):
-    """Dữ liệu lưu từ bản V1.1 (tài khoản mẫu chưa có mật khẩu): bổ sung email + mật khẩu demo. Không xoá gì."""
+    """Dữ liệu lưu từ bản cũ: bổ sung email + mật khẩu demo (V1.1), chuyển yêu cầu của chủ sạp thành bản ghi (V1.3). Không xoá gì."""
     for tk in kho.tim("tai_khoan"):
         if not tk.get("mat_khau_bam") and tk["ma"] in DINH_DANH_DEMO:
             kho.sua("tai_khoan", {"ma": tk["ma"]}, _dang_nhap_demo(tk["ma"], tk["vai_tro"]))
+    chuyen_yeu_cau_cu(kho)
 
 
 def nap_neu_trong(kho):
@@ -247,7 +270,7 @@ def lam_lai(kho):
 
 if __name__ == "__main__":
     if "--lam-lai" not in sys.argv:
-        sys.exit("Lệnh này XOÁ toàn bộ dữ liệu SmartStock rồi nạp lại dữ liệu mẫu. Thêm --lam-lai để xác nhận.")
+        sys.exit("Lệnh này XOÁ toàn bộ dữ liệu Bánh Kẹo Chợ rồi nạp lại dữ liệu mẫu. Thêm --lam-lai để xác nhận.")
     k = mo_kho()
     lam_lai(k)
     print("Đã nạp lại dữ liệu mẫu vào", k.mo_ta())

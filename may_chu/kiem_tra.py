@@ -195,7 +195,7 @@ def chay(kho, hn, viet_lai=None, nguoi="Hệ thống"):
     mau = tom_tat_mau(phat_hien, bao_cao, hn)
     tom = {"van_ban": mau, "nguon": "mau"}
     if viet_lai and phat_hien:
-        tom = viet_lai("Viết tóm tắt kiểm tra cuối ngày cho admin dịch vụ SmartStock: tối đa 6 gạch đầu dòng, việc nghiêm trọng trước, "
+        tom = viet_lai("Viết tóm tắt kiểm tra cuối ngày cho admin dịch vụ Bánh Kẹo Chợ: tối đa 6 gạch đầu dòng, việc nghiêm trọng trước, "
                        "mỗi dòng nói kho nào và nên làm gì. Không thêm điểm bất thường nào ngoài danh sách.",
                        {"phat_hien": phat_hien[:30], "bao_cao_doanh_so": bao_cao}, mau)
     dem = {m: sum(p["muc"] == m for p in phat_hien) for m in MUC}

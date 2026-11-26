@@ -1,4 +1,4 @@
-/* SmartStock AI: kiểu chung. Di động trước; từ 900px có thanh bên. Bảng màu dịu, không đen tuyền / trắng tinh. */
+/* Bánh Kẹo Chợ: kiểu chung. Di động trước; từ 900px có thanh bên. Bảng màu dịu, không đen tuyền / trắng tinh. */
 :root {
   --nen: #f3f0e8; --the: #fbfaf6; --chu: #2b2f36; --phu: #667085; --vien: #dfd9cc;
   --chinh: #2f6f6a; --chinh-dam: #245651; --chinh-nhat: #dcebe8;
@@ -124,6 +124,9 @@ svg.bd { width: 100%; height: auto; display: block; }
 .ds-demo { display: grid; gap: .4rem; }
 .ds-demo button { text-align: left; }
 .ds-demo small { display: block; color: var(--phu); }
+.ds-demo .nhan-mau { margin: .25rem 0 .1rem; white-space: normal; }
+.bang-goi-demo { font-size: .85rem; width: 100%; }
+.bang-goi-demo td, .bang-goi-demo th { padding: .3rem .4rem; vertical-align: top; text-align: left; }
 .dn-dau { text-align: center; margin-bottom: 1.2rem; }
 .dn-dau h1 { font-size: 1.9rem; color: var(--chinh-dam); }
 .cong-tac { justify-content: center; display: inline-flex; }
@@ -259,3 +262,36 @@ tr.vien-ng { border-left: 0; }
 .cham { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--ng); margin-right: .3rem; vertical-align: -.05rem; }
 .chu-giai { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .85rem; color: var(--phu); margin: .2rem 0 .6rem; }
 .nut.chon { background: var(--chinh); color: #f6f4ee; border-color: var(--chinh); }
+.quay-lai { display: inline-block; font-weight: 600; text-decoration: none; padding: .3rem 0; }
+.o-quet { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .6rem 0; }
+.o-quet input { flex: 1 1 16rem; min-width: 0; font-size: 1.05rem; }
+.o-quet .bieu-tuong { font-size: 1.4rem; color: var(--chinh); }
+.chon-quet { margin: .3rem 0 .6rem; }
+tr.vua-quet td { animation: sang-quet 1.2s ease-out; }
+@keyframes sang-quet { from { background: var(--chinh-nhat); } to { background: transparent; } }
+.lop-cam { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: grid; place-items: center; z-index: 60; padding: 1rem; }
+.hop-cam { background: var(--the); border-radius: 14px; padding: 1rem; width: min(480px, 100%); display: grid; gap: .6rem; text-align: center; }
+.hop-cam video { width: 100%; border-radius: 10px; background: #000; aspect-ratio: 4 / 3; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { tr.vua-quet td { animation: none; } }
+tr.gach td:first-child, tr.gach td:last-child { text-decoration: line-through; color: var(--phu); }
+.the-de-xuat { border-left: 4px solid var(--cam); }
+.the-de-xuat.xong { border-left-color: var(--vien); }
+.chu-do { color: var(--do); }
+.bang-doi { font-size: .85rem; margin-top: .4rem; }
+.bang-doi td, .bang-doi th { padding: .25rem .4rem; }
+.bang-cho-doi td:first-child, .bang-cho-doi th:first-child { width: 1%; white-space: nowrap; text-align: center; }
+.ban-moi { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); z-index: 70;
+  background: var(--chinh-dam); color: #fff; padding: .6rem .9rem; border-radius: 12px; display: flex; gap: .7rem; align-items: center;
+  box-shadow: 0 6px 20px rgba(0,0,0,.25); max-width: calc(100% - 2rem); }
+.ban-moi .nut { background: #fff; color: var(--chinh-dam); }
+#de_xuat.can-lam, #yeu_cau.can-lam { background: var(--cam-nen); border-radius: 14px; padding: .2rem .8rem .9rem; margin: .4rem 0 1rem; }
+.nut-hd { float: right; font-size: .85rem; font-weight: 600; text-decoration: none; border: 1px solid var(--vien); border-radius: 999px; padding: .2rem .7rem; background: var(--the); margin: .2rem 0 .4rem .5rem; }
+.nut-hd:hover, .nut-hd:focus-visible { border-color: var(--chinh); }
+.hd-lo { display: grid; grid-template-columns: minmax(14rem, 19rem) 1fr; gap: 1rem; align-items: start; }
+.hd-ds { display: grid; gap: .8rem; }
+.hd-nhom { display: grid; gap: .35rem; }
+.hd-nhom button { text-align: left; border: 1px solid var(--vien); background: var(--the); border-radius: 10px; padding: .5rem .7rem; display: grid; gap: .1rem; cursor: pointer; }
+.hd-nhom button.chon { border-color: var(--chinh); background: var(--chinh-nhat); }
+.hd-noi { position: sticky; top: 1rem; }
+@media (max-width: 760px) { .hd-lo { grid-template-columns: 1fr; } .hd-noi { position: static; } .nut-hd { float: none; display: inline-block; margin-left: 0; } }
+.hd-nhom .nhan-nhom { font-size: .75rem; text-transform: uppercase; letter-spacing: .6px; color: var(--phu); margin-top: .2rem; }

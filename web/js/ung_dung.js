@@ -12,6 +12,8 @@ import * as tro_ly from "./tro_ly.js";
 import * as quan_tri from "./quan_tri.js";
 import * as lich_su from "./lich_su.js";
 import * as chuong from "./chuong.js";
+import { ve_trang_mat_hang } from "./chi_tiet.js";
+import { huong_dan_cua_man_hinh } from "./huong_dan_noi_dung.js";
 
 // Mỗi mục: [mã trang, tên, số bước hoặc biểu tượng, hàm vẽ, tính năng cần có trong gói (nếu có)]
 export const MENU = {
@@ -23,13 +25,14 @@ export const MENU = {
       ["khuyen-nghi", "Khuyến nghị đặt hàng", 4, chu_kho.ve_khuyen_nghi],
       ["don", "Đơn hàng", 5, chu_kho.ve_don, "don_hang"],
     ] },
-    { nhom: "Công cụ", muc: [["anh", "Chụp ảnh nhận diện", "📷", chu_kho.ve_anh, "ai"], ["lich-su", "Lịch sử giao dịch", "🕘", lich_su.ve]] },
+    { nhom: "Công cụ", muc: [["lich-su", "Lịch sử giao dịch", "🕘", lich_su.ve]] },
     { nhom: "Tài khoản", muc: [["goi", "Gói dịch vụ", "★", tai_khoan.ve_goi], ["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
     { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn & sơ đồ", "?", huong_dan.ve]] },
   ],
   chu_hang: [
     { nhom: "Hàng gửi kho", muc: [["hang-cua-toi", "Hàng của tôi", 1, cac_ben.ve_chu_hang], ["lich-su", "Lịch sử hàng của tôi", 2, lich_su.ve]] },
     { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
+    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn sử dụng", "?", huong_dan.ve]] },
   ],
   quan_tri: [
     { nhom: "Quản lý tổng", muc: [["tong-quan", "Tổng quan thu nhập", 1, quan_tri.ve_tong_quan], ["kiem-tra", "Kiểm tra cuối ngày", 2, quan_tri.ve_kiem_tra],
@@ -38,7 +41,13 @@ export const MENU = {
       ["thanh-toan", "Thanh toán & liên hệ", 6, cac_ben.ve_thanh_toan], ["thong-bao", "Gửi thông báo", 7, quan_tri.ve_thong_bao_qt],
       ["lich-su", "Lịch sử giao dịch", 8, lich_su.ve]] },
     { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
+    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn sử dụng", "?", huong_dan.ve]] },
   ],
+};
+// Trang không có trong menu: [mã trang, mục menu được tô sáng, hàm vẽ(el, tham số)]
+const TRANG_AN = {
+  chu_kho: [["mat-hang", "hang", ve_trang_mat_hang]],
+  chu_hang: [["mat-hang", "hang-cua-toi", ve_trang_mat_hang]],
 };
 const TRANG_DAU = { chu_kho: "kho", chu_hang: "hang-cua-toi", quan_tri: "tong-quan" };
 const CONG_KHAI = ["dang-nhap", "dang-ky", "quan-tri", "bang-gia", ""];
@@ -56,6 +65,7 @@ function sau_khi_vao(trang) {
 
 async function ve() {
   dong_ngan();                                                          // chuyển màn hình thì đóng ngăn kéo đang mở (chuông, chi tiết)
+  document.title = "Bánh Kẹo Chợ";
   const [, trang = "", tham_so] = location.hash.split("/");
   if (trang === "ncc" && tham_so) { tro_ly.go(); return cac_ben.ve_nha_cung_cap(goc, tham_so); }
   if (tt.token && !tt.toi) {
@@ -75,20 +85,24 @@ async function ve() {
     return tai_khoan.ve_cho_duyet(goc, dang_xuat);
   }
   const menu = MENU[tt.toi.vai_tro];
-  const muc = menu.flatMap((n) => n.muc).find((m) => m[0] === trang);
+  const an = (TRANG_AN[tt.toi.vai_tro] || []).find((m) => m[0] === trang && tham_so);
+  const muc = an ? [an[1], "", "", (el) => an[2](el, decodeURIComponent(tham_so))] : menu.flatMap((n) => n.muc).find((m) => m[0] === trang);
+  if (!an) tt.quay_lai = location.hash;                                   // trang chi tiết có nút "Quay lại" về đây
   if (!muc) return di_toi(trang === "bang-gia" && tt.toi.vai_tro === "chu_kho" ? "goi" : TRANG_DAU[tt.toi.vai_tro]);
   if (CONG_KHAI.includes(trang)) return di_toi(TRANG_DAU[tt.toi.vai_tro]);
   const kho = tt.toi.kho, goi_kho = tt.toi.goi, tinh_nang = goi_kho?.tinh_nang || [];
   const canh_bao_goi = kho && tt.toi.vai_tro === "chu_kho" && kho.con_ngay <= 14
     ? `<div class="bao ${kho.con_ngay < 0 ? "loi" : "canh"}">Gói ${e(kho.ten_goi)} ${kho.con_ngay < 0 ? "đã hết hạn" : "sẽ hết hạn"} ngày ${ngay(kho.ngay_het_han)}${kho.con_ngay < 0 ? ": bạn vẫn xem được số liệu nhưng chưa ghi thêm được" : ""}. <a href="#/goi">Gia hạn ở trang Gói dịch vụ →</a></div>`
     : kho && tt.toi.vai_tro === "chu_hang" && kho.con_ngay < 0 ? `<div class="bao canh">Gói dịch vụ của kho đã hết hạn: số liệu có thể chưa được cập nhật.</div>` : "";
+  const hd = huong_dan_cua_man_hinh(tt.toi.vai_tro, an ? trang : muc[0]);              // trang chi tiết: hướng dẫn của chính nó
+  const nut_hd = hd ? `<a class="nut-hd" href="#/huong-dan/${e(hd.ma)}" title="Hướng dẫn: ${e(hd.ten)}">? Cách dùng màn hình này</a>` : "";
   goc.innerHTML = `<div class="khung">
-    <header class="dau ${tt.toi.vai_tro === "quan_tri" ? "dau-qt" : ""}"><span class="ten">SmartStock AI</span><span class="vai">${e(tt.toi.ten_vai_tro)}</span><span class="gian"></span>
+    <header class="dau ${tt.toi.vai_tro === "quan_tri" ? "dau-qt" : ""}"><span class="ten">Bánh Kẹo Chợ</span><span class="vai">${e(tt.toi.ten_vai_tro)}</span><span class="gian"></span>
       <span class="ai">${e(tt.toi.ten)}${kho ? `<br><small>${e(kho.ten)} · gói ${e(kho.ten_goi)}</small>` : ""}</span>
       <button id="chuong" class="nut-chuong" aria-label="Thông báo">🔔<span class="dem-chuong" hidden></span></button><button id="dang_xuat">Đăng xuất</button></header>
     <div class="giua"><nav class="menu" aria-label="Màn hình">${menu.map((n) => `<span class="nhan-nhom">${e(n.nhom)}</span>` + n.muc.map((m) =>
-      `<a href="#/${m[0]}" data-trang="${m[0]}" class="${m[0] === trang ? "chon" : ""} ${m[4] && !tinh_nang.includes(m[4]) ? "khoa" : ""}"><span class="buoc">${m[2]}</span>${e(m[1])}${m[4] && !tinh_nang.includes(m[4]) ? ` <span class="o-khoa" title="Không có trong gói hiện tại">🔒</span>` : ""}</a>`).join("")).join("")}</nav>
-    <main class="than" id="than">${canh_bao_goi}<div id="noi_dung"><p class="phu">Đang tải…</p></div></main></div></div>`;
+      `<a href="#/${m[0]}" data-trang="${m[0]}" class="${m[0] === muc[0] ? "chon" : ""} ${m[4] && !tinh_nang.includes(m[4]) ? "khoa" : ""}"><span class="buoc">${m[2]}</span>${e(m[1])}${m[4] && !tinh_nang.includes(m[4]) ? ` <span class="o-khoa" title="Không có trong gói hiện tại">🔒</span>` : ""}</a>`).join("")).join("")}</nav>
+    <main class="than" id="than">${canh_bao_goi}${nut_hd}<div id="noi_dung"><p class="phu">Đang tải…</p></div></main></div></div>`;
   document.getElementById("dang_xuat").onclick = dang_xuat;
   chuong.gan(document.getElementById("chuong"));
   tro_ly.gan(tt.toi);

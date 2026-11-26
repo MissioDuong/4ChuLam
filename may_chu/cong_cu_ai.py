@@ -47,8 +47,26 @@ def _gon(r):
     return {k: r.get(k) for k in giu if k in r}
 
 
-def _de_xuat(loai, mo_ta, phuong_thuc, duong, than=None):
-    return {"de_xuat": {"loai": loai, "mo_ta": mo_ta, "goi": {"phuong_thuc": phuong_thuc, "duong": duong, "than": than or {}}}}
+def _de_xuat(loai, mo_ta, phuong_thuc, duong, than=None, thay_doi=None):
+    """Thẻ đề xuất: chưa ghi gì. thay_doi = [{o_dau, muc, cu, moi}]: giao diện hiện bảng "Ở đâu · Mục · Cũ → Mới" trước nút Xác nhận."""
+    return {"de_xuat": {"loai": loai, "mo_ta": mo_ta, "thay_doi": thay_doi or [],
+                        "goi": {"phuong_thuc": phuong_thuc, "duong": duong, "than": than or {}}}}
+
+
+TRUONG_SUA = {"gia_von": "Giá vốn (đ)", "gia_ban": "Giá bán (đ)", "han_dung_ngay": "Hạn dùng (ngày)", "quy_cach": "Quy cách",
+              "don_vi": "Đơn vị", "ma_vach": "Mã vạch", "ma_chu_hang": "Chủ hàng", "ma_ncc": "Nhà cung cấp", "muc_phuc_vu": "Mức yên tâm"}
+
+
+def _hien(k, v, ten_ch, ten_ncc):
+    if v in (None, ""):
+        return "trống"
+    if k == "ma_chu_hang":
+        return ten_ch.get(v, v)
+    if k == "ma_ncc":
+        return ten_ncc.get(v, v)
+    if k == "muc_phuc_vu":
+        return f"{float(v) * 100:g}%"
+    return dv._so_gon(v) if isinstance(v, (int, float)) and k in ("gia_von", "gia_ban") else v
 
 
 # ------------------------------------------------------------------ câu mẫu (không cần AI)
@@ -85,7 +103,7 @@ def tin_nhac_gia_han_mau(k):
     het = pd.Timestamp(k["ngay_het_han"]).strftime("%d/%m/%Y")
     co_ban, nang_cao = gdv.GOI["co_ban"]["gia_thang"], gdv.GOI["nang_cao"]["gia_thang"]
     return (f"Chào {k.get('chu') or 'anh/chị'}, gói {k['ten_goi']} của {k['ten']} {'đã hết hạn' if k['con_ngay'] < 0 else 'sẽ hết hạn'} "
-            f"ngày {het}. Để tiếp tục nhận gợi ý đặt hàng mỗi ngày, anh/chị vào SmartStock › Gói dịch vụ để gia hạn "
+            f"ngày {het}. Để tiếp tục nhận gợi ý đặt hàng mỗi ngày, anh/chị vào Bánh Kẹo Chợ › Gói dịch vụ để gia hạn "
             f"(Cơ bản {dv._so_gon(co_ban)} đ/tháng, Nâng cao {dv._so_gon(nang_cao)} đ/tháng; trả 12 tháng chỉ tính 10 tháng). "
             "Cần hỗ trợ anh/chị cứ nhắn lại. Cảm ơn anh/chị!")
 
@@ -143,7 +161,8 @@ class CongCuKho:
         def gon(d):
             return {"nha_cung_cap": d["ten_ncc"], "trang_thai": d["ten_trang_thai"], "ngay_dat": d.get("ngay_dat"),
                     "ngay_giao_du_kien": d.get("ngay_giao_du_kien"), "tre_hen": d.get("tre_hen"), "tong_tien": d.get("tong_tien"),
-                    "dong": [{"ten": x["ten"], "so_luong": x["so_luong"], "don_vi": x.get("don_vi")} for x in d["dong"]]}
+                    "dong": [{"ten": x["ten"], "so_luong": x["so_luong"], "don_vi": x.get("don_vi"), "chu_hang": x.get("ten_chu_hang"),
+                              "duyet": x.get("ten_duyet")} for x in d["dong"]]}
         return {"don_nhap": [gon(d) for d in self.don if d["trang_thai"] == "nhap"],
                 "dang_ve": [gon(d) for d in self.don if d["trang_thai"] in dv.DON_DANG_VE],
                 "gan_day": [gon(d) for d in self.don if d["trang_thai"] in ("da_ve", "huy")][:5]}
@@ -183,10 +202,124 @@ class CongCuKho:
         return _de_xuat("tao_don_nhap", f"Gộp {len(can)} mặt hàng nên đặt thành {so_ncc} đơn nháp (mỗi nhà cung cấp một đơn); "
                                         "đơn nháp cũ được làm mới", "POST", "/don-hang/tao-nhap")
 
+    def de_xuat_gui_duyet(self):
+        cho = [x for d in self.don if d["trang_thai"] == "nhap" for x in d["dong"] if x.get("duyet") == "chua_gui"]
+        if not cho:
+            raise dv.LoiNhap("Không có dòng hàng nào của chủ sạp đang chờ gửi duyệt.")
+        so_ch = len({x.get("ma_chu_hang") for x in cho})
+        return _de_xuat("gui_duyet", f"Gửi {so_ch} chủ sạp duyệt {len(cho)} dòng đề xuất nhập hàng của họ (chủ sạp nhận ở chuông thông báo)",
+                        "POST", "/don-hang/gui-duyet")
+
     def de_xuat_dat_don(self, nha_cung_cap):
         d = self._don_cua(nha_cung_cap, ("nhap",), "đơn nháp")
-        return _de_xuat("dat_don", f"Xác nhận đặt đơn nháp gửi {d['ten_ncc']} ({len(d['dong'])} mặt hàng, "
-                                   f"{dv._so_gon(d['tong_tien'])} đ). Từ lúc đó hàng được tính là đang về", "POST", f"/don-hang/{d['ma']}/dat")
+        duoc = [x for x in d["dong"] if x.get("duyet") in ("kho", "dong_y")]
+        if not duoc:
+            raise dv.LoiNhap(f"Đơn nháp gửi {d['ten_ncc']} chưa có dòng nào đặt được: hàng của chủ sạp cần chủ sạp đồng ý trước.")
+        cho = len([x for x in d["dong"] if x.get("duyet") in ("chua_gui", "cho_duyet")])
+        return _de_xuat("dat_don", f"Đặt {len(duoc)} dòng hàng gửi {d['ten_ncc']} (hàng của kho và hàng chủ sạp đã đồng ý)"
+                                   + (f"; {cho} dòng chưa được duyệt ở lại đơn nháp" if cho else "") + ". Từ lúc đó hàng được tính là đang về",
+                        "POST", f"/don-hang/{d['ma']}/dat")
+
+    # --- đề xuất sửa dữ liệu (luôn kèm bảng cũ → mới, người dùng bấm Xác nhận mới ghi)
+    def _ten_dm(self):
+        return {c["ma"]: c["ten"] for c in self.pv.tim("chu_hang")}, {n["ma"]: n["ten"] for n in self.pv.tim("nha_cung_cap")}
+
+    def _gia_tri_mat_hang(self, ts):
+        d = {k: v for k, v in ts.items() if k in ("gia_von", "gia_ban", "han_dung_ngay", "quy_cach", "don_vi", "ma_vach") and v not in (None, "")}
+        if ts.get("chu_hang"):
+            d["ma_chu_hang"] = tim_theo_ten(self.pv.tim("chu_hang"), ts["chu_hang"], "chủ hàng")["ma"]
+        if ts.get("nha_cung_cap"):
+            d["ma_ncc"] = tim_theo_ten(self.pv.tim("nha_cung_cap"), ts["nha_cung_cap"], "nhà cung cấp")["ma"]
+        if ts.get("muc_yen_tam") not in (None, ""):
+            x = float(ts["muc_yen_tam"])
+            d["muc_phuc_vu"] = x / 100 if x > 1 else x
+        return d
+
+    def de_xuat_sua_mat_hang(self, mat_hang, gia_von=None, gia_ban=None, han_dung_ngay=None, quy_cach=None, don_vi=None, ma_vach=None,
+                             chu_hang=None, nha_cung_cap=None, muc_yen_tam=None):
+        m = tim_theo_ten(self.pv.tim("mat_hang"), mat_hang, "mặt hàng")
+        d = self._gia_tri_mat_hang(dict(gia_von=gia_von, gia_ban=gia_ban, han_dung_ngay=han_dung_ngay, quy_cach=quy_cach, don_vi=don_vi,
+                                        ma_vach=ma_vach, chu_hang=chu_hang, nha_cung_cap=nha_cung_cap, muc_yen_tam=muc_yen_tam))
+        moi = dv._mat_hang_hop_le(self.pv, d, m)                    # cùng luật với màn hình: sai thì báo lỗi, không tạo thẻ
+        ten_ch, ten_ncc = self._ten_dm()
+        bang = [{"o_dau": f"Nhập liệu › Mặt hàng › {m['ten']}", "muc": TRUONG_SUA[k], "cu": _hien(k, m.get(k), ten_ch, ten_ncc),
+                 "moi": _hien(k, moi[k], ten_ch, ten_ncc)} for k in d if moi.get(k) != m.get(k)]
+        if not bang:
+            raise dv.LoiNhap(f"Thông số của '{m['ten']}' đã đúng như vậy, không có gì để sửa.")
+        return _de_xuat("sua_mat_hang", f"Sửa {len(bang)} thông số của '{m['ten']}'. Khuyến nghị đặt hàng được tính lại sau khi ghi",
+                        "PUT", f"/mat-hang/{m['ma']}", d, bang)
+
+    def de_xuat_them_mat_hang(self, ten, chu_hang, nha_cung_cap, gia_von, gia_ban=None, han_dung_ngay=None, quy_cach=None, don_vi=None,
+                              ma_vach=None):
+        d = dict(self._gia_tri_mat_hang(dict(gia_von=gia_von, gia_ban=gia_ban, han_dung_ngay=han_dung_ngay, quy_cach=quy_cach, don_vi=don_vi,
+                                             ma_vach=ma_vach, chu_hang=chu_hang, nha_cung_cap=nha_cung_cap)), ten=str(ten or "").strip())
+        if any(dv.loi._bo_dau(x["ten"]) == dv.loi._bo_dau(d["ten"]) for x in self.pv.tim("mat_hang")):
+            raise dv.LoiNhap(f"Đã có mặt hàng tên '{d['ten']}'. Muốn sửa thì dùng đề xuất sửa mặt hàng.")
+        moi = dv._mat_hang_hop_le(self.pv, d)
+        ten_ch, ten_ncc = self._ten_dm()
+        bang = [{"o_dau": "Nhập liệu › Mặt hàng (thêm mới)", "muc": "Tên", "cu": "chưa có", "moi": moi["ten"]}] + [
+            {"o_dau": "Nhập liệu › Mặt hàng (thêm mới)", "muc": TRUONG_SUA[k], "cu": "chưa có", "moi": _hien(k, moi[k], ten_ch, ten_ncc)}
+            for k in ("ma_chu_hang", "ma_ncc", "don_vi", "gia_von", "gia_ban", "han_dung_ngay", "quy_cach", "ma_vach") if moi.get(k) not in (None, "")]
+        return _de_xuat("them_mat_hang", f"Thêm mặt hàng mới '{moi['ten']}'", "POST", "/mat-hang", d, bang)
+
+    def de_xuat_sua_so_ban(self, mat_hang, ngay, so_luong, het_hang=None):
+        m = tim_theo_ten(self.pv.tim("mat_hang"), mat_hang, "mặt hàng")
+        ng = dv.doc_ngay(ngay, "Ngày")
+        if ng > self.hn:
+            raise dv.LoiNhap("Không sửa số bán cho ngày chưa tới.")
+        k = dv.chuoi_ngay(ng)
+        sl = dv._so(so_luong, f"Số bán của {m['ten']}", 0)
+        doc = dv._so_ban_doc(self.pv, m["ma"])
+        cu = doc["chuoi"].get(k)
+        het = (k in doc["het_hang"]) if het_hang is None else bool(het_hang)
+        if cu is not None and abs(float(cu) - sl) < 1e-9 and het == (k in doc["het_hang"]):
+            raise dv.LoiNhap(f"Sổ bán ngày {dv.ngay_vn(k)} của '{m['ten']}' đã là {dv._so_gon(sl)}, không có gì để sửa.")
+        ton = sum(b["so_luong"] for b in dv.lo_cua(self.pv, m["ma"]))
+        chenh = sl - float(cu or 0)
+        bang = [{"o_dau": f"Sổ bán › {m['ten']} › ngày {ng:%d/%m/%Y}", "muc": "Số xuất / bán",
+                 "cu": "chưa ghi" if cu is None else dv._so_gon(cu), "moi": dv._so_gon(sl)}]
+        if het != (k in doc["het_hang"]):
+            bang.append({"o_dau": f"Sổ bán › {m['ten']} › ngày {ng:%d/%m/%Y}", "muc": "Hôm đó hết hàng", "cu": "có" if not het else "không",
+                         "moi": "có" if het else "không"})
+        if abs(chenh) > 1e-9:
+            bang.append({"o_dau": f"Tồn kho theo lô › {m['ten']}", "muc": "Tồn trong sổ (trừ phần chênh, lô gần hết hạn trước)",
+                         "cu": dv._so_gon(ton), "moi": dv._so_gon(max(0.0, ton - chenh))})
+        return _de_xuat("sua_so_ban", f"Sửa sổ bán '{m['ten']}' ngày {dv.ngay_vn(k)}", "POST", "/so-ban",
+                        {"ngay": k, "dong": [{"ma": m["ma"], "so_luong": sl, "het_hang": het}], "tru_ton": True}, bang)
+
+    def de_xuat_sua_lo(self, mat_hang, so_luong, han_su_dung=None):
+        m = tim_theo_ten(self.pv.tim("mat_hang"), mat_hang, "mặt hàng")
+        lo = dv.lo_cua(self.pv, m["ma"])
+        if han_su_dung:
+            k = dv.chuoi_ngay(dv.doc_ngay(han_su_dung, "Hạn sử dụng"))
+            lo = [b for b in lo if b["han_su_dung"] == k]
+        if not lo:
+            raise dv.LoiNhap(f"Không thấy lô nào của '{m['ten']}'" + (" có hạn đó." if han_su_dung else ". Thêm lô ở Nhập liệu › Tồn kho theo lô."))
+        if len(lo) > 1:
+            raise dv.LoiNhap(f"'{m['ten']}' có {len(lo)} lô: " + "; ".join(f"hạn {dv.ngay_vn(b['han_su_dung'])}/{b['han_su_dung'][:4]} còn "
+                                                                             f"{dv._so_gon(b['so_luong'])}" for b in lo) + ". Hỏi người dùng lô nào.")
+        b, sl = lo[0], dv._so(so_luong, "Số lượng đếm được", 0)
+        bang = [{"o_dau": f"Tồn kho theo lô › {m['ten']} › lô hạn {pd.Timestamp(b['han_su_dung']):%d/%m/%Y}", "muc": "Số lượng",
+                 "cu": dv._so_gon(b["so_luong"]), "moi": dv._so_gon(sl) if sl > 0 else "0 (xoá lô)"}]
+        return _de_xuat("sua_lo", f"Sửa số đếm lô '{m['ten']}' hạn {dv.ngay_vn(b['han_su_dung'])}", "PUT", f"/lo-hang/{b['ma']}",
+                        {"so_luong": sl}, bang)
+
+    def de_xuat_gop_mat_hang(self, giu, bo):
+        ds = self.pv.tim("mat_hang")
+        a, b = tim_theo_ten(ds, giu, "mặt hàng giữ lại"), tim_theo_ten(ds, bo, "mặt hàng gộp vào")
+        if a["ma"] == b["ma"]:
+            raise dv.LoiNhap("Hai tên này là cùng một mặt hàng.")
+        if a.get("ma_chu_hang") != b.get("ma_chu_hang"):
+            raise dv.LoiNhap("Hai mặt hàng thuộc hai chủ hàng khác nhau nên không gộp được.")
+        sa, sb = dv._so_ban_doc(self.pv, a["ma"])["chuoi"], dv._so_ban_doc(self.pv, b["ma"])["chuoi"]
+        la, lb = dv.lo_cua(self.pv, a["ma"]), dv.lo_cua(self.pv, b["ma"])
+        bang = [{"o_dau": f"Sổ bán › {a['ten']}", "muc": "Số ngày có số bán", "cu": f"{len(sa)} (và {len(sb)} ngày của '{b['ten']}')",
+                 "moi": f"{len(set(sa) | set(sb))} (ngày trùng thì cộng lại)"},
+                {"o_dau": f"Tồn kho theo lô › {a['ten']}", "muc": "Tồn / số lô", "cu": f"{dv._so_gon(sum(x['so_luong'] for x in la))} / {len(la)} lô",
+                 "moi": f"{dv._so_gon(sum(x['so_luong'] for x in la + lb))} / {len(la) + len(lb)} lô"},
+                {"o_dau": f"Nhập liệu › Mặt hàng › {b['ten']}", "muc": "Mặt hàng", "cu": "còn", "moi": f"xoá, số liệu chuyển sang '{a['ten']}'"}]
+        return _de_xuat("gop_mat_hang", f"Gộp '{b['ten']}' vào '{a['ten']}' (hai tên cho cùng một thứ). Không hoàn tác được",
+                        "POST", f"/mat-hang/{a['ma']}/gop", {"ma_bo": b["ma"]}, bang)
 
     def de_xuat_nhan_hang(self, nha_cung_cap, ngay_ve=None):
         d = self._don_cua(nha_cung_cap, dv.DON_DANG_VE, "đơn đang về")

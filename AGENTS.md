@@ -1,6 +1,6 @@
 # AGENTS.md: đọc file này TRƯỚC mỗi lần chỉnh sửa hoặc chạy test
 
-**SmartStock AI** gợi ý nhập hàng cho **kho dịch vụ giữ hàng của nhiều tiểu thương** (hàng có hạn dùng, có mùa vụ): *còn bao
+**Bánh Kẹo Chợ** gợi ý nhập hàng cho **kho dịch vụ giữ hàng của nhiều tiểu thương** (hàng có hạn dùng, có mùa vụ): *còn bao
 nhiêu, có cần đặt không, đặt bao nhiêu, muộn nhất ngày nào*. Dự án gồm:
 
 - **Ứng dụng web** (sản phẩm): FastAPI `may_chu/` + giao diện `web/`, nhiều vai trò, lưu MongoDB. Xem **mục 1**.
@@ -50,7 +50,11 @@ flowchart TD
     DV --> KDL["kho_du_lieu.py<br/>PhamVi(ma_kho) → MongoDB / file"]
     DM["du_lieu_mau.py"] --> DV
   end
-  API --> ND["tro_ly_ai/nhan_dien.py<br/>ảnh, giải thích"]
+  API --> ND["tro_ly_ai/giai_thich.py<br/>giải thích bằng lời"]
+  API --> NF["nhap_file.py<br/>file Excel mẫu, xem trước, làm theo kế hoạch AI"]
+  NF --> DV
+  API --> SX["tro_ly_ai/sap_xep_file.py<br/>AI đọc cấu trúc file, chỉ trả kế hoạch"]
+  SX --> TL
   API --> TLW["tro_ly_ai/tro_ly_web.py<br/>chat có công cụ, viết lại văn bản"]
   TLW --> TL
   NC["nghien_cuu/pipeline.py<br/>mô phỏng cho bài thi"] --> LOI
@@ -87,7 +91,8 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> nhap: tao_don_nhap (gộp theo nhà cung cấp)
-  nhap --> da_dat: dat_don (chủ kho xác nhận, sinh liên kết)
+  nhap --> nhap: gui_duyet / chủ sạp trả lời / kho ghi thay (từng dòng)
+  nhap --> da_dat: dat_don (chỉ dòng của kho + dòng chủ sạp đồng ý; dòng chưa trả lời sang đơn nháp mới)
   da_dat --> ncc_xac_nhan: ncc_xac_nhan (qua liên kết, báo ngày giao)
   da_dat --> da_ve: nhan_don
   ncc_xac_nhan --> da_ve: nhan_don (tạo lô, ghi ngày về → lead time)
@@ -95,7 +100,8 @@ stateDiagram-v2
   da_dat --> huy
   ncc_xac_nhan --> huy
 ```
-Đơn ở `da_dat` / `ncc_xac_nhan` được tính là **hàng đang về**.
+Đơn ở `da_dat` / `ncc_xac_nhan` được tính là **hàng đang về**. Mỗi dòng của đơn nháp có `duyet`: `kho` (hàng của chủ kho) · `chua_gui` ·
+`cho_duyet` · `dong_y` · `khong_dat` (`dich_vu.TEN_DUYET`). Gộp lại đơn nháp giữ nguyên các dòng đã gửi chủ sạp.
 
 ### 1.4 Muốn sửa X thì vào đâu
 
@@ -104,7 +110,8 @@ stateDiagram-v2
 | Thêm / đổi màn hình, thứ tự menu của một vai trò | `web/js/ung_dung.js` (`MENU`, `TRANG_DAU`) + hàm `ve_*` trong `chu_kho.js` / `cac_ben.js` / `quan_tri.js` |
 | Thẻ "3 câu hỏi", định dạng số / ngày, thông báo, ngăn kéo | `web/js/nen_tang.js` |
 | Câu chữ tình trạng / việc nên làm / lý do / rủi ro | `may_chu/dich_vu.py` (`_loi_noi`) |
-| Nội dung hướng dẫn và các sơ đồ trong app | `web/js/huong_dan.js` (hằng `BUOC`, `LAN`, `TINH`, `TANG` ở đầu file) |
+| Hướng dẫn sử dụng từng tính năng của từng bên (kho, chủ sạp, admin, nhà cung cấp), nút "? Cách dùng màn hình này" | `web/js/huong_dan_noi_dung.js` (`HUONG_DAN`, `huong_dan_cua_man_hinh`) · nút gắn ở `ung_dung.js` (`nut_hd`) |
+| Sơ đồ trong trang hướng dẫn: luồng giữa các bên, app tính thế nào, sơ đồ mã nguồn | `web/js/huong_dan.js` (hằng `LAN`, `TINH`, `TANG`) |
 | Màu, cỡ chữ, bố cục | `web/kieu.css` (biến ở `:root`) |
 | Công thức SS / ROP / Q* / ngày đặt muộn nhất, what-if CSL, đo CSL thực tế | `tinh_toan/khuyen_nghi.py` |
 | Mô hình dự báo, so sánh WAPE, phương sai | `tinh_toan/du_bao_ai.py` |
@@ -116,7 +123,7 @@ stateDiagram-v2
 | Trang đăng nhập / đăng ký / bảng giá / gói dịch vụ / đổi mật khẩu | `web/js/tai_khoan.js` |
 | Giá, tính năng của từng gói, giới hạn mặt hàng / chủ hàng, lượt AI, ngày dùng thử | `may_chu/goi_dich_vu.py` (`GOI`, `TINH_NANG`, `NGAY_DUNG_THU`, `CHI_PHI_LUOT_AI`) |
 | Cách đếm "chủ hàng đang gửi", kiểm giới hạn khi thêm / sửa mặt hàng | `goi_dich_vu.py` (`chu_hang_dang_gui`, `kiem_them_mat_hang`) |
-| Đếm và chặn lượt AI | `goi_dich_vu.py` (`luot_ai`, `tieu_luot_ai`) · `ung_dung.py` (`_tieu_luot_ai`, gọi ở chat, nhận diện, giải thích, bản tin, soạn tin) |
+| Đếm và chặn lượt AI | `goi_dich_vu.py` (`luot_ai`, `tieu_luot_ai`) · `ung_dung.py` (`_tieu_luot_ai`, gọi ở chat, giải thích, bản tin, soạn tin, AI sắp xếp file) |
 | Trang admin Tổng quan thu nhập, Dữ liệu kho & chủ hàng | `goi_dich_vu.py` (`bao_cao_tong`, `du_lieu_khach`) · `web/js/quan_tri.js` |
 | Duyệt / từ chối / khoá tài khoản bên mua, thông tin admin thấy | `may_chu/phe_duyet.py` · chặn kho chưa duyệt ở `ung_dung.tai_khoan` (`tai_khoan_tho` cho /toi, thông báo) · `quan_tri.js` (`ve_tai_khoan_kh`) · `tai_khoan.js` (`ve_cho_duyet`) |
 | Nhật ký giao dịch: thêm việc mới cần ghi, ai xem được dòng nào | `may_chu/nhat_ky.py` (`TEN_HANH_DONG`, `NHOM`, `xem`) · gọi `_nk(...)` ngay sau thao tác trong `ung_dung.py` · `web/js/lich_su.js`. Không thêm hàm sửa / xoá nhật ký |
@@ -129,7 +136,14 @@ stateDiagram-v2
 | Câu mẫu khi không có AI: bản tin, tin đặt hàng, tin nhắc gia hạn | `may_chu/cong_cu_ai.py` (`ban_tin_mau`, `tin_dat_hang_mau`, `tin_nhac_gia_han_mau`) |
 | Nơi lưu, thêm bảng dữ liệu | `may_chu/kho_du_lieu.py` · tên bảng trong `du_lieu_mau.BANG` |
 | Dữ liệu mẫu, tài khoản mẫu + mật khẩu demo, nâng cấp dữ liệu V1.1 | `may_chu/du_lieu_mau.py` (`DINH_DANH_DEMO`, `MAT_KHAU_DEMO`, `nang_cap`) |
-| Nhận diện ảnh: lời dặn, ngưỡng tự tin | `tro_ly_ai/nhan_dien.py` (`LOI_DAN`, `NGUONG_*`) |
+| File Excel mẫu (sheet, cột), đọc file theo mẫu, bản xem trước, luật ghi (doanh số nối vào sổ, tồn kho là số đếm lại) | `may_chu/nhap_file.py` (`TEN_SHEET`, `COT`, `tao_file_mau`, `xem_truoc`, `nhap`) · giao diện `tab_tep`, `ve_xem_truoc` trong `web/js/chu_kho.js` |
+| AI sắp xếp file lộn xộn: lời dặn AI; kiểm kế hoạch; đổi số / ngày / tên, bỏ dòng, ghi từng chỗ đổi | `tro_ly_ai/sap_xep_file.py` (`LOI_DAN`, `lap_ke_hoach`) · `may_chu/nhap_file.py` (`tom_tat_file`, `kiem_ke_hoach`, `ap_ke_hoach`, `xem_ke_hoach`) · `ve_ai` trong `chu_kho.js` |
+| Mã vạch: kiểm tra, trùng mã, tra cứu; ô quét (máy quét cầm tay, camera) | `may_chu/dich_vu.py` (`chuan_ma_vach`, `_ma_vach_hop_le`, `tim_ma_vach`) · `/api/ma-vach/{mã}` · `web/js/ma_vach.js` |
+| Chủ sạp duyệt đơn: trạng thái từng dòng, gửi duyệt, trả lời, ghi thay, đặt chỉ dòng đã đồng ý | `may_chu/dich_vu.py` (`TEN_DUYET`, `tao_don_nhap`, `gui_duyet`, `quyet_dinh_dong`, `de_xuat_cho_chu_hang`, `dat_don`) · `ung_dung.py` (`/api/don-hang/gui-duyet`, `/api/don-hang/{mã}/ghi-thay`, `/api/de-xuat-dat`) · `ve_don` (`chu_kho.js`), `ve_de_xuat` (`cac_ben.js`) |
+| Yêu cầu của chủ sạp gửi kho và câu trả lời của kho (nhận đặt vào đơn nháp, không đặt, đã xử lý) | `may_chu/dich_vu.py` (`LOAI_YEU_CAU`, `ds_yeu_cau`, `nhan_yeu_cau`, `tra_loi_yeu_cau`) · `ung_dung.py` (`/api/yeu-cau-chu-hang`, `/api/yeu-cau`) · bảng `yeu_cau_chu_hang` · `ve_yeu_cau` (`chu_kho.js`) · bảng "Yêu cầu đã gửi" (`cac_ben.js`) |
+| Nút xử lý mặt hàng cần làm (ghi số bán thiếu, nhận hàng, đếm lại, thêm vào đơn nháp, báo hàng sắp hết hạn) | `may_chu/dich_vu.py` (`_viec_xu_ly`, `them_vao_don_nhap`, `lo_sap_het_han`) · `ung_dung.py` (`/api/don-hang/them-dong`, `/api/mat-hang/{mã}/bao-het-han`) · `web/js/xu_ly.js` |
+| Trang chi tiết mặt hàng `#/mat-hang/<mã>` (trang không có trong menu) | `web/js/chi_tiet.js` (`ve_trang_mat_hang`, `gan_chi_tiet`) · `TRANG_AN` trong `web/js/ung_dung.js` |
+| Trợ lý AI đề xuất sửa dữ liệu (bảng cũ → mới), gộp mặt hàng trùng | `may_chu/cong_cu_ai.py` (`de_xuat_sua_mat_hang`, `de_xuat_them_mat_hang`, `de_xuat_sua_so_ban`, `de_xuat_sua_lo`, `de_xuat_gop_mat_hang`) · `dich_vu.gop_mat_hang` · thẻ trong `web/js/tro_ly.js` |
 
 ### 1.5 Quy tắc của bản web
 
@@ -139,24 +153,32 @@ stateDiagram-v2
   (`xac_thuc`: đăng nhập, đăng ký, kiểm tra mã mời), quản trị (`goi_dich_vu`: khách, gia hạn, thanh toán, liên hệ, báo cáo thu nhập,
   dữ liệu kho & chủ hàng — chỉ thông tin gói, tiền dịch vụ và SỐ ĐẾM / mức hoạt động), `phe_duyet`, `thong_bao`, `nhat_ky`,
   `kiem_tra` (admin xem mọi kho để duyệt, báo và kiểm tra) và cổng nhà cung cấp (tra theo `ma_lien_ket`).
+  `dich_vu._boi_canh` đọc `tai_khoan` của CHÍNH kho đó (vai trò chủ kho) để biết phần hàng của chủ kho; không đọc kho khác.
 - Chủ hàng chỉ **xem** mặt hàng có `ma_chu_hang` của mình và chỉ **gửi yêu cầu** cho kho (`/api/yeu-cau-chu-hang`). Admin xem nhật ký và số
   lượng xuất / nhập (để kiểm tra) nhưng không bao giờ thấy giá vốn, giá bán, giá trị tồn hay mật khẩu.
 - **Đăng nhập (V1.2)**: hai cổng tách riêng (`/api/dang-nhap` cho quản lý kho + chủ hàng, `/api/quan-tri/dang-nhap` cho admin). Mật khẩu
   chỉ lưu dạng băm (`xac_thuc.bam_mat_khau`); không bao giờ trả `mat_khau_bam` ra API. Tài khoản mẫu có `demo: True` và bị chặn khi
-  `SMARTSTOCK_DEMO=0`. Hướng dẫn & sơ đồ chỉ có trong `MENU.chu_kho`.
+  `SMARTSTOCK_DEMO=0`. Mỗi vai trò có mục Hướng dẫn trong menu (quản lý kho thêm 2 tab "Tìm hiểu sâu"); nhà cung cấp có khung hướng dẫn trên trang đơn.
+  Thêm / đổi tính năng nào thì sửa luôn hướng dẫn của tính năng đó trong `web/js/huong_dan_noi_dung.js` (trường `man_hinh` gắn nút "?" đầu màn hình).
   Token phiên lưu ở `sessionStorage` (`dat_token` trong `nen_tang.js`): mỗi tab một tài khoản, đóng tab phải đăng nhập lại; đừng đổi lại
   `localStorage` (mọi tab dùng chung một tài khoản, mở nhiều tài khoản để thử sẽ lẫn nhau).
 - **Gói dịch vụ**: mọi đường dẫn GHI của người quản lý kho phải đi qua `ghi()` (gói hết hạn → chỉ xem) hoặc `ghi("tính_năng")`;
   tính năng chỉ đọc nhưng thuộc gói (AI) dùng `dung("ai")`. Thiếu quyền ném `goi_dich_vu.LoiGoi` → 403 `{"loi", "can_nang_cap": true}`.
   Giao diện ẩn / khoá theo `tt.toi.goi.tinh_nang` (`co()`, `khoa_goi()` trong `nen_tang.js`) nhưng máy chủ mới là nơi chặn thật.
-- **Trợ lý AI**: AI không tự ghi. Công cụ `de_xuat_*` chỉ trả thẻ; người dùng bấm Xác nhận thì giao diện gọi đường dẫn API thường
+- **Chủ sạp duyệt đơn (V1.3)**: hàng của chủ sạp chỉ được đặt khi chủ sạp đồng ý (hoặc kho ghi thay sau khi hỏi). Đừng thêm đường tắt
+  đặt hàng bỏ qua `duyet`; kho không sửa số của dòng đã gửi chủ sạp. Chủ sạp chỉ trả lời được dòng có `ma_chu_hang` của mình.
+- **AI sắp xếp file (V1.3)**: AI chỉ trả KẾ HOẠCH (cột, dòng tiêu đề, dòng bỏ, ghép tên tới tên ĐÃ CÓ). Mọi giá trị do `nhap_file.ap_ke_hoach`
+  đổi bằng code và ghi vào danh sách chỗ đổi có vị trí; chỉ gửi phần mẫu của file cho AI; không ghi gì trước khi người dùng bấm Nhập.
+- **Trợ lý AI**: AI không tự ghi. Thẻ đề xuất sửa dữ liệu phải có `thay_doi` (Ở đâu · Mục · Cũ → Mới). Giao diện gửi kèm header
+  `X-SmartStock-AI: 1` khi người dùng bấm Xác nhận trên thẻ, nhật ký tự ghi "theo đề xuất của trợ lý AI".
+  Công cụ `de_xuat_*` chỉ trả thẻ; người dùng bấm Xác nhận thì giao diện gọi đường dẫn API thường
   (thêm đường dẫn mới cho thẻ đề xuất thì phải thêm vào `DUONG_DUOC_PHEP`). Công cụ admin chỉ đọc `goi_dich_vu`, không đọc số liệu kho.
   Không có khoá / lỗi API: `tro_ly_web.viet_lai` trả câu mẫu, `tro_ly_web.tro_ly` trả `san_sang: False`.
 - Giao diện không tự tính công thức tồn kho: mọi con số và câu chữ đến từ API. Thuật ngữ kỹ thuật (ROP, SS, EOQ, CSL) chỉ hiện
   trong mục "Xem chi tiết"; ngoài đó dùng tên thường (mức báo đặt hàng, hàng dự phòng, mức yên tâm, số ngày hàng về).
 - Người dùng nhập sai: ném `dich_vu.LoiNhap("câu tiếng Việt")` → API trả 400 `{"loi": ...}` → giao diện hiện nguyên văn.
 - Ngày lưu dạng chuỗi `YYYY-MM-DD`. "Hôm nay" lấy từ `dich_vu.hom_nay()` (test đặt `SMARTSTOCK_HOM_NAY`).
-- Dữ liệu SmartStock ở MongoDB database `smartstock_ai` (đổi bằng `SMARTSTOCK_MONGO_URI`). Test và chạy thử dùng `KhoTep()` trong
+- Dữ liệu Bánh Kẹo Chợ ở MongoDB database `smartstock_ai` (đổi bằng `SMARTSTOCK_MONGO_URI`). Test và chạy thử dùng `KhoTep()` trong
   bộ nhớ hoặc `SMARTSTOCK_THU_MUC` tới thư mục tạm; **không** chạy `du_lieu_mau --lam-lai` trên dữ liệu thật khi chưa hỏi.
 - Test máy chủ không gọi dịch vụ AI thật (client giả, hoặc thay `ket_noi.doc_cau_hinh`).
 - JavaScript thuần dạng module, không thêm thư viện ngoài hay bước build. Chèn dữ liệu vào HTML luôn qua hàm `e()` (thoát ký tự).
@@ -169,7 +191,7 @@ stateDiagram-v2
 ## 2. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng 1.4 (ứng dụng web) hoặc 3.2 (lõi tính toán, nghiên cứu); chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **112**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **125**).
 3. **Sửa** theo quy tắc ở mục 1.5 và 4. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần (test, trợ lý AI và
    giao diện gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: `tests/test_<module>.py`.
@@ -202,10 +224,10 @@ aie_project/
 │   ├── nganh.py           │  gói cấu hình ngành (lịch sự kiện, tham số mặc định)
 │   ├── loi.py             │  đọc / chuẩn hoá doanh số; dự báo mùa vụ; kiểm định; chính sách và mô phỏng một mặt hàng
 │   └── nhieu_mat_hang.py  │  hàng dễ hỏng, nhập gộp can-order, ràng buộc vốn / sức chứa, mô phỏng cả cửa hàng (phần nghiên cứu)
-├── tro_ly_ai/             ← TẦNG AI: ket_noi.py (khoá, client, lỗi) · tro_ly_web.py (trợ lý có công cụ) · nhan_dien.py (ảnh, giải thích)
+├── tro_ly_ai/             ← TẦNG AI: ket_noi.py (khoá, client, lỗi) · tro_ly_web.py (trợ lý có công cụ) · giai_thich.py · sap_xep_file.py
 ├── nghien_cuu/            ← PHẦN NGHIÊN CỨU: pipeline.py (dữ liệu mô phỏng, mô phỏng lặp, độ nhạy, hình) · output/ (kết quả chính thức)
 ├── tests/                 ← pytest: bản web (test_may_chu, test_tai_khoan, test_goi_dich_vu, test_tro_ly_web, test_nhat_ky_kiem_tra),
-│                             lõi (test_khuyen_nghi, test_loi, test_nhieu_mat_hang, test_giai_doan_2..5)
+│                             test_duyet_va_nhap_file, test_ai_sap_xep; lõi (test_khuyen_nghi, test_loi, test_nhieu_mat_hang, test_giai_doan_2..5)
 ├── du_lieu_thu/           ← dữ liệu thử 8 mặt hàng cho tải lên VÀ cho test (không sửa tuỳ tiện)
 ├── tai_lieu/              ← DAC_TA_V1.1.md (đặc tả), DU_AN.md (hồ sơ dự án), NGHIEN_CUU_HANG_THUC_PHAM.md (tài liệu khoa học)
 ├── du_lieu_cua_toi/       ← (KHÔNG có trong git) nơi lưu dự phòng dạng JSON khi MongoDB không chạy

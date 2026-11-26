@@ -5,12 +5,14 @@
 localStorage.removeItem("ss_token");                                   // xoá phiên cũ còn lưu chung cho mọi tab (bản trước)
 export const tt = { token: sessionStorage.getItem("ss_token"), toi: null };
 
-export async function goi(duong, { method = "GET", body } = {}) {
+export async function goi(duong, { method = "GET", body, tu_ai = false } = {}) {
   const r = await fetch("/api" + duong, {
     method,
-    headers: { "Content-Type": "application/json", ...(tt.token ? { Authorization: "Bearer " + tt.token } : {}) },
+    headers: { "Content-Type": "application/json", ...(tt.token ? { Authorization: "Bearer " + tt.token } : {}),
+      ...(tu_ai ? { "X-SmartStock-AI": "1" } : {}) },                    // bấm từ thẻ đề xuất của AI: nhật ký ghi rõ nguồn
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  bao_ban_moi(r.headers.get("X-SmartStock-Ban"));
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
     const loi = new Error(d.loi || d.detail || "Có lỗi xảy ra. Hãy thử lại.");
@@ -19,6 +21,36 @@ export async function goi(duong, { method = "GET", body } = {}) {
     throw loi;
   }
   return d;
+}
+
+/** Tải một file từ máy chủ (kèm token) và lưu về máy, ví dụ file Excel mẫu. body: gửi POST kèm dữ liệu. */
+export async function tai_ve(duong, ten_file, body) {
+  const r = await fetch("/api" + duong, { method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
+    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(tt.token ? { Authorization: "Bearer " + tt.token } : {}) } });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.loi || "Không tải được file."); }
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await r.blob()), download: ten_file });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/** Đọc file người dùng chọn thành chuỗi base64 để gửi qua API. */
+export async function doc_tep_b64(f) {
+  const byte = new Uint8Array(await f.arrayBuffer());
+  let nhi_phan = "";
+  for (let i = 0; i < byte.length; i += 8192) nhi_phan += String.fromCharCode(...byte.subarray(i, i + 8192));
+  return btoa(nhi_phan);
+}
+
+/** Máy chủ đã chạy giao diện mới mà tab này còn bản cũ (mở từ trước khi cập nhật): hiện thanh mời tải lại, không tự tải lại
+ *  để người dùng không mất số đang gõ dở. */
+let ban_dau = null;
+function bao_ban_moi(ban) {
+  if (!ban) return;
+  if (!ban_dau) { ban_dau = ban; return; }
+  if (ban === ban_dau || document.getElementById("ban_moi")) return;
+  const o = Object.assign(document.createElement("div"), { id: "ban_moi", className: "ban-moi", role: "status" });
+  o.innerHTML = `App vừa được cập nhật. Tải lại trang để dùng bản mới. <button class="nut nho">Tải lại</button>`;
+  o.querySelector("button").onclick = () => location.reload();
+  document.body.append(o);
 }
 
 export function dat_token(token) {

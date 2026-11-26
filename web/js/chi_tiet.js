@@ -1,7 +1,9 @@
-// NGĂN CHI TIẾT một mặt hàng: 3 câu trả lời, rủi ro nói bằng lời, chọn "mức yên tâm" (CSL what-if),
+// TRANG CHI TIẾT một mặt hàng (#/mat-hang/<mã>): 3 câu trả lời, rủi ro nói bằng lời, chọn "mức yên tâm" (CSL what-if),
 // biểu đồ, và mục "Xem chi tiết" (công thức với số thật, bảng sai số dự báo, số ngày hàng về, lô hàng).
-import { goi, e, so, tien, pt, ngay, mo_ngan, thu, the_ba_cau, co } from "./nen_tang.js";
+// Là trang riêng (không phải ngăn kéo) để đọc thoải mái trên màn hình rộng và gửi được liên kết.
+import { goi, e, so, tien, pt, ngay, thu, the_ba_cau, co, tt } from "./nen_tang.js";
 import { bieu_do_ban, bieu_do_ton } from "./bieu_do.js";
+import { nut_xu_ly, gan_xu_ly } from "./xu_ly.js";
 
 const NGUON_LT = {
   mac_dinh: () => "Chưa có lần giao nào được ghi: đang dùng số bạn nhập cho nhà cung cấp.",
@@ -29,19 +31,32 @@ function cong_thuc(k, tp) {
   return dong.filter((x) => x != null).join("\n");
 }
 
-export async function mo_chi_tiet(ma, { duoc_sua = false, sau_khi_luu = null } = {}) {
-  const ngan = mo_ngan(`<p class="phu">Đang tính…</p>`);
+/** Mở trang chi tiết của một mặt hàng (gắn vào nút / dòng có data-ct). */
+export function gan_chi_tiet(el) {
+  el.querySelectorAll("[data-ct]").forEach((b) => {
+    b.onclick = () => { location.hash = "#/mat-hang/" + b.dataset.ct; };
+    if (b.tagName === "TR") b.onkeydown = (ev) => { if (ev.key === "Enter") b.onclick(); };
+  });
+}
+
+export async function ve_trang_mat_hang(el, ma) {
+  const duoc_sua = tt.toi?.vai_tro === "chu_kho";
+  const quay_lai = tt.quay_lai || (duoc_sua ? "#/hang" : "#/hang-cua-toi");
+  el.innerHTML = `<p><a class="quay-lai" href="${e(quay_lai)}">← Quay lại</a></p><div id="ct_than"><p class="phu">Đang tính…</p></div>`;
+  const ngan = el.querySelector("#ct_than");
   let csl = null;
 
   async function ve() {
     let d;
     try { d = await goi(`/mat-hang/${ma}/chi-tiet${csl ? "?csl=" + csl : ""}`); } catch (x) { ngan.innerHTML = `<div class="bao loi">${e(x.message)}</div>`; return; }
     const k = d.ket_qua, mh = d.mat_hang, dv = mh.don_vi;
-    const dong = "";
-    if (!k.co_du_lieu) { ngan.innerHTML = dong + the_ba_cau(k); return; }
+    document.title = `${mh.ten} · Bánh Kẹo Chợ`;
+    const dau = `<h1>${e(mh.ten)}</h1><p class="phu">${e(k.ten_chu_hang || "")}${k.ten_ncc ? " · nhập từ " + e(k.ten_ncc) : ""}</p>`;
+    if (!k.co_du_lieu) { ngan.innerHTML = dau + the_ba_cau(k); return; }
     const khac = csl && Math.abs(csl - mh.muc_phuc_vu) > 1e-9;
-    ngan.innerHTML = `${dong}
-      ${the_ba_cau(k)}
+    const xu_ly = nut_xu_ly(k, 6);
+    ngan.innerHTML = `${dau}
+      ${the_ba_cau(k, { nut: xu_ly })}
       <h2>Rủi ro, nói bằng lời</h2>
       <div class="the"><p>${e(k.cau_rui_ro)}</p><p>${e(k.cau_du_bao)}</p>
         ${k.cau_het_han ? "" : `<p class="phu">Không thấy lô nào có nguy cơ hết hạn trước khi bán kịp.</p>`}</div>
@@ -89,10 +104,11 @@ export async function mo_chi_tiet(ma, { duoc_sua = false, sau_khi_luu = null } =
         <p class="phu">AI chỉ diễn đạt lại các con số app đã tính, không tự tính. Nội dung được gửi tới dịch vụ AI bên ngoài.</p>
         <button class="nut phu2 nho" id="ai_gt">Giải thích khuyến nghị này</button><div id="ai_kq" style="white-space:pre-wrap;margin:.6rem 0"></div></details>` : ""}`;
 
+    gan_xu_ly(ngan, [k], ve);
     ngan.querySelectorAll("[data-csl]").forEach((b) => (b.onclick = () => { csl = Number(b.dataset.csl); ve(); }));
     const luu = ngan.querySelector("#luu_csl");
     if (luu) luu.onclick = async () => {
-      if (await thu(() => goi(`/mat-hang/${ma}`, { method: "PUT", body: { muc_phuc_vu: csl } }), "Đã lưu mức yên tâm mới") !== undefined) { csl = null; await ve(); if (sau_khi_luu) sau_khi_luu(); }
+      if (await thu(() => goi(`/mat-hang/${ma}`, { method: "PUT", body: { muc_phuc_vu: csl } }), "Đã lưu mức yên tâm mới") !== undefined) { csl = null; await ve(); }
     };
     const ai_gt = ngan.querySelector("#ai_gt");
     if (ai_gt) ai_gt.onclick = async (ev) => {

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Lõi của SmartStock AI V1.1: dự báo có so sánh WAPE, SS / ROP / Q*, ngày đặt muộn nhất, lead time, gói ngành."""
+"""Lõi của Bánh Kẹo Chợ V1.1: dự báo có so sánh WAPE, SS / ROP / Q*, ngày đặt muộn nhất, lead time, gói ngành."""
 import numpy as np
 import pandas as pd
 import pytest

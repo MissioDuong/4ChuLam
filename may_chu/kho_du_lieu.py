@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-LƯU DỮ LIỆU của SmartStock AI: MongoDB (mặc định) hoặc một file JSON (khi MongoDB tắt, và trong kiểm thử).
+LƯU DỮ LIỆU của Bánh Kẹo Chợ: MongoDB (mặc định) hoặc một file JSON (khi MongoDB tắt, và trong kiểm thử).
 
 Hai lớp có cùng 5 hàm: tim, tim_mot, them, sua, xoa. Bộ lọc chỉ là so sánh bằng trên các trường.
 `PhamVi` bọc một kho dữ liệu và TỰ GẮN `ma_kho` vào mọi lệnh đọc / ghi: tầng dịch vụ chỉ làm việc qua PhamVi nên

@@ -14,27 +14,28 @@ from . import dich_vu as dv
 
 TEN_HANH_DONG = {
     "dang_nhap": "Đăng nhập", "dang_ky": "Đăng ký kho", "dang_ky_chu_hang": "Chủ hàng tạo tài khoản",
-    "xuat_ban": "Xuất / bán hàng", "tai_file": "Tải file doanh số", "nhap_lo": "Nhập lô hàng", "sua_lo": "Sửa số lượng lô (kiểm kho)",
-    "them_mat_hang": "Thêm mặt hàng", "sua_mat_hang": "Sửa mặt hàng", "xoa_mat_hang": "Xoá mặt hàng",
+    "xuat_ban": "Xuất / bán hàng", "tai_file": "Nhập file Excel / CSV", "nhap_lo": "Nhập lô hàng", "sua_lo": "Sửa số lượng lô (kiểm kho)", "bao_het_han": "Báo chủ sạp hàng sắp hết hạn",
+    "them_mat_hang": "Thêm mặt hàng", "sua_mat_hang": "Sửa mặt hàng", "xoa_mat_hang": "Xoá mặt hàng", "gop_mat_hang": "Gộp mặt hàng trùng",
     "them_chu_hang": "Thêm chủ hàng", "sua_chu_hang": "Sửa chủ hàng", "xoa_chu_hang": "Xoá chủ hàng",
     "them_nha_cung_cap": "Thêm nhà cung cấp", "sua_nha_cung_cap": "Sửa nhà cung cấp", "xoa_nha_cung_cap": "Xoá nhà cung cấp",
     "tao_ma_moi": "Tạo mã mời", "thu_hoi_ma_moi": "Thu hồi mã mời",
     "tao_don_nhap": "Gộp đơn nháp", "sua_don": "Sửa đơn nháp", "dat_don": "Đặt hàng", "nhan_don": "Nhận hàng về", "huy_don": "Huỷ đơn",
-    "ncc_xac_nhan": "Nhà cung cấp xác nhận đơn",
+    "ncc_xac_nhan": "Nhà cung cấp xác nhận đơn", "gui_duyet": "Gửi chủ sạp duyệt đơn", "ghi_thay_duyet": "Kho ghi thay ý chủ sạp",
+    "tra_loi_de_xuat": "Chủ sạp trả lời đề xuất nhập hàng",
     "yeu_cau_mua_goi": "Yêu cầu mua gói", "huy_yeu_cau": "Huỷ yêu cầu mua gói",
     "xac_nhan_thanh_toan": "Admin xác nhận thanh toán", "tu_choi_thanh_toan": "Admin từ chối thanh toán", "gia_han_tay": "Admin gia hạn tay",
     "duyet_tai_khoan": "Admin duyệt tài khoản", "tu_choi_tai_khoan": "Admin từ chối tài khoản", "khoa_tai_khoan": "Admin khoá tài khoản",
     "mo_khoa_tai_khoan": "Admin mở khoá tài khoản", "gui_thong_bao": "Admin gửi thông báo",
-    "yeu_cau_chu_hang": "Chủ sạp gửi yêu cầu",
+    "yeu_cau_chu_hang": "Chủ sạp gửi yêu cầu", "xu_ly_yeu_cau": "Kho trả lời yêu cầu của chủ sạp",
 }
-NHOM = {"hang": ("xuat_ban", "tai_file", "nhap_lo", "sua_lo"),
-        "don": ("tao_don_nhap", "sua_don", "dat_don", "nhan_don", "huy_don", "ncc_xac_nhan"),
-        "danh_muc": ("them_mat_hang", "sua_mat_hang", "xoa_mat_hang", "them_chu_hang", "sua_chu_hang", "xoa_chu_hang",
+NHOM = {"hang": ("xuat_ban", "tai_file", "nhap_lo", "sua_lo", "bao_het_han"),
+        "don": ("tao_don_nhap", "gui_duyet", "tra_loi_de_xuat", "ghi_thay_duyet", "sua_don", "dat_don", "nhan_don", "huy_don", "ncc_xac_nhan"),
+        "danh_muc": ("them_mat_hang", "sua_mat_hang", "xoa_mat_hang", "gop_mat_hang", "them_chu_hang", "sua_chu_hang", "xoa_chu_hang",
                      "them_nha_cung_cap", "sua_nha_cung_cap", "xoa_nha_cung_cap", "tao_ma_moi", "thu_hoi_ma_moi"),
         "tai_khoan": ("dang_nhap", "dang_ky", "dang_ky_chu_hang", "duyet_tai_khoan", "tu_choi_tai_khoan", "khoa_tai_khoan",
                       "mo_khoa_tai_khoan"),
         "goi": ("yeu_cau_mua_goi", "huy_yeu_cau", "xac_nhan_thanh_toan", "tu_choi_thanh_toan", "gia_han_tay", "gui_thong_bao"),
-        "yeu_cau": ("yeu_cau_chu_hang",)}
+        "yeu_cau": ("yeu_cau_chu_hang", "xu_ly_yeu_cau")}
 TEN_NHOM = {"hang": "Hàng vào / ra", "don": "Đơn hàng", "yeu_cau": "Yêu cầu của chủ sạp", "danh_muc": "Danh mục", "tai_khoan": "Tài khoản",
             "goi": "Gói & thanh toán"}
 # Tên vai trò hiển thị, cùng bảng màu với thông báo: chủ kho tím, chủ sạp xanh dương, hệ thống vàng, admin xanh lá, nhà cung cấp cam

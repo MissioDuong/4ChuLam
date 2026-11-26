@@ -1,4 +1,4 @@
-// MÀN HÌNH ADMIN (bên bán dịch vụ SmartStock):
+// MÀN HÌNH ADMIN (bên bán dịch vụ Bánh Kẹo Chợ):
 //   ve_tong_quan  thu nhập bán dịch vụ (doanh thu định kỳ, đã thu theo tháng, theo gói), gia hạn, chi phí AI
 //   ve_du_lieu    dữ liệu từng kho (người quản lý kho) và từng chủ hàng (sạp): lọc, sắp xếp theo cột, tải CSV
 //   ve_kiem_tra   kiểm tra cuối ngày: điểm bất thường trong kho / hệ thống (luật tìm, AI tóm tắt) + báo cáo doanh số ngày (số lượng)
@@ -148,7 +148,7 @@ function tai_csv(ds) {
   const cot = CSV[loc.xem], o = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const noi = "﻿" + [cot.map((c) => o(c[1])).join(","), ...ds.map((r) => cot.map((c) => o(typeof r[c[0]] === "boolean" ? (r[c[0]] ? "có" : "không") : r[c[0]])).join(","))].join("\r\n");
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([noi], { type: "text/csv;charset=utf-8" })),
-    download: `smartstock-${loc.xem === "kho" ? "kho" : "chu-hang"}.csv` });
+    download: `banh-keo-cho-${loc.xem === "kho" ? "kho" : "chu-hang"}.csv` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

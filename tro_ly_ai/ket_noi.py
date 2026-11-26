@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-KẾT NỐI DỊCH VỤ AI (OpenAI) dùng chung cho tro_ly_web.py và nhan_dien.py: đọc khoá, tạo client, đổi lỗi sang tiếng Việt.
+KẾT NỐI DỊCH VỤ AI (OpenAI) dùng chung cho tro_ly_web.py và giai_thich.py: đọc khoá, tạo client, đổi lỗi sang tiếng Việt.
 
 Khoá đọc từ biến môi trường OPENAI_API_KEY (mô hình: OPENAI_MODEL), hoặc file .streamlit/secrets.toml ở thư mục gốc dự án
 (tên thư mục giữ từ bản cũ để khoá đang đặt sẵn vẫn dùng được; file này không đưa lên git). Không bao giờ in khoá ra.

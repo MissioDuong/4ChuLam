@@ -8,7 +8,7 @@ import { tt, goi, dat_token, e, tien, ngay, thu, bao, doc_bieu_mau } from "./nen
 /** Khung chung của trang công khai: thanh trên có Bảng giá / Đăng nhập. */
 function khung(goc, noi_dung, { hep = true } = {}) {
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung"><header class="dau"><a class="ten" href="#/dang-nhap" style="color:inherit;text-decoration:none">SmartStock AI</a>
+  goc.innerHTML = `<div class="khung"><header class="dau"><a class="ten" href="#/dang-nhap" style="color:inherit;text-decoration:none">Bánh Kẹo Chợ</a>
       <span class="gian"></span><a class="lk-dau" href="#/bang-gia">Bảng giá</a><a class="lk-dau" href="#/dang-nhap">Đăng nhập</a></header>
     <main class="than cong ${hep ? "hep" : ""}">${noi_dung}</main></div>`;
   return goc.querySelector("main");
@@ -41,9 +41,21 @@ export async function ve_dang_nhap(goc, sau) {
   let d;
   try { d = await goi("/demo"); } catch { return; }
   if (!d.tai_khoan.length) return;
+  // Nhãn gói của từng tài khoản mẫu, để người thử (ban tổ chức) chọn đúng tài khoản theo gói muốn xem
+  const nhan_goi = (g) => !g ? "" : g.trang_thai === "cho_duyet" ? `<span class="nhan-mau nk-khac">Chờ admin duyệt</span>`
+    : g.trang_thai === "het_han" ? `<span class="nhan-mau nk-don">Gói ${e(g.ten)} · hết hạn ${-g.con_ngay} ngày</span>`
+    : `<span class="nhan-mau nk-goi">Gói ${e(g.ten)} · còn ${g.con_ngay} ngày</span>`;
+  const ten_tk = Object.fromEntries(d.tai_khoan.map((t) => [t.dinh_danh, t.ten]));
+  const gia = (g) => g.gia_thang == null ? "Liên hệ" : g.gia_thang ? tien(g.gia_thang) + "/tháng" : "Miễn phí 30 ngày";
+  const thu_goi = (g) => g.tai_khoan.length ? g.tai_khoan.map((dd) => e(ten_tk[dd])).join(", ")
+    : g.gia_thang == null ? "Admin gia hạn tay ở trang quản trị (đủ tính năng như Nâng cao)" : "Đăng ký tài khoản mới";
   m.querySelector("#demo").innerHTML = `<div class="the dn-the" style="margin-top:1rem"><h3>Dùng thử với tài khoản mẫu</h3>
     <p class="phu">Bấm một tài khoản để điền sẵn (mật khẩu mẫu <code>${e(d.mat_khau_demo)}</code>). Toàn bộ dữ liệu mẫu là <b>mô phỏng</b>.</p>
-    <div class="ds-demo">${d.tai_khoan.map((t) => `<button class="nut phu2 nho" data-dd="${e(t.dinh_danh)}"><b>${e(t.ten)}</b> · ${e(t.ten_vai_tro)}<small>${e(t.ten_kho)}</small></button>`).join("")}</div>
+    <div class="ds-demo">${d.tai_khoan.map((t) => `<button class="nut phu2 nho" data-dd="${e(t.dinh_danh)}"><b>${e(t.ten)}</b> · ${e(t.ten_vai_tro)}
+      <small>${e(t.ten_kho)}</small>${nhan_goi(t.goi)}${t.thu_gi ? `<small>${e(t.thu_gi)}</small>` : ""}</button>`).join("")}</div>
+    ${d.goi?.length ? `<h3 style="margin-top:1rem">Các gói dịch vụ và tài khoản để thử</h3>
+    <div class="cuon"><table class="bang-goi-demo"><tr><th>Gói</th><th>Giá</th><th>Dành cho</th><th>Thử bằng</th></tr>
+      ${d.goi.map((g) => `<tr><td><b>${e(g.ten)}</b></td><td>${e(gia(g))}</td><td>${e(g.danh_cho)}</td><td>${thu_goi(g)}</td></tr>`).join("")}</table></div>` : ""}
     <p class="phu" style="margin-top:.6rem">Dữ liệu đang lưu ở: ${e(d.noi_luu)}.</p></div>`;
   m.querySelectorAll("[data-dd]").forEach((b) => (b.onclick = () => {
     f.dinh_danh.value = b.dataset.dd; f.mat_khau.value = d.mat_khau_demo; f.querySelector("button").focus();
@@ -53,7 +65,7 @@ export async function ve_dang_nhap(goc, sau) {
 // ---------------------------------------------------------------- đăng nhập admin (cổng riêng)
 export function ve_dang_nhap_admin(goc, sau) {
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung"><header class="dau dau-qt"><span class="ten">SmartStock AI</span><span class="vai">Quản trị</span></header>
+  goc.innerHTML = `<div class="khung"><header class="dau dau-qt"><span class="ten">Bánh Kẹo Chợ</span><span class="vai">Quản trị</span></header>
     <main class="than cong hep"><div class="the dn-the"><h1>Đăng nhập quản trị</h1>
       <p class="phu">Chỉ dành cho nhóm vận hành dịch vụ. Người quản lý kho và chủ hàng đăng nhập ở <a href="#/dang-nhap">trang chính</a>.</p>
       <form id="f_qt" class="dn-form">${O_DINH_DANH}${O_MAT_KHAU}<button class="nut">Đăng nhập</button></form></div></main></div>`;
@@ -92,7 +104,7 @@ export async function ve_cho_duyet(goc, dang_xuat) {
   const t = tt.toi, k = t.kho;
   const mau = { cho_duyet: "canh", tu_choi: "loi", khoa: "loi" }[k.trang_thai_duyet] || "canh";
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung"><header class="dau"><span class="ten">SmartStock AI</span><span class="gian"></span>
+  goc.innerHTML = `<div class="khung"><header class="dau"><span class="ten">Bánh Kẹo Chợ</span><span class="gian"></span>
       <span class="ai">${e(t.ten)}<br><small>${e(k.ten)}</small></span><button id="dang_xuat">Đăng xuất</button></header>
     <main class="than cong hep"><div class="the dn-the"><h1>${k.trang_thai_duyet === "cho_duyet" ? "Đang chờ duyệt" : k.trang_thai_duyet === "khoa" ? "Tài khoản đang khoá" : "Chưa được duyệt"}</h1>
       <div class="bao ${mau}">${e(k.cau_chan)}</div>
@@ -159,7 +171,7 @@ function cong_tac_chu_ky() {
 export async function ve_bang_gia(goc) {
   const d = await goi("/goi");
   ngay_thu = d.ngay_dung_thu;
-  const m = khung(goc, `<div class="dn-dau"><h1>Bảng giá SmartStock AI</h1>
+  const m = khung(goc, `<div class="dn-dau"><h1>Bảng giá Bánh Kẹo Chợ</h1>
       <p>Dành cho <b>kho dịch vụ</b>: một kho giữ hàng cho nhiều chủ hàng, sạp. Mỗi chủ hàng xem được hàng của mình; kho biết mỗi ngày nên báo ai nhập gì, bao nhiêu, muộn nhất ngày nào.</p>
       <p class="phu">Giá tính theo số chủ hàng đang gửi hàng. Chủ hàng thời vụ rút hết hàng sau mùa thì không còn bị tính.</p></div>
     <div style="text-align:center">${cong_tac_chu_ky()}</div>

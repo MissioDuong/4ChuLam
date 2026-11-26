@@ -161,9 +161,15 @@ def ds_tai_khoan_demo(kho):
     """Tài khoản mẫu cho trang đăng nhập user (KHÔNG gồm admin). Rỗng khi tắt chế độ demo."""
     if not che_do_demo():
         return []
-    khach = {k["ma_kho"]: k["ten"] for k in kho.tim("khach")}
-    return [{"dinh_danh": t["dinh_danh"], "ten": t["ten"], "ten_vai_tro": TEN_VAI_TRO[t["vai_tro"]], "ten_kho": khach.get(t.get("ma_kho"), "")}
-            for t in kho.tim("tai_khoan", demo=True) if t["vai_tro"] != "quan_tri"]
+    khach = {k["ma_kho"]: k for k in kho.tim("khach")}
+    ra = []
+    for t in kho.tim("tai_khoan", demo=True):
+        if t["vai_tro"] == "quan_tri":
+            continue
+        k = khach.get(t.get("ma_kho")) or {}
+        ra.append({"dinh_danh": t["dinh_danh"], "ten": t["ten"], "ten_vai_tro": TEN_VAI_TRO[t["vai_tro"]], "ten_kho": k.get("ten", ""),
+                   "ma_goi": k.get("goi"), "ngay_het_han": k.get("ngay_het_han"), "trang_thai_duyet": k.get("trang_thai_duyet", "da_duyet")})
+    return ra
 
 
 # ------------------------------------------------------------------ đăng ký

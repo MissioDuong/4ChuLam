@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Máy chủ SmartStock AI: vai trò, cách ly dữ liệu giữa các kho, sổ bán, tải file, vòng đời đơn hàng, quản trị, AI.
+"""Máy chủ Bánh Kẹo Chợ: vai trò, cách ly dữ liệu giữa các kho, sổ bán, tải file, vòng đời đơn hàng, quản trị, AI.
 Dùng kho dữ liệu trong bộ nhớ: không đụng MongoDB, không gọi dịch vụ AI thật."""
 import base64
 import os
@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from may_chu import dich_vu as dv
 from may_chu import du_lieu_mau, ung_dung
 from may_chu.kho_du_lieu import KhoTep, PhamVi
-from tro_ly_ai import nhan_dien as nd
+from tro_ly_ai import giai_thich as gt
 
 from conftest import DU_LIEU_THU
 
@@ -159,6 +159,9 @@ def test_vong_doi_don_hang_va_cong_nha_cung_cap(c, lan):
     nhap = next(d for d in c.get("/api/don-hang", headers=lan).json() if d["trang_thai"] == "nhap")
     mh = nhap["dong"][0]["ma_mat_hang"]
     assert c.put(f"/api/don-hang/{nhap['ma']}", headers=lan, json={"so_luong": {mh: 50}}).status_code == 200
+    if nhap["dong"][0]["duyet"] != "kho":                                                # hàng của chủ sạp: gửi duyệt, chủ sạp báo qua điện thoại
+        assert c.post("/api/don-hang/gui-duyet", headers=lan, json={}).status_code == 200
+        assert c.post(f"/api/don-hang/{nhap['ma']}/ghi-thay", headers=lan, json={"ma_mat_hang": mh, "quyet_dinh": "dong_y"}).json()["so_luong"] == 50
     dat = c.post(f"/api/don-hang/{nhap['ma']}/dat", headers=lan).json()
     assert dat["trang_thai"] == "da_dat" and dat["ngay_dat"] == HOM_NAY and len(dat["ma_lien_ket"]) > 15
     assert c.post(f"/api/don-hang/{nhap['ma']}/dat", headers=lan).status_code == 400       # không đặt hai lần
@@ -195,31 +198,19 @@ class _TinNhan:
     content = '{"ung_vien": [{"ma": "a", "do_chac_chan": 0.93}], "chu_tren_nhan": "KẸO DỪA"}'
 
 
-class _ClientGia:
-    """Client giả thay cho dịch vụ AI: không gọi mạng."""
-
-    class chat:                                                                            # noqa: N801
-        class completions:                                                                 # noqa: N801
-            @staticmethod
-            def create(**kw):
-                assert kw["messages"][0]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
-                lua_chon = type("LuaChon", (), {"message": _TinNhan})
-                return type("TraLoi", (), {"choices": [lua_chon]})
-
-
-def test_nhan_dien_loc_ung_vien_va_khi_chua_co_khoa(c, lan, monkeypatch):
-    dm = [{"ma": "a", "ten": "Kẹo dừa"}, {"ma": "b", "ten": "Bánh pía"}]
-    kq = nd.loc_ung_vien({"ung_vien": [{"ma": "b", "do_chac_chan": 0.6}, {"ma": "x", "do_chac_chan": 0.99},
-                                       {"ma": "a", "do_chac_chan": 0.2}]}, dm)
-    assert [u["ma"] for u in kq["ung_vien"]] == ["b"] and kq["can_hoi_lai"] and not kq["khong_nhan_ra"]
-    assert nd.loc_ung_vien({"ung_vien": [{"ma": "la", "do_chac_chan": 0.9}]}, dm)["khong_nhan_ra"]      # hàng lạ: không đoán
-    r = nd.nhan_dien("AAAA", "image/jpeg", dm, client=_ClientGia, mo_hinh="gia")
-    assert r["ung_vien"][0]["ma"] == "a" and not r["can_hoi_lai"]
-
-    monkeypatch.setattr(nd.tl, "doc_cau_hinh", lambda: (None, "gia"))
+def test_ai_trang_thai_khi_chua_co_khoa_va_tra_ma_vach(c, lan, monkeypatch):
+    monkeypatch.setattr(gt.tl, "doc_cau_hinh", lambda: (None, "gia"))
     assert c.get("/api/ai/trang-thai", headers=lan).json() == {"san_sang": False, "mo_hinh": None, "co_trong_goi": True}
-    r = c.post("/api/nhan-dien", headers=lan, json={"anh_b64": "AAAA"}).json()
-    assert r["san_sang"] is False and "tìm mặt hàng bằng tay" in r["loi"].lower()
+    assert c.post("/api/nhan-dien", headers=lan, json={"anh_b64": "AAAA"}).status_code in (404, 405)     # đã bỏ chụp ảnh
+    mh = c.get("/api/danh-muc", headers=lan).json()["mat_hang"][0]
+    assert c.put(f"/api/mat-hang/{mh['ma']}", headers=lan, json={"ma_vach": "8934563138165"}).status_code == 200
+    r = c.get("/api/ma-vach/8934563138165", headers=lan).json()
+    assert [m["ma"] for m in r["mat_hang"]] == [mh["ma"]] and r["mat_hang"][0]["ten_chu_hang"]
+    assert c.get("/api/ma-vach/0000", headers=lan).json()["mat_hang"] == []
+    khac = [m for m in c.get("/api/danh-muc", headers=lan).json()["mat_hang"] if m["ma_chu_hang"] == mh["ma_chu_hang"] and m["ma"] != mh["ma"]][0]
+    r = c.put(f"/api/mat-hang/{khac['ma']}", headers=lan, json={"ma_vach": "8934563138165"})       # trùng mã trong cùng chủ hàng
+    assert r.status_code == 400 and "đã dùng" in r.json()["loi"]
+    assert c.put(f"/api/mat-hang/{khac['ma']}", headers=lan, json={"ma_vach": "ab"}).status_code == 400
 
 
 def test_ham_sach_va_ngay(c):

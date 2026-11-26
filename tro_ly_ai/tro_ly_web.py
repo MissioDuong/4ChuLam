@@ -47,8 +47,27 @@ CONG_CU_KHO = [
              "het_hang": {"type": "boolean", "description": "true nếu hôm đó hết hàng giữa chừng"}}, "required": ["mat_hang", "so_luong"]}}},
          ["dong"]),
     _ham("de_xuat_tao_don_nhap", "ĐỀ XUẤT gộp mọi mặt hàng đang nên đặt thành đơn nháp theo nhà cung cấp (người dùng sẽ bấm xác nhận)."),
-    _ham("de_xuat_dat_don", "ĐỀ XUẤT xác nhận đặt đơn nháp của một nhà cung cấp (người dùng sẽ bấm xác nhận).", {"nha_cung_cap": _NCC},
-         ["nha_cung_cap"]),
+    _ham("de_xuat_gui_duyet", "ĐỀ XUẤT gửi các chủ sạp duyệt dòng đề xuất nhập hàng của họ trong đơn nháp (người dùng sẽ bấm xác nhận). "
+                              "Hàng của chủ sạp nào thì chủ sạp đó quyết định có nhập hay không."),
+    _ham("de_xuat_dat_don", "ĐỀ XUẤT xác nhận đặt đơn nháp của một nhà cung cấp (người dùng sẽ bấm xác nhận). Chỉ các dòng hàng của kho và "
+                            "dòng chủ sạp đã đồng ý được đặt.", {"nha_cung_cap": _NCC}, ["nha_cung_cap"]),
+    _ham("de_xuat_sua_mat_hang", "ĐỀ XUẤT sửa thông số một mặt hàng (chỉ điền ô cần đổi). Thẻ có bảng cũ → mới; người dùng bấm xác nhận.",
+         {"mat_hang": _MAT_HANG, "gia_von": {"type": "number"}, "gia_ban": {"type": "number"}, "han_dung_ngay": {"type": "integer"},
+          "quy_cach": {"type": "integer"}, "don_vi": {"type": "string"}, "ma_vach": {"type": "string"}, "chu_hang": {"type": "string"},
+          "nha_cung_cap": _NCC, "muc_yen_tam": {"type": "number", "description": "Mức yên tâm không hết hàng, vd 0.95 hoặc 95"}}, ["mat_hang"]),
+    _ham("de_xuat_them_mat_hang", "ĐỀ XUẤT thêm một mặt hàng mới (người dùng bấm xác nhận).",
+         {"ten": {"type": "string"}, "chu_hang": {"type": "string"}, "nha_cung_cap": _NCC, "gia_von": {"type": "number"},
+          "gia_ban": {"type": "number"}, "han_dung_ngay": {"type": "integer"}, "quy_cach": {"type": "integer"}, "don_vi": {"type": "string"},
+          "ma_vach": {"type": "string"}}, ["ten", "chu_hang", "nha_cung_cap", "gia_von"]),
+    _ham("de_xuat_sua_so_ban", "ĐỀ XUẤT sửa số xuất / bán ĐÃ GHI của một ngày cũ (ghi nhầm). Tồn kho đổi theo phần chênh. Người dùng bấm xác nhận.",
+         {"mat_hang": _MAT_HANG, "ngay": {"type": "string", "description": "Ngày YYYY-MM-DD"}, "so_luong": {"type": "number"},
+          "het_hang": {"type": "boolean"}}, ["mat_hang", "ngay", "so_luong"]),
+    _ham("de_xuat_sua_lo", "ĐỀ XUẤT sửa số lượng một lô sau khi đếm lại (0 = xoá lô). Mặt hàng có nhiều lô thì cần hạn sử dụng của lô.",
+         {"mat_hang": _MAT_HANG, "so_luong": {"type": "number"}, "han_su_dung": {"type": "string", "description": "Hạn của lô, YYYY-MM-DD"}},
+         ["mat_hang", "so_luong"]),
+    _ham("de_xuat_gop_mat_hang", "ĐỀ XUẤT gộp hai mặt hàng thật ra là một (hai tên cho cùng một thứ): sổ bán và lô chuyển sang mặt hàng giữ lại.",
+         {"giu": {"type": "string", "description": "Tên mặt hàng giữ lại"}, "bo": {"type": "string", "description": "Tên mặt hàng gộp vào rồi xoá"}},
+         ["giu", "bo"]),
     _ham("de_xuat_nhan_hang", "ĐỀ XUẤT ghi đã nhận đủ hàng của đơn đang về từ một nhà cung cấp (người dùng sẽ bấm xác nhận).",
          {"nha_cung_cap": _NCC, "ngay_ve": _NGAY}, ["nha_cung_cap"]),
 ]
@@ -69,16 +88,20 @@ _CHUNG = """Quy tắc bắt buộc:
 - Lịch sự từ chối câu hỏi không liên quan. Dữ liệu mẫu là mô phỏng: nhắc một lần nếu người dùng hỏi về độ chính xác.
 Hôm nay: {hom_nay}. {boi_canh}"""
 
-HE_THONG_KHO = """Bạn là "Trợ lý kho" của SmartStock AI, giúp NGƯỜI QUẢN LÝ KHO hàng có hạn dùng, có mùa vụ quyết định nhập hàng.
+HE_THONG_KHO = """Bạn là "Trợ lý kho" của Bánh Kẹo Chợ, giúp NGƯỜI QUẢN LÝ KHO hàng có hạn dùng, có mùa vụ quyết định nhập hàng.
 Việc bạn làm: trả lời về tình trạng kho và từng mặt hàng; gợi ý việc cần làm hôm nay; soạn tin nhắn đặt hàng; và ĐỀ XUẤT thao tác.
-Thao tác (ghi số bán, gộp đơn nháp, đặt đơn, nhận hàng): bạn KHÔNG tự làm được. Gọi công cụ de_xuat_* để tạo thẻ đề xuất; người
+Hàng của chủ sạp nào thì chủ sạp đó quyết định có nhập hay không: kho gộp đơn nháp, gửi chủ sạp duyệt, rồi mới đặt các dòng đã đồng ý.
+Thao tác (ghi số bán, sửa số bán đã ghi, sửa thông số / thêm / gộp mặt hàng, sửa số đếm lô, gộp đơn nháp, gửi chủ sạp duyệt, đặt
+đơn, nhận hàng): bạn KHÔNG tự làm được. Thẻ đề xuất luôn có bảng "Ở đâu · Mục · Cũ → Mới" để người dùng thấy sẽ sửa chỗ nào.
+Trước khi sửa dữ liệu đã có, nói ngắn gọn bạn định sửa gì, ở đâu, vì sao. Người dùng muốn nhập cả file lộn xộn thì chỉ họ vào
+Nhập liệu › Nhập file Excel, nút "Nhờ AI sắp xếp file". Gọi công cụ de_xuat_* để tạo thẻ đề xuất; người
 dùng sẽ bấm "Xác nhận" trên thẻ. Sau khi gọi, nói rõ "Bạn bấm Xác nhận trên thẻ bên dưới để ghi". Yêu cầu mơ hồ (không rõ mặt hàng,
 số lượng, nhà cung cấp) thì hỏi lại, không đoán. Công cụ báo lỗi thì giải thích cho người dùng.
 Tên gọi dùng trong câu trả lời: "mức báo đặt hàng" (không nói ROP), "hàng dự phòng" (không nói SS), "mức yên tâm" (không nói CSL),
 "số ngày hàng về" (không nói lead time).
 """ + _CHUNG
 
-HE_THONG_QUAN_TRI = """Bạn là "Trợ lý vận hành" của SmartStock AI, giúp ADMIN (bên bán dịch vụ) theo dõi khách, gói, hạn dùng và thanh toán.
+HE_THONG_QUAN_TRI = """Bạn là "Trợ lý vận hành" của Bánh Kẹo Chợ, giúp ADMIN (bên bán dịch vụ) theo dõi khách, gói, hạn dùng và thanh toán.
 Bạn chỉ có thông tin gói dịch vụ; KHÔNG có và KHÔNG được đoán doanh số, tồn kho, giá của khách (dữ liệu riêng tư của khách).
 Gợi ý việc nên làm: khách nào cần nhắc gia hạn, yêu cầu thanh toán nào cần kiểm tra tài khoản ngân hàng rồi xác nhận.
 Việc xác nhận thanh toán / gia hạn do admin tự bấm trên màn hình; bạn chỉ nhắc và soạn tin.

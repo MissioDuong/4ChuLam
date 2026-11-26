@@ -1,4 +1,4 @@
-# SMARTSTOCK AI - KIẾN TRÚC HỆ THỐNG & ĐẶC TẢ SẢN PHẨM (V1.2)
+# BÁNH KẸO CHỢ - KIẾN TRÚC HỆ THỐNG & ĐẶC TẢ SẢN PHẨM (V1.2)
 
 ## Công cụ gợi ý nhập hàng bằng AI cho kho dịch vụ giữ hàng của nhiều tiểu thương, hàng có hạn dùng và có mùa vụ
 
@@ -33,6 +33,16 @@ Bản đánh giá mô hình kinh doanh (25/11/2026) chỉ ra sáu chỗ chưa h�
 
 ---
 
+
+### Những điểm thay đổi ở V1.3 (26/11/2026)
+
+| # | Thay đổi | Lý do | Đã làm trong app |
+|---|---|---|---|
+| 1 | **Chủ sạp duyệt đề xuất nhập hàng của mình** | Hàng và tiền là của chủ sạp; kho chỉ giữ hàng và gom đơn. Trước đây kho đặt thay mà không hỏi | Kho gộp đơn nháp, sửa số, gửi duyệt; chủ sạp Đồng ý (sửa số) / Không đặt; kho chỉ đặt dòng đã đồng ý; chủ sạp chưa có tài khoản thì kho ghi thay |
+| 2 | **File Excel mẫu nhiều sheet, xem trước rồi mới nhập** | File doanh số cũ không có cột chủ hàng: mặt hàng mới bị gán cho chủ hàng đầu tiên với giá mặc định | Sheet Doanh số, Mặt hàng (điền sẵn), Tồn kho; lỗi chỉ rõ sheet · dòng · cột; không cần đủ 60 ngày mỗi lần nhập |
+| 3 | **AI sắp xếp file lộn xộn và đề xuất sửa dữ liệu, luôn hỏi trước** | Kho có sổ Excel tự ghi; cần AI làm được việc, không chỉ phân tích | AI chỉ trả kế hoạch, code đổi và liệt kê từng chỗ đổi kèm vị trí; thẻ đề xuất sửa có bảng cũ → mới; nhật ký ghi nguồn AI |
+| 4 | **Quét mã vạch thay cho chụp ảnh nhận diện** | Mã vạch chính xác, miễn phí, không gửi ảnh ra ngoài; chụp ảnh chưa đo được độ chính xác | Trường mã vạch; ô quét nhận máy quét cầm tay (mọi máy) và camera nếu trình duyệt có bộ đọc mã |
+| 5 | Chi tiết mặt hàng là **trang riêng** (`#/mat-hang/<mã>`) thay cho ngăn kéo trượt | Đọc thoải mái trên màn hình rộng, gửi được liên kết | Có nút Quay lại, menu vẫn tô sáng màn hình đang đứng |
 ## 1. TỔNG QUAN & ĐỊNH VỊ
 
 ### 1.1 Mục tiêu chính
@@ -73,7 +83,7 @@ Riêng với kho dịch vụ (cách B) còn ba vấn đề:
 
 ### 1.4 Khác biệt so với phần mềm bán hàng và quản lý kho thông thường
 
-| Tiêu chí | Phần mềm bán hàng/kho thông thường (nhìn chung) | SmartStock AI |
+| Tiêu chí | Phần mềm bán hàng/kho thông thường (nhìn chung) | Bánh Kẹo Chợ |
 |---|---|---|
 | Việc chính | Ghi nhập, bán, tồn; hoá đơn; báo cáo | **Quyết định nhập hàng**: bao nhiêu, khi nào |
 | Cách báo cần nhập | Thường báo khi tồn dưới mức tối thiểu do người dùng tự đặt | Mức báo tính từ dự báo bán, số ngày hàng về, độ biến động, mức yên tâm chọn |
@@ -83,20 +93,20 @@ Riêng với kho dịch vụ (cách B) còn ba vấn đề:
 
 *Lưu ý: bảng trên mô tả xu hướng chung. Trước khi dùng câu "chưa có ai làm", cần kiểm tra trực tiếp từng sản phẩm.*
 
-**Câu định vị:** *Dành cho kho nhỏ giữ hàng cho nhiều tiểu thương bánh kẹo, thực phẩm khô, SmartStock AI cho mỗi chủ hàng thấy hàng của mình và biết nên nhập bao nhiêu, muộn nhất ngày nào, có tính hạn dùng và mùa Tết, Trung thu. Khác với phần mềm kho chỉ ghi nhập xuất và phần mềm bán hàng chỉ báo khi tồn dưới mức tự đặt, kho dùng SmartStock AI bán thêm được dịch vụ "báo tồn, nhắc nhập, báo sắp hết hạn" cho chủ hàng.*
+**Câu định vị:** *Dành cho kho nhỏ giữ hàng cho nhiều tiểu thương bánh kẹo, thực phẩm khô, Bánh Kẹo Chợ cho mỗi chủ hàng thấy hàng của mình và biết nên nhập bao nhiêu, muộn nhất ngày nào, có tính hạn dùng và mùa Tết, Trung thu. Khác với phần mềm kho chỉ ghi nhập xuất và phần mềm bán hàng chỉ báo khi tồn dưới mức tự đặt, kho dùng Bánh Kẹo Chợ bán thêm được dịch vụ "báo tồn, nhắc nhập, báo sắp hết hạn" cho chủ hàng.*
 
 ### 1.5 Khoảng trống nghiên cứu
 
 Trong các tài liệu đã khảo sát, các hạn chế sau lặp lại và là cơ sở cho đề tài. Đây là nhận định thận trọng, chưa phải khảo sát toàn diện.
 
-| Khoảng trống | Cách SmartStock AI xử lý |
+| Khoảng trống | Cách Bánh Kẹo Chợ xử lý |
 |---|---|
 | Nhiều mô hình AI cho tồn kho cần dữ liệu lớn và sạch | Chạy được với 1–2 năm doanh số; kiểm tra dữ liệu và báo lỗi bằng tiếng Việt |
 | Mô hình "hộp đen", người quản lý khó tin | Mỗi khuyến nghị kèm lý do ngắn; công thức đặt ở mục "Xem chi tiết" |
 | Dự báo và quyết định tồn kho thường tách rời, sai số dự báo lan sang tồn kho | Nối dự báo vào EOQ, SS, ROP; đưa cả độ bất định (phương sai) vào SS |
 | Dự báo một con số, bỏ qua độ bất định | Mô hình phương sai Var = a·d̂ + b·d̂², ước lượng ngoài mẫu |
 | Hàng có hạn dùng và có mùa vụ ít được tính chung trong một công cụ nhỏ | Trần lượng đặt theo hạn dùng, FIFO, đặc trưng Tết và Trung thu |
-| Ít công cụ thiết kế cho người bán nhỏ và không rành công nghệ ở thị trường Việt Nam | Giao diện theo 3 câu hỏi, thuật ngữ thường, nhận diện mặt hàng bằng ảnh |
+| Ít công cụ thiết kế cho người bán nhỏ và không rành công nghệ ở thị trường Việt Nam | Giao diện theo 3 câu hỏi, thuật ngữ thường, quét mã vạch, AI sắp xếp sổ Excel tự ghi |
 
 Việc cần làm thêm: tìm nghiên cứu tiếng Việt về quản lý tồn kho của hộ kinh doanh để khẳng định khoảng trống chắc hơn.
 
@@ -225,7 +235,7 @@ $$
 | Giai đoạn | Mô-đun | Mục tiêu |
 |---|---|---|
 | **1. MVP (cách B)** | Lưu dữ liệu; tài khoản; nhập liệu theo phiếu từng chủ hàng; **tài khoản chủ hàng chỉ thấy hàng của mình**; tình trạng hàng và kho; khuyến nghị đặt hàng; CSL và SS what-if; gói dịch vụ, gia hạn, trang admin đo mức dùng | Dùng được cho một kho dịch vụ có vài chủ hàng; chứng minh lõi EOQ + dự báo và đo khách có dùng thật |
-| **2. Mở rộng** | Gói cấu hình ngành; gộp đơn theo nhà cung cấp; cổng nhà cung cấp; trợ lý AI có hạn mức; nhận diện mặt hàng bằng ảnh | Mở sang ngành khác; tăng giá trị gói Nâng cao |
+| **2. Mở rộng** | Gói cấu hình ngành; gộp đơn theo nhà cung cấp; cổng nhà cung cấp; trợ lý AI có hạn mức (sửa dữ liệu có hỏi trước, sắp xếp file) | Mở sang ngành khác; tăng giá trị gói Nâng cao |
 | **3. Nâng cao** | Bản đồ kệ 2D và FEFO; chuyển hàng giữa chi nhánh; giá giảm động; nhật ký kiểm toán có ảnh; hỏi đáp BI bằng ngôn ngữ tự nhiên | Dành cho cửa hàng nhiều chi nhánh |
 
 **Để sau, chưa làm thêm cho tới khi có kho chạy thử:** tính năng riêng của gói Doanh nghiệp (nhiều kho), mở rộng trợ lý AI cho admin, tích hợp phần mềm bán hàng. Ưu tiên trước mắt là làm việc nhập liệu của nhân viên kho nhanh hơn (nhập theo phiếu, chụp phiếu xuất, đọc số bằng giọng nói).
@@ -241,27 +251,19 @@ $$
 * **Dữ liệu cần theo từng mặt hàng:** giá vốn, giá bán, hạn dùng, chi phí đặt hàng, tỷ lệ giữ hàng, lead time và độ lệch, mức phục vụ.
 * Phân loại ABC-XYZ động như tuỳ chọn nâng cao.
 
-### 3.3 Mô-đun 2: Chụp ảnh nhận diện mặt hàng, tra tồn kho và khuyến nghị (giai đoạn 1)
+### 3.3 Mô-đun 2: Quét mã vạch tra mặt hàng (V1.3, thay cho chụp ảnh nhận diện)
 
-**Mục đích:** người dùng không phải nhớ chính xác tên hoặc mã mặt hàng. Họ chụp ảnh sản phẩm, app nhận ra đó là mặt hàng nào, tra tồn kho và đưa khuyến nghị đặt hàng. Ảnh dùng để **nhận ra tên mặt hàng**, không dùng để đếm số hàng trong kho.
+**Mục đích:** tìm đúng mặt hàng trong một giây khi ghi phiếu xuất, đếm lại kho hay tra tình trạng, không phải nhớ tên.
 
-**Luồng sử dụng:**
+**Luồng sử dụng:** gán mã cho mặt hàng (biểu mẫu mặt hàng hoặc cột Mã vạch trong file mẫu) → bấm vào ô quét, quét bằng máy quét cầm tay
+(máy quét tự gõ mã và Enter) hoặc bằng camera nếu trình duyệt có bộ đọc mã → ở Tình trạng hàng: mở trang mặt hàng; ở Hàng xuất / bán:
+cộng 1 vào dòng mặt hàng đó; ở Tồn kho theo lô: chọn mặt hàng để thêm lô. Một mã thuộc nhiều chủ hàng thì app hỏi chọn.
 
-1. Chụp ảnh sản phẩm (bao bì, nhãn).
-2. App đối chiếu với danh mục mặt hàng của cửa hàng, trả về tối đa 3 ứng viên kèm độ chắc chắn.
-3. Người dùng chạm xác nhận (hoặc chọn ứng viên khác, hoặc tìm tay). Độ chắc chắn thấp thì app hỏi lại, không tự chọn.
-4. App tra **tồn kho và hàng đang về** của mặt hàng trong sổ tồn kho đã lưu.
-5. App tính và hiện thẻ kết quả: mặt hàng, tồn kho, hàng đang về, trạng thái, **nên đặt bao nhiêu**, **đặt muộn nhất vào ngày nào**, lời giải thích ngắn.
+**Vì sao bỏ chụp ảnh nhận diện:** chưa có số đo độ chính xác trên ảnh thật, mỗi lần chụp tốn một lượt AI và ảnh phải gửi ra dịch vụ bên ngoài;
+mã vạch chính xác và miễn phí.
 
-**Điều kiện:** danh mục mặt hàng kèm ảnh mẫu (vài ảnh mỗi mặt hàng, nhiều góc); sổ tồn kho được lưu và cập nhật (phụ thuộc mô-đun lưu dữ liệu). Khi chưa có sổ lưu, người dùng nhập tồn kho tay sau khi ảnh đã nhận ra mặt hàng.
-
-**Hướng kỹ thuật (đề xuất, chưa thử):** (a) mô hình thị giác nhìn ảnh rồi đối chiếu với danh mục, kể cả đọc chữ trên nhãn; hoặc (b) so khớp ảnh với ảnh mẫu đã đăng ký. Chọn sau khi thử trên ảnh thật.
-
-**Giới hạn:** bao bì gần giống nhau (cùng hãng, khác vị) dễ nhầm; hàng bán rời không nhãn rất khó nhận; mặt hàng chưa đăng ký phải báo "không nhận ra" thay vì đoán; khuyến nghị chỉ đúng khi sổ tồn kho đúng; mỗi ảnh gọi dịch vụ bên ngoài (có chi phí và ảnh rời khỏi máy người dùng).
-
-**Cách đo (đề xuất):** khoảng 10 ảnh thật mỗi mặt hàng (khác góc, khác ánh sáng) cộng vài ảnh hàng ngoài danh mục; đo tỷ lệ đúng ở ứng viên đầu tiên và trong 3 ứng viên, tỷ lệ nhầm khi app tự tin, tỷ lệ báo "không nhận ra" đúng với hàng lạ. Chỉ nói "nhận diện được" sau khi có số đo.
-
-**Mở rộng về sau:** đếm số lượng hàng từ ảnh để đối chiếu sổ tồn kho là bài toán khác và khó hơn nhiều, nằm ngoài phạm vi hiện tại.
+**Giới hạn:** hàng rời, hàng tự làm (bánh pía lò, mứt cân ký, hoa) thường không có mã, vẫn tìm theo tên. Mã EAN chỉ cho biết loại hàng, không
+có hạn dùng hay số lô. Camera chưa chạy trên iPhone và Chrome trên Windows ở bản không dùng thư viện ngoài; dùng máy quét cầm tay.
 
 ### 3.4 Mô-đun 3: Gói cấu hình ngành (giai đoạn 2)
 
@@ -335,8 +337,9 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 | Tình trạng kho | Người dùng chính | Tổng quan: số mặt hàng, giá trị tồn, hàng sắp hết, hàng sắp hết hạn |
 | Tình trạng hàng | Người dùng chính | Từng mặt hàng: tồn, đang về, hạn dùng, màu trạng thái, ngày bán hết dự kiến |
 | **Khuyến nghị đặt hàng** | Người dùng chính | Đặt bao nhiêu, muộn nhất ngày nào, vì sao; thanh trượt mức yên tâm |
-| Chụp ảnh nhận diện | Người dùng chính | Mục 3.3 |
-| Hàng của tôi | Chủ hàng gửi kho | Xem phần hàng của mình trong kho, có hướng dẫn cơ bản |
+| Quét mã vạch | Người dùng chính | Mục 3.3: ô quét ở Tình trạng hàng, Hàng xuất / bán, Tồn kho theo lô |
+| Trang chi tiết mặt hàng | Người dùng chính, chủ hàng | Trang riêng `#/mat-hang/<mã>`: mức yên tâm, biểu đồ đã bán và dự báo, công thức, lô hàng |
+| Hàng của tôi | Chủ hàng gửi kho | Xem phần hàng của mình trong kho; **duyệt đề xuất nhập hàng** (Đồng ý / Sửa số / Không đặt); gửi yêu cầu cho kho; hướng dẫn cơ bản |
 | Tổng quan thu nhập (admin) | Admin | Doanh thu định kỳ mỗi tháng, đã thu theo tháng (biểu đồ 12 tháng), theo gói, gia hạn và giữ chân, dùng thử chuyển trả phí, lượt AI và chi phí ước tính |
 | Dữ liệu kho & chủ hàng (admin) | Admin | Hai bảng lọc và sắp xếp theo cột: theo kho (người quản lý kho) và theo chủ hàng (sạp); số chủ hàng, mặt hàng, lô, lô sắp hết hạn, số ngày có ghi trong 30 ngày, lượt AI, tiền đã trả; tải CSV. Chỉ có số đếm, không có số bán hay tiền hàng |
 | Khách & gia hạn, Thanh toán (admin) | Admin | Hạn gói từng kho, soạn tin nhắc, gia hạn tay; xác nhận chuyển khoản; liên hệ gói Doanh nghiệp |
@@ -364,7 +367,7 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 
 | Vai trò | Là ai | Thấy và làm được gì |
 |---|---|---|
-| Admin (bên bán dịch vụ) | Nhóm vận hành SmartStock, đăng nhập ở đường dẫn riêng | Thu nhập bán dịch vụ, gia hạn, xác nhận thanh toán; **duyệt / khoá tài khoản bên mua** và xem thông tin đăng ký; dữ liệu từng kho và từng chủ hàng ở mức số đếm và mức hoạt động; **nhật ký giao dịch và báo cáo doanh số ngày (số lượng)** để kiểm tra cuối ngày. Không xem giá vốn, giá bán, giá trị tồn của khách; không thấy mật khẩu |
+| Admin (bên bán dịch vụ) | Nhóm vận hành Bánh Kẹo Chợ, đăng nhập ở đường dẫn riêng | Thu nhập bán dịch vụ, gia hạn, xác nhận thanh toán; **duyệt / khoá tài khoản bên mua** và xem thông tin đăng ký; dữ liệu từng kho và từng chủ hàng ở mức số đếm và mức hoạt động; **nhật ký giao dịch và báo cáo doanh số ngày (số lượng)** để kiểm tra cuối ngày. Không xem giá vốn, giá bán, giá trị tồn của khách; không thấy mật khẩu |
 | Người quản lý kho dịch vụ | Khách trả tiền | Nhập liệu cho mọi chủ hàng, xem cả kho, khuyến nghị, đơn hàng, mời chủ hàng, mua gói |
 | Chủ hàng (sạp) | Tiểu thương gửi hàng trong kho | Chỉ xem phần hàng của mình và khuyến nghị nhập; muốn nhập thêm thì báo kho. Tài khoản tạo bằng mã mời (dùng một lần, hết hạn sau 7 ngày) |
 | Nhà cung cấp | Đại lý, nhà phân phối | Qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản |
@@ -387,7 +390,7 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 
 ### 6.1 Ai trả, tính theo gì
 
-* **Người trả:** người quản lý kho dịch vụ. Chủ hàng không trả trực tiếp cho SmartStock; kho tự quyết có cộng vào phí gửi hàng hay không.
+* **Người trả:** người quản lý kho dịch vụ. Chủ hàng không trả trực tiếp cho Bánh Kẹo Chợ; kho tự quyết có cộng vào phí gửi hàng hay không.
 * **Đơn vị tính:** số **chủ hàng đang gửi hàng**, giống cách phần mềm kho cho 3PL tính theo khách gửi và khối lượng [3]. Chủ hàng thời vụ (chỉ gửi trước Tết, Trung thu) rút hết hàng thì không còn bị tính, nên kho không phải trả cho chỗ trống ngoài mùa.
 * **Chu kỳ:** theo tháng, hoặc trả 12 tháng được tính 10 tháng. Thu theo tháng khớp với tiền thuê kho mà kho thu đều hằng tháng; hợp đồng thuê kho thường từ 1 năm [2].
 
@@ -397,7 +400,7 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 |---|---|---|---|
 | Dùng thử | Mọi kho | Đủ tính năng Nâng cao, tối đa 20 chủ hàng, 100 lượt AI | Miễn phí **30 ngày** (đủ một vòng nhập hàng để so trước và sau) |
 | Cơ bản | Kho nhỏ | Tối đa **5 chủ hàng** gửi, 150 mặt hàng; nhập liệu, tình trạng hàng, khuyến nghị, CSL what-if, bản tin, **tài khoản chủ hàng**; không có AI | **199.000 đ/tháng** (1.990.000 đ/năm) |
-| Nâng cao | Kho dịch vụ | Tối đa **20 chủ hàng**, không giới hạn mặt hàng; thêm gộp đơn theo nhà cung cấp, cổng nhà cung cấp, trợ lý AI và nhận diện ảnh (**300 lượt AI/tháng**) | **449.000 đ/tháng** (4.490.000 đ/năm) |
+| Nâng cao | Kho dịch vụ | Tối đa **20 chủ hàng**, không giới hạn mặt hàng; thêm gộp đơn theo nhà cung cấp, chủ sạp duyệt đơn, cổng nhà cung cấp, trợ lý AI (sửa dữ liệu có hỏi trước, sắp xếp file) (**300 lượt AI/tháng**) | **449.000 đ/tháng** (4.490.000 đ/năm) |
 | Doanh nghiệp | Trên 20 chủ hàng hoặc nhiều kho | Hợp đồng riêng, tích hợp phần mềm bán hàng | Liên hệ |
 
 **So với thị trường:** phần mềm bán hàng phổ biến cho một cửa hàng có giá tham khảo 270.000–490.000 đ/tháng tuỳ gói [5][6]; phần mềm kho cho 3PL thường không công khai giá [3][4]. Giá gói Cơ bản thấp hơn phần mềm bán hàng một cửa hàng, dù phục vụ nhiều chủ hàng.
@@ -407,9 +410,9 @@ Công thức, bảng WAPE, tham số mô hình và biểu đồ mô phỏng đ�
 | Khoản | Cách tính | Kết quả |
 |---|---|---|
 | Tiền thuê kho mà kho thu | 15 chủ hàng × 20 m² × ~130.000 đ/m²/tháng [1][2] | ~39 triệu đ/tháng |
-| Phí SmartStock (Nâng cao) | 449.000 đ | ~1,2% tiền thuê kho thu được; ~30.000 đ mỗi chủ hàng mỗi tháng |
+| Phí Bánh Kẹo Chợ (Nâng cao) | 449.000 đ | ~1,2% tiền thuê kho thu được; ~30.000 đ mỗi chủ hàng mỗi tháng |
 | Ngưỡng hoà vốn cho kho | Tổng tiết kiệm của các chủ hàng ≥ phí gói | Mỗi chủ hàng tiết kiệm ~30.000 đ/tháng là đủ. Mô phỏng của dự án cho một sạp 6 mặt hàng là ~2,3 triệu đ/năm (~190.000 đ/tháng); con số này **vẫn là mô phỏng** |
-| Chi phí AI của SmartStock | 300 lượt × ~30 đ/lượt (gpt-4o-mini: 0,15 USD / 1 triệu token vào, 0,60 USD / 1 triệu token ra [7]; ~5.000 token vào + 500 token ra mỗi lượt) | ~9.000 đ/tháng, khoảng 2% giá gói. Nếu đổi sang mô hình đắt hơn ~17 lần (gpt-4o) thì ~150.000 đ, tức 1/3 giá gói: phải giữ mô hình rẻ và hạn mức lượt |
+| Chi phí AI của Bánh Kẹo Chợ | 300 lượt × ~30 đ/lượt (gpt-4o-mini: 0,15 USD / 1 triệu token vào, 0,60 USD / 1 triệu token ra [7]; ~5.000 token vào + 500 token ra mỗi lượt) | ~9.000 đ/tháng, khoảng 2% giá gói. Nếu đổi sang mô hình đắt hơn ~17 lần (gpt-4o) thì ~150.000 đ, tức 1/3 giá gói: phải giữ mô hình rẻ và hạn mức lượt |
 
 Hằng số chi phí mỗi lượt (`CHI_PHI_LUOT_AI = 30` trong `may_chu/goi_dich_vu.py`) là ước tính; số thật lấy từ trang thanh toán của OpenAI sau khi chạy thử.
 
@@ -442,7 +445,7 @@ Lưu ý: ROI ròng tính trên lợi ích đã trừ phí. Không dùng tỷ l�
 
 **Bảng cần điền sau khi đo:**
 
-| Chỉ số | Cách làm cũ (đo được) | SmartStock AI (đo được) | Nguồn số liệu |
+| Chỉ số | Cách làm cũ (đo được) | Bánh Kẹo Chợ (đo được) | Nguồn số liệu |
 |---|---|---|---|
 | Hàng hết hạn hoặc huỷ | chưa đo | chưa đo | mô phỏng / thử nghiệm |
 | Số lần hết hàng | chưa đo | chưa đo | mô phỏng / thử nghiệm |
@@ -470,7 +473,7 @@ Các chỉ số ghi số, đăng nhập, chuyển đổi và giữ chân đọc 
 * **Ngày mùa vụ:** bảng ngày Tết và Trung thu ở các năm xa cần đối chiếu; ngày của ngành khác phải do ngành đó cung cấp.
 * **Chưa xử lý:** MOQ, chiết khấu số lượng, nhiều nhà cung cấp cho cùng mặt hàng, hàng thay thế.
 * **Quyền riêng tư:** dữ liệu kinh doanh là dữ liệu nhạy cảm đối với tiểu thương; cần chính sách xuất và xoá dữ liệu, cách ly dữ liệu giữa người dùng. Từ V1.2 admin xem được nhật ký và số lượng xuất / nhập để kiểm tra, nên điều khoản sử dụng phải nói rõ điều này và khách đồng ý khi đăng ký (chưa làm màn hình điều khoản).
-* **Chatbot:** nội dung hội thoại và kết quả công cụ được gửi tới dịch vụ AI bên ngoài; khoá API không được đưa lên kho mã nguồn. Chi phí gọi API do SmartStock trả, giới hạn bằng hạn mức lượt mỗi gói (mục 6.3).
+* **Chatbot:** nội dung hội thoại và kết quả công cụ được gửi tới dịch vụ AI bên ngoài; khoá API không được đưa lên kho mã nguồn. Chi phí gọi API do Bánh Kẹo Chợ trả, giới hạn bằng hạn mức lượt mỗi gói (mục 6.3).
 * **Thị trường kho dịch vụ nhỏ chưa được đo:** chưa có số liệu công khai về số kho nhỏ giữ hàng cho tiểu thương và số chủ hàng mỗi kho; phần lớn giá kho, giá phần mềm kho phải xin báo giá. Phải phỏng vấn trước khi tin vào quy mô thị trường.
 * **Người hưởng lợi khác người trả tiền:** chủ hàng được lợi nhưng kho trả tiền; nếu kho không bán lại được giá trị cho chủ hàng thì kho sẽ thấy đây là chi phí. Cần đo xem chủ hàng có đăng nhập và có nhập theo khuyến nghị không.
 * **Phạm vi:** làm quá nhiều tính năng làm loãng trọng tâm; ưu tiên chiều sâu ở EOQ, SS, CSL, khuyến nghị đặt hàng và việc nhập liệu của nhân viên kho.
@@ -482,7 +485,7 @@ Các chỉ số ghi số, đăng nhập, chuyển đổi và giữ chân đọc 
 1. **CSL và SS:** hiển thị CSL, thanh trượt what-if, đo CSL thực tế. *Qua bước khi:* kiểm thử z đúng, SS không giảm khi CSL tăng, có số đo từ mô phỏng.
 2. **Lưu dữ liệu, rồi tài khoản:** cơ sở dữ liệu cho doanh số, tham số, tồn kho, lệnh đặt; đăng nhập bằng dịch vụ có sẵn. *Qua bước khi:* người dùng A không thấy dữ liệu của B.
 3. **Tình trạng hàng, tình trạng kho, khuyến nghị đặt hàng** trên giao diện thuật ngữ thường. *Qua bước khi:* một người không rành công nghệ làm theo được mà không cần hướng dẫn.
-4. **Chụp ảnh nhận diện mặt hàng.** *Qua bước khi:* có tỷ lệ nhận đúng đo trên ảnh thật và app báo "không nhận ra" đúng với hàng lạ.
+4. **Quét mã vạch** (V1.3, thay cho chụp ảnh nhận diện). *Qua bước khi:* ở kho chạy thử, đo thời gian ghi một phiếu xuất bằng máy quét so với chọn tay.
 5. **Gói cấu hình ngành** và ngành thứ hai minh hoạ. *Qua bước khi:* kết quả bánh kẹo không đổi sau khi tách cấu hình; ngành thứ hai chạy hết luồng và có bảng WAPE.
 6. **Dashboard quản trị, gia hạn, tài khoản chủ hàng, cổng nhà cung cấp.** Đã làm ở V1.2 (cách B).
 7. **Chạy thử ở 1–2 kho thật** theo mục 7.1. *Qua bước khi:* đạt các ngưỡng đã ghi trước; nếu không đạt thì xem lại mô hình (ví dụ hướng bán qua nhà phân phối) trước khi làm thêm tính năng.

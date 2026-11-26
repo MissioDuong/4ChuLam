@@ -12,7 +12,7 @@ function tai_csv(ds) {
   const cot = [["luc", "Thời gian"], ["ten_kho", "Kho"], ["ten_nguoi", "Người làm"], ["ten_vai", "Vai trò"], ["ten_hanh_dong", "Việc"],
     ["mo_ta", "Chi tiết"], ["ten_mat_hang", "Mặt hàng"], ["so_luong", "Số lượng"]];
   const noi = "﻿" + [cot.map((c) => o(c[1])).join(","), ...ds.map((r) => cot.map((c) => o(r[c[0]])).join(","))].join("\r\n");
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([noi], { type: "text/csv;charset=utf-8" })), download: "smartstock-lich-su.csv" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([noi], { type: "text/csv;charset=utf-8" })), download: "banh-keo-cho-lich-su.csv" });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -32,7 +32,8 @@ export async function ve(el) {
       <div class="the cuon" style="padding:.3rem .6rem"><table class="bang-sap"><tr><th>Thời gian</th>${admin ? "<th>Kho</th>" : ""}<th>Người làm</th><th>Việc</th><th>Chi tiết</th></tr>
         ${ds.map((r) => `<tr class="vien-ng ng-${e(r.vai_tro)}"><td style="white-space:nowrap"><b>${e(r.luc.slice(11, 16))}</b><br><small>${ngay(r.luc)}</small></td>${admin ? `<td>${e(r.ten_kho || "–")}</td>` : ""}
           <td>${e(r.ten_nguoi || "–")}<br>${nhan_nguon(r.vai_tro)}</td><td><span class="nhan-mau nk-${e(r.nhom)}">${e(r.ten_hanh_dong)}</span></td>
-          <td>${e(r.mo_ta)}${r.chi_tiet?.ton_truoc != null && r.hanh_dong === "xuat_ban" ? `<br><small>Sổ trước khi ghi: ${so(r.chi_tiet.ton_truoc)}</small>` : ""}</td></tr>`).join("")
+          <td>${e(r.mo_ta)}${r.chi_tiet?.ton_truoc != null && r.hanh_dong === "xuat_ban" ? `<br><small>Sổ trước khi ghi: ${so(r.chi_tiet.ton_truoc)}</small>` : ""}
+            ${chu_hang && r.hanh_dong === "gui_duyet" ? `<br><a href="#/hang-cua-toi">Trả lời đề xuất ở Hàng của tôi →</a>` : ""}</td></tr>`).join("")
           || `<tr><td colspan="${admin ? 5 : 4}" class="phu">Không có giao dịch nào trong khoảng này.</td></tr>`}</table></div>`;
     el.querySelector("#csv_ls").onclick = () => tai_csv(ds);
     const chon = el.querySelector('[data-loc="nguoi"]');

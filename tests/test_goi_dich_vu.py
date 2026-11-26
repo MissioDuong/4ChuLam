@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Gói dịch vụ (cách B, kho dịch vụ): giá theo số chủ hàng, khoá tính năng, giới hạn mặt hàng / chủ hàng, lượt AI, hết hạn chỉ xem,
 mua gói → admin xác nhận → gia hạn, báo cáo tổng cho admin."""
+import base64
 import os
 
 import pandas as pd
@@ -195,13 +196,14 @@ def test_mua_goi_admin_xac_nhan_thi_gia_han(c, monkeypatch):
 def test_het_luot_ai_thi_dung_cau_mau(c, monkeypatch):
     qt, minh = vao(c, "qt-van-hanh"), vao(c, "ck-minh")
     c.post("/api/quan-tri/khach/kho-hoa/gia-han", headers=qt, json={"so_thang": 1, "goi": "nang_cao"})
-    monkeypatch.setattr(ung_dung.nd, "trang_thai", lambda: (True, "gpt-4o-mini"))
+    monkeypatch.setattr(ung_dung.gt, "trang_thai", lambda: (True, "gpt-4o-mini"))
     ung_dung._kho.them("luot_ai", {"ma_kho": "kho-hoa", "thang": "2026-11", "so_luot": 300})
     r = c.post("/api/ai/chat", headers=minh, json={"cau_hoi": "hôm nay làm gì"}).json()
     assert r["san_sang"] is False and "hết 300 lượt" in r["loi"]
     bt = c.get("/api/ban-tin", headers=minh).json()
     assert bt["nguon"] == "mau" and "hết 300 lượt" in bt["loi"]
-    assert c.post("/api/nhan-dien", headers=minh, json={"anh_b64": "x"}).status_code == 403
+    tep = base64.b64encode("ngay,mat_hang,so_luong_ban\n2026-11-01,Hoa hồng,3\n".encode()).decode()
+    assert c.post("/api/nhap-file/ai-sap-xep", headers=minh, json={"ten_file": "a.csv", "noi_dung_b64": tep}).status_code == 403
     assert c.get("/api/toi", headers=minh).json()["goi"]["luot_ai"] == {"da_dung": 300, "gioi_han": 300, "con": 0}
 
 

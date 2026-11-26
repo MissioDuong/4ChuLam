@@ -12,8 +12,8 @@ Không import FastAPI (kiểm thử bằng hàm thường). Mô hình đã chố
   "Chủ hàng đang gửi" = chủ hàng có ít nhất một mặt hàng trong kho, không tính phần hàng của chính chủ kho. Chủ hàng thời vụ
   (chỉ gửi trước Tết, Trung thu) rút hết hàng thì tự thôi bị tính.
 
-Lượt AI: mỗi câu hỏi trợ lý, lần nhận diện ảnh, lần giải thích, bản tin hay tin nhắn do AI viết là một lượt. Hết lượt thì
-câu mẫu thay cho AI viết; hỏi đáp và nhận diện ảnh báo hết lượt. Chỉ đếm khi AI thật sự dùng được (có khoá).
+Lượt AI: mỗi câu hỏi trợ lý, lần giải thích, lần AI sắp xếp file, bản tin hay tin nhắn do AI viết là một lượt. Hết lượt thì
+câu mẫu thay cho AI viết; hỏi đáp và sắp xếp file báo hết lượt. Chỉ đếm khi AI thật sự dùng được (có khoá).
 
 Mua gói: người quản lý kho tạo YÊU CẦU (mã đơn + số tiền + nội dung chuyển khoản) → chuyển khoản → admin bấm
 "Đã nhận tiền" → gói được đặt và gia hạn. App không giữ tiền, không nối cổng thanh toán.
@@ -43,7 +43,7 @@ TINH_NANG = {
     "chu_hang": "Tài khoản cho từng chủ hàng: mời bằng mã, mỗi chủ hàng chỉ thấy hàng của mình",
     "don_hang": "Gộp đơn theo nhà cung cấp, theo dõi hàng đang về, đo số ngày hàng về",
     "cong_ncc": "Cổng nhà cung cấp: gửi liên kết để họ xác nhận đơn và ngày giao",
-    "ai": "Trợ lý AI: hỏi đáp số liệu, thao tác hộ có xác nhận, soạn tin đặt hàng, nhận diện ảnh",
+    "ai": "Trợ lý AI: hỏi đáp số liệu, sửa dữ liệu và sắp xếp file có hỏi trước, soạn tin đặt hàng",
 }
 _CO_BAN = ["nhap_lieu", "khuyen_nghi", "muc_yen_tam", "ban_tin", "chu_hang"]
 _TAT_CA = list(TINH_NANG)

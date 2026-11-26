@@ -31,12 +31,13 @@ def gui(kho, nguoi_nhan, tieu_de, noi_dung, loai, hn, ma_kho=None, lien_ket=None
     return doc
 
 
-def gui_chu_hang(kho, ma_kho, ma_chu_hang, tieu_de, noi_dung, loai, hn, nguoi_gui, nguon="chu_kho"):
-    """Báo một chủ sạp. Không gửi nếu đó là phần hàng của chính chủ kho (chủ kho đã tự làm việc đó)."""
+def gui_chu_hang(kho, ma_kho, ma_chu_hang, tieu_de, noi_dung, loai, hn, nguoi_gui, nguon="chu_kho", lien_ket="#/lich-su"):
+    """Báo một chủ sạp. Không gửi nếu đó là phần hàng của chính chủ kho (chủ kho đã tự làm việc đó).
+    lien_ket: bấm thông báo thì mở màn hình này (việc cần chủ sạp làm, như duyệt đề xuất, phải dẫn tới chỗ có nút)."""
     la_chu_kho = any(t.get("ma_chu_hang") == ma_chu_hang for t in kho.tim("tai_khoan", ma_kho=ma_kho, vai_tro="chu_kho"))
     if ma_chu_hang and not la_chu_kho:
         return gui(kho, "chu_hang", tieu_de, noi_dung, loai, hn, ma_kho=ma_kho, ma_chu_hang=ma_chu_hang, nguoi_gui=nguoi_gui, nguon=nguon,
-                   lien_ket="#/lich-su")
+                   lien_ket=lien_ket)
     return None
 
 

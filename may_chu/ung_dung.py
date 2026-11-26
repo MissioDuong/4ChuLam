@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-MÁY CHỦ SmartStock AI (FastAPI): điểm vào của ứng dụng web.
+MÁY CHỦ Bánh Kẹo Chợ (FastAPI): điểm vào của ứng dụng web.
 
     python -m uvicorn may_chu.ung_dung:app --port 8600        (chạy trong thư mục aie_project)
 
@@ -15,8 +15,14 @@ Nhóm đường dẫn:
   /api/tong-quan, /api/mat-hang/{ma}/chi-tiet               xem (quản lý kho: cả kho; chủ hàng: chỉ hàng của mình)
   /api/mat-hang, /api/nha-cung-cap, /api/chu-hang, /api/ma-moi   danh mục, mã mời chủ hàng  (người quản lý kho)
   /api/so-ban, /api/doanh-so/tai-len, /api/lo-hang          nhập liệu              (người quản lý kho)
+  /api/nhap-file/mau, /api/nhap-file/xem-truoc, /api/nhap-file/nhap   file Excel mẫu, xem trước rồi mới nhập (người quản lý kho)
+  /api/nhap-file/ai-sap-xep, /api/nhap-file/ke-hoach[/tai|/nhap]    AI sắp xếp file lộn xộn về mẫu: liệt kê từng chỗ đổi, người dùng
+                                                            bỏ chọn được, tải file đã sắp xếp hoặc bấm nhập (gói có AI)
   /api/don-hang...                                          đơn hàng               (người quản lý kho, gói Nâng cao)
-  /api/ban-tin, /api/ai/..., /api/nhan-dien                 bản tin + trợ lý AI    (người quản lý kho)
+  /api/don-hang/gui-duyet, /api/don-hang/{mã}/ghi-thay       gửi chủ sạp duyệt dòng hàng của họ; kho ghi thay khi đã hỏi qua điện thoại
+  /api/de-xuat-dat, /api/de-xuat-dat/tra-loi                 chủ sạp xem và trả lời đề xuất nhập hàng của mình (Đồng ý / Sửa số / Không đặt)
+  /api/ban-tin, /api/ai/...                                 bản tin + trợ lý AI    (người quản lý kho)
+  /api/ma-vach/{mã}                                         tra mặt hàng theo mã vạch (quản lý kho: cả kho; chủ hàng: hàng của mình)
   /api/quan-tri/tong-quan                                   thu nhập bán dịch vụ, gia hạn, lượt AI (admin)
   /api/quan-tri/du-lieu                                     dữ liệu từng kho và từng chủ hàng để lọc / sắp xếp (admin, chỉ đếm)
   /api/quan-tri/tai-khoan                                   tài khoản bên mua, phê duyệt / từ chối / khoá (admin)
@@ -33,6 +39,7 @@ tính năng không có trong gói → 403 kèm {"loi", "can_nang_cap": true}.
 """
 import base64
 import contextlib
+import contextvars
 import logging
 import os
 import threading
@@ -40,11 +47,12 @@ import time
 from datetime import datetime
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from tinh_toan import nganh
-from tro_ly_ai import nhan_dien as nd
+from tro_ly_ai import giai_thich as gt
+from tro_ly_ai import sap_xep_file as sxf
 from tro_ly_ai import tro_ly_web as tlw
 
 from . import cong_cu_ai as cc
@@ -52,12 +60,29 @@ from . import dich_vu as dv
 from . import du_lieu_mau, xac_thuc
 from . import goi_dich_vu as gdv
 from . import kiem_tra as kt
+from . import nhap_file as nf
 from . import nhat_ky as nk
 from . import phe_duyet
 from . import thong_bao as tbao
 from .kho_du_lieu import PhamVi, mo_kho
 
+_TU_AI = contextvars.ContextVar("tu_ai", default=False)
+
 THU_MUC_WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+
+
+def _ban_giao_dien():
+    """Mã phiên bản giao diện = dấu vân tay thời điểm sửa các file trong web/. Tab mở từ trước khi cập nhật thấy mã khác thì báo tải lại."""
+    import hashlib
+    h = hashlib.sha1()
+    for goc, _, tep in sorted(os.walk(THU_MUC_WEB)):
+        for t in sorted(tep):
+            duong = os.path.join(goc, t)
+            h.update(f"{os.path.relpath(duong, THU_MUC_WEB)}:{os.path.getmtime(duong)}".encode())
+    return h.hexdigest()[:12]
+
+
+BAN_GIAO_DIEN = _ban_giao_dien()
 
 def _kiem_tra_tu_dong():
     """Mỗi 10 phút xem đã tới giờ kiểm tra cuối ngày (SMARTSTOCK_GIO_KIEM_TRA, mặc định 21h) mà hôm nay chưa chạy thì chạy.
@@ -81,16 +106,19 @@ async def _vong_doi(_app):
     yield
 
 
-app = FastAPI(title="SmartStock AI", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=_vong_doi)
+app = FastAPI(title="Bánh Kẹo Chợ", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=_vong_doi)
 _kho = None
 
 
 @app.middleware("http")
 async def _khong_giu_ban_cu(request: Request, call_next):
     """File giao diện (JS, CSS) luôn bắt trình duyệt hỏi lại máy chủ: cập nhật app không bị kẹt bản cũ (màn hình trắng)."""
+    _TU_AI.set(request.headers.get("x-smartstock-ai") == "1")              # thao tác bấm từ thẻ đề xuất của trợ lý AI
     r = await call_next(request)
     if not request.url.path.startswith("/api/"):
         r.headers["Cache-Control"] = "no-cache"
+    else:
+        r.headers["X-SmartStock-Ban"] = BAN_GIAO_DIEN
     return r
 
 
@@ -135,7 +163,9 @@ def tai_khoan(tk=Depends(tai_khoan_tho)):
 
 
 def _nk(tk, hanh_dong, mo_ta, **them):
-    """Ghi nhật ký giao dịch cho thao tác của tài khoản đang đăng nhập."""
+    """Ghi nhật ký giao dịch cho thao tác của tài khoản đang đăng nhập. Thao tác bấm từ thẻ đề xuất của AI được ghi rõ."""
+    if _TU_AI.get():
+        mo_ta = f"{mo_ta} · theo đề xuất của trợ lý AI, {tk['ten']} bấm xác nhận"
     return nk.ghi(kho(), tk.get("ma_kho"), nk.nguoi(tk), hanh_dong, mo_ta, dv.hom_nay(), **them)
 
 
@@ -208,8 +238,18 @@ def _vao(tk_token):
 
 @app.get("/api/demo")
 def demo():
-    """Tài khoản mẫu cho trang đăng nhập user (không có admin) + ngành để chọn khi đăng ký."""
-    return {"tai_khoan": xac_thuc.ds_tai_khoan_demo(kho()), "mat_khau_demo": du_lieu_mau.MAT_KHAU_DEMO if xac_thuc.che_do_demo() else None,
+    """Tài khoản mẫu cho trang đăng nhập user (không có admin), kèm gói và gợi ý thử gì + bảng các gói + ngành để chọn khi đăng ký."""
+    hn, ds = dv.hom_nay(), xac_thuc.ds_tai_khoan_demo(kho())
+    for t in ds:
+        g, duyet, han = gdv.GOI.get(t.pop("ma_goi") or ""), t.pop("trang_thai_duyet"), t.pop("ngay_het_han")
+        n = gdv.con_ngay({"ngay_het_han": han}, hn) if g and han else None
+        t["goi"] = None if not g else {"ten": g["ten"], "con_ngay": n,
+                                         "trang_thai": "cho_duyet" if duyet == "cho_duyet" else "het_han" if n is not None and n < 0 else "con_han"}
+        t["thu_gi"] = du_lieu_mau.THU_GI_DEMO.get(t["dinh_danh"], "")
+    bang_goi = [{"ten": g["ten"], "gia_thang": g["gia_thang"], "danh_cho": g["danh_cho"], "luot_ai": g["luot_ai"],
+                 "tai_khoan": [t["dinh_danh"] for t in ds if t["goi"] and t["goi"]["ten"] == g["ten"] and t["goi"]["trang_thai"] == "con_han"]}
+                for g in gdv.GOI.values()] if ds else []
+    return {"tai_khoan": ds, "goi": bang_goi, "mat_khau_demo": du_lieu_mau.MAT_KHAU_DEMO if xac_thuc.che_do_demo() else None,
             "nganh": [{"ma": m, "ten": g["ten"]} for m, g in nganh.GOI.items()], "noi_luu": kho().mo_ta(),
             "ngay_dung_thu": gdv.NGAY_DUNG_THU}
 
@@ -285,7 +325,7 @@ def lich_su(tu: str | None = None, den: str | None = None, nhom: str | None = No
     return nk.xem(kho(), tk, tu, den, nhom, ma_kho if tk["vai_tro"] == "quan_tri" else None, vai_tro=vai_tro)
 
 
-LOAI_YEU_CAU = {"nhap_them": "Cần nhập thêm", "sai_ton": "Số tồn chưa đúng", "khac": "Việc khác"}
+LOAI_YEU_CAU = dv.LOAI_YEU_CAU
 
 
 @app.post("/api/yeu-cau-chu-hang")
@@ -303,12 +343,50 @@ def yeu_cau_chu_hang(d: dict = Body(...), tk=Depends(can("chu_hang"))):
         raise dv.LoiNhap("Hãy chọn mặt hàng hoặc ghi rõ nội dung yêu cầu.")
     phan = [LOAI_YEU_CAU[loai]] + ([f"{_sl(sl, mh['don_vi']) + ' ' if sl else ''}{mh['ten']}"] if mh else []) + ([noi_dung] if noi_dung else [])
     mo_ta = ": ".join(phan[:2]) + (f" · {noi_dung}" if mh and noi_dung else "")
-    _nk(tk, "yeu_cau_chu_hang", mo_ta, ma_mat_hang=mh["ma"] if mh else None, ten_mat_hang=mh["ten"] if mh else None,
-        ma_chu_hang=tk["ma_chu_hang"], so_luong=sl, chi_tiet={"loai": loai, "noi_dung": noi_dung})
+    dong_nk = _nk(tk, "yeu_cau_chu_hang", mo_ta, ma_mat_hang=mh["ma"] if mh else None, ten_mat_hang=mh["ten"] if mh else None,
+                  ma_chu_hang=tk["ma_chu_hang"], so_luong=sl, chi_tiet={"loai": loai, "noi_dung": noi_dung})
+    ma = dv._ma("ych")
+    pv(tk).them("yeu_cau_chu_hang", {"ma": ma, "ma_nk": dong_nk["ma"], "ma_chu_hang": tk["ma_chu_hang"], "loai": loai,
+                                     "ma_mat_hang": mh["ma"] if mh else None, "ten_mat_hang": mh["ten"] if mh else None, "so_luong": sl,
+                                     "noi_dung": noi_dung, "mo_ta": mo_ta, "nguoi_gui": tk["ten"], "luc": dong_nk["luc"], "ngay": dong_nk["ngay"],
+                                     "trang_thai": "cho_xu_ly"})
     ch = pv(tk).tim_mot("chu_hang", ma=tk["ma_chu_hang"]) or {}
-    tbao.gui(kho(), "kho", f"{ch.get('ten') or tk['ten']}: {LOAI_YEU_CAU[loai].lower()}", mo_ta, "yeu_cau", dv.hom_nay(), ma_kho=tk["ma_kho"],
-             nguoi_gui=tk["ten"], nguon="chu_hang", lien_ket="#/lich-su")
-    return {"ok": True}
+    tbao.gui(kho(), "kho", f"{ch.get('ten') or tk['ten']}: {LOAI_YEU_CAU[loai].lower()}", mo_ta + ". Bấm để trả lời.", "yeu_cau", dv.hom_nay(),
+             ma_kho=tk["ma_kho"], nguoi_gui=tk["ten"], nguon="chu_hang", lien_ket="#/kho")
+    return {"ok": True, "ma": ma}
+
+
+@app.get("/api/yeu-cau")
+def ds_yeu_cau(tk=Depends(XEM_KHO)):
+    """Yêu cầu của chủ sạp: kho thấy tất cả, chủ sạp thấy của mình (kèm câu trả lời của kho)."""
+    return dv.sach(dv.ds_yeu_cau(pv(tk), tk["ma_chu_hang"] if tk["vai_tro"] == "chu_hang" else None))
+
+
+def _bao_tra_loi(tk, yc, viec):
+    ten = yc.get("ten_mat_hang") or yc.get("mo_ta") or ""
+    _nk(tk, "xu_ly_yeu_cau", f"{viec}: {ten}" + (f" · {yc['tra_loi']}" if yc.get("tra_loi") else ""), ma_mat_hang=yc.get("ma_mat_hang"),
+        ten_mat_hang=yc.get("ten_mat_hang"), ma_chu_hang=yc.get("ma_chu_hang"), chi_tiet={"ma_yeu_cau": yc["ma"], "trang_thai": yc["trang_thai"]})
+    tbao.gui_chu_hang(kho(), tk["ma_kho"], yc.get("ma_chu_hang"), f"Kho đã trả lời yêu cầu của bạn: {viec.lower()}",
+                      ten + (f" · {yc['tra_loi']}" if yc.get("tra_loi") else "") + f" · bởi {tk['ten']}", "yeu_cau", dv.hom_nay(), tk["ten"],
+                      lien_ket="#/hang-cua-toi")
+
+
+@app.post("/api/yeu-cau/{ma}/nhan")
+def nhan_yeu_cau(ma: str, d: dict = Body(default={}), tk=Depends(ghi())):
+    """Kho nhận đặt yêu cầu nhập thêm: thêm vào đơn nháp (gói có Đơn hàng), chờ kho bấm Đặt ở màn hình Đơn hàng."""
+    hn = dv.hom_nay()
+    tao_don = gdv.co_quyen(khach_cua(tk), "don_hang", hn)
+    yc = dv.nhan_yeu_cau(pv(tk), ma, hn, d.get("so_luong"), tao_don, d.get("tra_loi"))
+    _bao_tra_loi(tk, yc, f"Nhận đặt {_sl(yc['so_luong_nhan'], yc.get('don_vi', ''))}" + (" (đã vào đơn nháp)" if tao_don else ""))
+    return dv.sach(dict(yc, vao_don_nhap=tao_don))
+
+
+@app.post("/api/yeu-cau/{ma}/tra-loi")
+def tra_loi_yeu_cau(ma: str, d: dict = Body(...), tk=Depends(ghi())):
+    """Kho không đặt (tu_choi) hoặc đã xử lý xong (da_xu_ly) một yêu cầu, kèm lời nhắn."""
+    yc = dv.tra_loi_yeu_cau(pv(tk), ma, dv.hom_nay(), d.get("trang_thai"), d.get("tra_loi"))
+    _bao_tra_loi(tk, yc, "Không đặt" if yc["trang_thai"] == "tu_choi" else "Đã xử lý")
+    return dv.sach(yc)
 
 
 @app.post("/api/doi-mat-khau")
@@ -431,6 +509,16 @@ _crud("nha-cung-cap", dv.luu_nha_cung_cap, dv.xoa_nha_cung_cap)
 _crud("chu-hang", dv.luu_chu_hang, dv.xoa_chu_hang)
 
 
+@app.post("/api/mat-hang/{ma}/gop")
+def gop_mat_hang(ma: str, d: dict = Body(...), tk=Depends(ghi())):
+    """Gộp mặt hàng ma_bo vào mặt hàng {ma} (hai tên cho cùng một thứ)."""
+    kq = dv.gop_mat_hang(pv(tk), ma, d.get("ma_bo"))
+    giu = pv(tk).tim_mot("mat_hang", ma=ma) or {}
+    _nk(tk, "gop_mat_hang", f"Gộp '{kq['bo']}' vào '{kq['giu']}': {kq['so_ngay_ban']} ngày số bán, {kq['so_lo']} lô chuyển sang",
+        ma_mat_hang=ma, ten_mat_hang=kq["giu"], ma_chu_hang=giu.get("ma_chu_hang"))
+    return kq
+
+
 @app.get("/api/ma-moi")
 def ds_ma_moi(tk=Depends(CHU_KHO)):
     return {"ma_moi": xac_thuc.ds_ma_moi(pv(tk), dv.hom_nay()), "ngay_hieu_luc": xac_thuc.NGAY_MA_MOI}
@@ -492,6 +580,102 @@ def tai_len(d: dict = Body(...), tk=Depends(ghi("nhap_lieu"))):
     return kq
 
 
+def _tep_tai_len(d):
+    try:
+        du_lieu = base64.b64decode(d.get("noi_dung_b64") or "")
+    except Exception:                                        # noqa: BLE001
+        raise dv.LoiNhap("Không đọc được file tải lên.") from None
+    if not du_lieu:
+        raise dv.LoiNhap("File trống.")
+    return str(d.get("ten_file") or "doanh_so.csv")[:120], du_lieu
+
+
+@app.get("/api/nhap-file/mau")
+def file_mau(tk=Depends(CHU_KHO)):
+    """File Excel mẫu riêng của kho (điền sẵn mặt hàng, ô chọn chủ hàng / nhà cung cấp)."""
+    noi_dung = nf.tao_file_mau(pv(tk), dv.hom_nay())
+    return Response(noi_dung, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="banh-keo-cho-file-mau.xlsx"'})
+
+
+@app.post("/api/nhap-file/xem-truoc")
+def xem_truoc_file(d: dict = Body(...), tk=Depends(CHU_KHO)):
+    ten, du_lieu = _tep_tai_len(d)
+    return dv.sach(nf.xem_truoc(pv(tk), ten, du_lieu, dv.hom_nay()))
+
+
+@app.post("/api/nhap-file/nhap")
+def nhap_file(d: dict = Body(...), tk=Depends(ghi("nhap_lieu"))):
+    ten, du_lieu = _tep_tai_len(d)
+    p, hn = pv(tk), dv.hom_nay()
+    kq = dv.sach(nf.nhap(p, ten, du_lieu, hn, kiem_them=lambda m: gdv.kiem_them_mat_hang(p, khach_cua(tk), hn, m)))
+    _nk(tk, "tai_file", f"Nhập file {ten[:80]}: {len(kq.get('mat_hang_moi') or [])} mặt hàng mới, {kq.get('so_mat_hang_sua', 0)} mặt hàng sửa, "
+        f"{kq.get('so_ngay', 0)} ngày số bán, {kq.get('so_lo', 0)} lô", chi_tiet={k: v for k, v in kq.items() if isinstance(v, (int, float, str))})
+    return kq
+
+
+@app.post("/api/nhap-file/ai-sap-xep")
+def ai_sap_xep_file(d: dict = Body(...), tk=Depends(dung("ai"))):
+    """AI đọc phần đầu file và đề xuất cách chuyển về mẫu; máy chủ làm theo bằng code và trả về từng chỗ đổi. Chưa ghi gì."""
+    ten, du_lieu = _tep_tai_len(d)
+    p = pv(tk)
+    tom = nf.tom_tat_file(p, ten, du_lieu)
+    het = _tieu_luot_ai(tk)
+    if het:
+        raise gdv.LoiGoi(het)
+    r = sxf.lap_ke_hoach(tom)
+    if not r["san_sang"] or r.get("loi"):
+        return {"san_sang": r["san_sang"], "loi": r.get("loi")}
+    kq, _ = nf.xem_ke_hoach(p, ten, du_lieu, r["ke_hoach"], dv.hom_nay())
+    return dv.sach(dict(kq, san_sang=True))
+
+
+def _ke_hoach_tu(d):
+    ke_hoach = d.get("ke_hoach")
+    if not isinstance(ke_hoach, dict):
+        raise dv.LoiNhap("Thiếu kế hoạch sắp xếp. Hãy bấm lại 'Nhờ AI sắp xếp file'.")
+    return ke_hoach, [str(x) for x in (d.get("bo_qua") or [])][:2000]
+
+
+@app.post("/api/nhap-file/ke-hoach")
+def xem_ke_hoach(d: dict = Body(...), tk=Depends(CHU_KHO)):
+    """Xem lại sau khi người dùng bỏ chọn một số chỗ đổi (không gọi AI, không tốn lượt)."""
+    ten, du_lieu = _tep_tai_len(d)
+    ke_hoach, bo_qua = _ke_hoach_tu(d)
+    return dv.sach(nf.xem_ke_hoach(pv(tk), ten, du_lieu, ke_hoach, dv.hom_nay(), bo_qua)[0])
+
+
+@app.post("/api/nhap-file/ke-hoach/tai")
+def tai_ke_hoach(d: dict = Body(...), tk=Depends(CHU_KHO)):
+    """Tải file đã sắp xếp theo mẫu để tự xem / sửa tiếp trong Excel."""
+    ten, du_lieu = _tep_tai_len(d)
+    ke_hoach, bo_qua = _ke_hoach_tu(d)
+    tep = nf.ap_ke_hoach(pv(tk), ten, du_lieu, ke_hoach, bo_qua)[0]
+    return Response(tep, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="banh-keo-cho-file-da-sap-xep.xlsx"'})
+
+
+@app.post("/api/nhap-file/ke-hoach/nhap")
+def nhap_ke_hoach(d: dict = Body(...), tk=Depends(ghi("nhap_lieu"))):
+    ten, du_lieu = _tep_tai_len(d)
+    ke_hoach, bo_qua = _ke_hoach_tu(d)
+    p, hn = pv(tk), dv.hom_nay()
+    tep, doi, *_ = nf.ap_ke_hoach(p, ten, du_lieu, ke_hoach, bo_qua)
+    kq = dv.sach(nf.nhap(p, "file_da_sap_xep.xlsx", tep, hn, kiem_them=lambda m: gdv.kiem_them_mat_hang(p, khach_cua(tk), hn, m)))
+    dong_y = [x for x in doi if x["dong_y"]]
+    _nk(tk, "tai_file", f"Nhập file {ten[:80]} do AI sắp xếp ({len(dong_y)} chỗ đổi được {tk['ten']} đồng ý, bỏ {len(doi) - len(dong_y)}): "
+        f"{len(kq.get('mat_hang_moi') or [])} mặt hàng mới, {kq.get('so_mat_hang_sua', 0)} mặt hàng sửa, {kq.get('so_ngay', 0)} ngày số bán, "
+        f"{kq.get('so_lo', 0)} lô", chi_tiet={"ai_sap_xep": True, "so_cho_doi": len(dong_y),
+                                             "cho_doi": [{k: x[k] for k in ("o_dau", "cu", "moi", "ten_loai")} for x in dong_y[:200]]})
+    return kq
+
+
+@app.get("/api/ma-vach/{ma}")
+def tra_ma_vach(ma: str, tk=Depends(XEM_KHO)):
+    """Các mặt hàng mang mã vạch này. Có thể nhiều mặt hàng (cùng loại kẹo của nhiều chủ hàng): giao diện hỏi chọn."""
+    return {"ma_vach": dv.chuan_ma_vach(ma), "mat_hang": dv.tim_ma_vach(pv(tk), ma, tk["ma_chu_hang"] if tk["vai_tro"] == "chu_hang" else None)}
+
+
 @app.get("/api/lo-hang")
 def lo_hang(tk=Depends(CHU_KHO)):
     p, hn = pv(tk), dv.hom_nay()
@@ -534,7 +718,12 @@ def sua_lo(ma: str, d: dict = Body(...), tk=Depends(ghi("nhap_lieu"))):
 # ------------------------------------------------------------------ đơn hàng (người quản lý kho, gói có "don_hang")
 @app.get("/api/don-hang")
 def don_hang(tk=Depends(CHU_KHO)):
-    return dv.sach(dv.ds_don(pv(tk), dv.hom_nay()))
+    ds = dv.sach(dv.ds_don(pv(tk), dv.hom_nay()))
+    co_tk = {t.get("ma_chu_hang") for t in kho().tim("tai_khoan", ma_kho=tk["ma_kho"], vai_tro="chu_hang")}
+    for d in ds:
+        for x in d["dong"]:
+            x["co_tai_khoan"] = x.get("ma_chu_hang") in co_tk          # chưa có tài khoản: kho gọi điện rồi ghi thay
+    return ds
 
 
 def _nk_don(tk, d, hanh_dong, dau, them=""):
@@ -561,9 +750,92 @@ def _don_cua(tk, ma):
 
 @app.post("/api/don-hang/tao-nhap")
 def tao_don_nhap(tk=Depends(ghi("don_hang"))):
-    n = dv.tao_don_nhap(pv(tk), dv.hom_nay())
+    n = dv.tao_don_nhap(pv(tk), dv.hom_nay(), gdv.ma_chu_hang_cua_chu_kho(kho(), tk["ma_kho"]))
     _nk(tk, "tao_don_nhap", f"Gộp {n} đơn nháp từ các mặt hàng nên đặt")
     return {"so_don": n}
+
+
+def _hang_cua(ds):
+    return ", ".join(f"{_sl(x['so_luong'], x.get('don_vi', ''))} {x['ten']}" for x in ds[:8]) + ("…" if len(ds) > 8 else "")
+
+
+@app.post("/api/don-hang/them-dong")
+def them_dong_don(d: dict = Body(...), tk=Depends(ghi("don_hang"))):
+    """Nút "Thêm vào đơn nháp" trên thẻ mặt hàng cần xử lý."""
+    x = dv.them_vao_don_nhap(pv(tk), d.get("ma_mat_hang"), dv.hom_nay(), gdv.ma_chu_hang_cua_chu_kho(kho(), tk["ma_kho"]))
+    _nk(tk, "tao_don_nhap", f"Thêm {_sl(x['so_luong'], x['don_vi'])} {x['ten']} vào đơn nháp", ma_mat_hang=x["ma_mat_hang"], ten_mat_hang=x["ten"],
+        ma_chu_hang=x.get("ma_chu_hang"), chi_tiet={"ma_don": x["ma_don"]})
+    return dv.sach(x)
+
+
+@app.post("/api/mat-hang/{ma}/bao-het-han")
+def bao_het_han(ma: str, d: dict = Body(default={}), tk=Depends(ghi())):
+    """Báo chủ sạp các lô sắp hết hạn của họ để bán trước / giảm giá / lấy về."""
+    mh, lo = dv.lo_sap_het_han(pv(tk), ma, dv.hom_nay())
+    if not lo:
+        raise dv.LoiNhap(f"'{mh['ten']}' không có lô nào sắp hết hạn.")
+    noi = "; ".join(f"{_sl(b['so_luong'], mh['don_vi'])} hạn {dv.ngay_vn(b['han_su_dung'])}" for b in lo)
+    loi_nhan = str(d.get("loi_nhan") or "").strip()[:200]
+    tbao.gui_chu_hang(kho(), tk["ma_kho"], mh.get("ma_chu_hang"), f"Hàng sắp hết hạn: {mh['ten']}",
+                      f"{noi}. Nên bày bán trước, giảm giá hoặc lấy về" + (f" · {loi_nhan}" if loi_nhan else "") + f" · báo bởi {tk['ten']}",
+                      "hang", dv.hom_nay(), tk["ten"], lien_ket=f"#/mat-hang/{mh['ma']}")
+    _nk(tk, "bao_het_han", f"Báo chủ sạp hàng sắp hết hạn {mh['ten']}: {noi}", ma_mat_hang=mh["ma"], ten_mat_hang=mh["ten"],
+        ma_chu_hang=mh.get("ma_chu_hang"))
+    return {"so_lo": len(lo)}
+
+
+@app.post("/api/don-hang/gui-duyet")
+def gui_duyet(d: dict = Body(default={}), tk=Depends(ghi("don_hang"))):
+    """Gửi mỗi chủ sạp các dòng đề xuất cho hàng của họ (nhac=True: nhắc lại các dòng chưa trả lời)."""
+    nhac, hn = bool(d.get("nhac")), dv.hom_nay()
+    theo_ch = dv.gui_duyet(pv(tk), hn, nhac)
+    ten_ch = {c["ma"]: c["ten"] for c in pv(tk).tim("chu_hang")}
+    chua_co_tk = []
+    for ch, ds in theo_ch.items():
+        tbao.gui_chu_hang(kho(), tk["ma_kho"], ch, ("Nhắc: " if nhac else "") + "Kho đề nghị nhập thêm hàng của bạn, chờ bạn duyệt",
+                          _hang_cua(ds) + f". Bấm vào đây để Đồng ý, sửa số hoặc Không đặt · gửi bởi {tk['ten']}", "don", hn, tk["ten"],
+                          lien_ket="#/hang-cua-toi")
+        if not kho().tim("tai_khoan", ma_kho=tk["ma_kho"], vai_tro="chu_hang", ma_chu_hang=ch):
+            chua_co_tk.append(ten_ch.get(ch, "?"))
+    so_dong = sum(len(ds) for ds in theo_ch.values())
+    _nk(tk, "gui_duyet", f"{'Nhắc' if nhac else 'Gửi'} {len(theo_ch)} chủ sạp duyệt {so_dong} dòng hàng: "
+        + "; ".join(f"{ten_ch.get(ch, '?')} ({len(ds)})" for ch, ds in theo_ch.items()), cac_chu_hang=sorted(c for c in theo_ch if c))
+    return {"so_chu_hang": len(theo_ch), "so_dong": so_dong, "chua_co_tai_khoan": chua_co_tk}
+
+
+@app.post("/api/don-hang/{ma}/ghi-thay")
+def ghi_thay(ma: str, d: dict = Body(...), tk=Depends(ghi("don_hang"))):
+    """Kho ghi thay câu trả lời của chủ sạp (chủ sạp chưa có tài khoản, hoặc đã trả lời qua điện thoại)."""
+    x = dv.quyet_dinh_dong(pv(tk), ma, d.get("ma_mat_hang"), d.get("quyet_dinh"), dv.hom_nay(), d.get("so_luong"), d.get("ly_do"),
+                           ghi_thay=True)
+    viec = f"đồng ý {_sl(x['so_luong'], x.get('don_vi', ''))}" if x["duyet"] == "dong_y" else "không đặt" + (f" ({x['ly_do_chu_hang']})" if x.get("ly_do_chu_hang") else "")
+    _nk(tk, "ghi_thay_duyet", f"Ghi thay {x.get('ten_chu_hang', '')}: {viec} {x['ten']}", ma_mat_hang=x["ma_mat_hang"], ten_mat_hang=x["ten"],
+        ma_chu_hang=x.get("ma_chu_hang"), chi_tiet={"ma_don": ma, "quyet_dinh": x["duyet"]})
+    tbao.gui_chu_hang(kho(), tk["ma_kho"], x.get("ma_chu_hang"), "Kho đã ghi ý của bạn cho đề xuất nhập hàng",
+                      f"{x['ten']}: {viec} · ghi bởi {tk['ten']}. Sai thì bấm vào đây để đổi trước khi kho đặt.", "don", dv.hom_nay(), tk["ten"],
+                      lien_ket="#/hang-cua-toi")
+    return dv.sach(x)
+
+
+@app.get("/api/de-xuat-dat")
+def de_xuat_dat(tk=Depends(can("chu_hang"))):
+    return dv.sach(dv.de_xuat_cho_chu_hang(pv(tk), tk["ma_chu_hang"], dv.hom_nay()))
+
+
+@app.post("/api/de-xuat-dat/tra-loi")
+def tra_loi_de_xuat(d: dict = Body(...), tk=Depends(can("chu_hang"))):
+    """Chủ sạp trả lời một dòng đề xuất cho hàng của mình. Báo chuông của kho (màu chủ sạp)."""
+    hn = dv.hom_nay()
+    x = dv.quyet_dinh_dong(pv(tk), d.get("ma_don"), d.get("ma_mat_hang"), d.get("quyet_dinh"), hn, d.get("so_luong"), d.get("ly_do"),
+                           ma_chu_hang=tk["ma_chu_hang"])
+    sua = x["duyet"] == "dong_y" and abs(float(x["so_luong"]) - float(x.get("so_luong_de_xuat") or x["so_luong"])) > 1e-9
+    viec = (f"đồng ý {_sl(x['so_luong'], x.get('don_vi', ''))}" + (f" (đề xuất {_sl(x['so_luong_de_xuat'])})" if sua else "")
+            if x["duyet"] == "dong_y" else "không đặt" + (f": {x['ly_do_chu_hang']}" if x.get("ly_do_chu_hang") else ""))
+    _nk(tk, "tra_loi_de_xuat", f"{x['ten']}: {viec}", ma_mat_hang=x["ma_mat_hang"], ten_mat_hang=x["ten"], ma_chu_hang=tk["ma_chu_hang"],
+        chi_tiet={"ma_don": x["ma_don"], "quyet_dinh": x["duyet"], "so_luong": x["so_luong"]})
+    tbao.gui(kho(), "kho", f"{x.get('ten_chu_hang') or tk['ten']} đã trả lời đề xuất nhập hàng", f"{x['ten']}: {viec}", "don", hn,
+             ma_kho=tk["ma_kho"], lien_ket="#/don", nguoi_gui=tk["ten"], nguon="chu_hang")
+    return dv.sach(x)
 
 
 @app.put("/api/don-hang/{ma}")
@@ -578,8 +850,9 @@ def sua_don(ma: str, d: dict = Body(...), tk=Depends(ghi("don_hang"))):
 @app.post("/api/don-hang/{ma}/dat")
 def dat_don(ma: str, tk=Depends(ghi("don_hang"))):
     kq = dv.dat_don(pv(tk), ma, dv.hom_nay())
-    _nk_don(tk, _don_cua(tk, ma), "dat_don", "Đặt hàng", f" · hẹn giao {dv.ngay_vn(kq['ngay_giao_du_kien'])}")
-    return kq
+    bo = f" · bỏ {len(kq['dong_bo'])} dòng chủ sạp không đặt" if kq["dong_bo"] else ""
+    _nk_don(tk, _don_cua(tk, ma), "dat_don", "Đặt hàng", f" · hẹn giao {dv.ngay_vn(kq['ngay_giao_du_kien'])}{bo}")
+    return dv.sach(kq)
 
 
 @app.post("/api/don-hang/{ma}/nhan")
@@ -600,7 +873,7 @@ def huy_don(ma: str, tk=Depends(ghi("don_hang"))):
 
 def _tieu_luot_ai(tk):
     """Trừ một lượt AI của kho nếu AI đang dùng được. Trả về câu báo hết lượt (str) hoặc None nếu còn lượt / không có AI."""
-    if not nd.trang_thai()[0]:
+    if not gt.trang_thai()[0]:
         return None                                            # không có khoá: chỗ gọi tự dùng câu mẫu, không tính lượt
     try:
         gdv.tieu_luot_ai(kho(), khach_cua(tk), dv.hom_nay())
@@ -663,7 +936,7 @@ def ban_tin(tk=Depends(CHU_KHO)):
 
 @app.get("/api/ai/trang-thai")
 def ai_trang_thai(tk=Depends(tai_khoan)):
-    san_sang, mo_hinh = nd.trang_thai()
+    san_sang, mo_hinh = gt.trang_thai()
     co_goi = tk["vai_tro"] == "quan_tri" or (tk["vai_tro"] == "chu_kho" and gdv.co_quyen(khach_cua(tk), "ai", dv.hom_nay()))
     return {"san_sang": san_sang, "mo_hinh": mo_hinh if san_sang else None, "co_trong_goi": co_goi}
 
@@ -680,15 +953,6 @@ def ai_chat(request: Request, d: dict = Body(...), tk=Depends(dung("ai"))):
     return tlw.tro_ly("kho", d.get("lich_su") or [], d.get("cau_hoi"), cong_cu.thuc_thi, boi_canh, dv.chuoi_ngay(dv.hom_nay()))
 
 
-@app.post("/api/nhan-dien")
-def nhan_dien(d: dict = Body(...), tk=Depends(dung("ai"))):
-    het = _tieu_luot_ai(tk)
-    if het:
-        raise gdv.LoiGoi(het)
-    danh_muc = [{"ma": m["ma"], "ten": m["ten"]} for m in pv(tk).tim("mat_hang")]
-    return nd.nhan_dien(str(d.get("anh_b64") or ""), str(d.get("mime") or "image/jpeg"), danh_muc)
-
-
 @app.post("/api/ai/giai-thich")
 def ai_giai_thich(d: dict = Body(...), tk=Depends(dung("ai"))):
     ct = chi_tiet(str(d.get("ma")), None, tk)
@@ -701,7 +965,7 @@ def ai_giai_thich(d: dict = Body(...), tk=Depends(dung("ai"))):
     giu = ["ten", "don_vi", "ton_kho", "hang_dang_ve", "ss", "rop", "csl", "L", "so_luong_dat", "q", "rang_buoc", "tien_dat",
            "ngay_dat_muon_nhat", "so_ngay_du_ban", "xac_suat_het_hang", "luong_co_the_het_han", "tien_co_the_mat", "ban_7_ngay",
            "cau_tinh_trang", "cau_viec", "cau_ly_do", "ten_mo_hinh"]
-    return nd.giai_thich({"khuyen_nghi": {x: k.get(x) for x in giu}, "du_lieu_mo_phong": True})
+    return gt.giai_thich({"khuyen_nghi": {x: k.get(x) for x in giu}, "du_lieu_mo_phong": True})
 
 
 # ------------------------------------------------------------------ quản trị (admin)

@@ -1,0 +1,234 @@
+# -*- coding: utf-8 -*-
+"""V1.3: chủ sạp duyệt đề xuất nhập hàng của mình; file Excel mẫu nhiều sheet, xem trước rồi mới nhập; mã vạch."""
+import base64
+import io
+import os
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+from may_chu import du_lieu_mau, ung_dung
+from may_chu.kho_du_lieu import KhoTep
+
+HN = "2026-11-24"
+
+
+@pytest.fixture()
+def c():
+    cu_ngay, cu_kho = os.environ.get("SMARTSTOCK_HOM_NAY"), ung_dung._kho
+    os.environ["SMARTSTOCK_HOM_NAY"] = HN
+    ung_dung._kho = KhoTep()
+    du_lieu_mau.nap(ung_dung._kho, pd.Timestamp(HN))
+    yield TestClient(ung_dung.app)
+    ung_dung._kho = cu_kho
+    if cu_ngay is None:
+        os.environ.pop("SMARTSTOCK_HOM_NAY")
+    else:
+        os.environ["SMARTSTOCK_HOM_NAY"] = cu_ngay
+
+
+def vao(c, dd):
+    return {"Authorization": "Bearer " + c.post("/api/dang-nhap", json={"dinh_danh": dd, "mat_khau": "demo1234"}).json()["token"]}
+
+
+def _nhap(c, h):
+    return [d for d in c.get("/api/don-hang", headers=h).json() if d["trang_thai"] == "nhap"]
+
+
+def test_chu_sap_duyet_hang_cua_minh_kho_chi_dat_dong_da_dong_y(c):
+    lan, hung, mai = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo"), vao(c, "mai@smartstock.demo")
+    assert c.post("/api/don-hang/tao-nhap", headers=lan).status_code == 200
+    don = _nhap(c, lan)[0]
+    cua_hung = next(x for x in don["dong"] if x["ma_chu_hang"] == "ch-hung")
+    cua_kho = next(x for x in don["dong"] if x["ma_chu_hang"] == "ch-lan")
+    assert cua_hung["duyet"] == "chua_gui" and cua_kho["duyet"] == "kho" and cua_hung["co_tai_khoan"]
+    assert c.get("/api/de-xuat-dat", headers=hung).json() == []                         # kho chưa gửi thì chủ sạp chưa thấy
+
+    r = c.post("/api/don-hang/gui-duyet", headers=lan, json={}).json()
+    assert r["so_chu_hang"] == 1 and r["so_dong"] == 1 and r["chua_co_tai_khoan"] == []
+    assert c.post("/api/don-hang/gui-duyet", headers=lan, json={}).status_code == 400       # không còn gì để gửi
+    assert c.post("/api/don-hang/gui-duyet", headers=lan, json={"nhac": True}).json()["so_dong"] == 1
+    r = c.get("/api/thong-bao", headers=hung)
+    chuong = r.json()["thong_bao"]
+    tb = next(t for t in chuong if "chờ bạn duyệt" in t["tieu_de"])
+    assert tb["lien_ket"] == "#/hang-cua-toi"                                           # bấm chuông mở đúng chỗ có nút duyệt
+    assert len(r.headers["X-SmartStock-Ban"]) == 12                                      # tab giao diện cũ biết để mời tải lại
+    r = c.put(f"/api/don-hang/{don['ma']}", headers=lan, json={"so_luong": {cua_hung["ma_mat_hang"]: 1}})
+    assert r.status_code == 400 and "chủ sạp" in r.json()["loi"]                          # đã gửi: kho không sửa số
+
+    dx = c.get("/api/de-xuat-dat", headers=hung).json()
+    assert [x["ma_mat_hang"] for x in dx] == [cua_hung["ma_mat_hang"]] and dx[0]["duyet"] == "cho_duyet"
+    assert c.get("/api/de-xuat-dat", headers=mai).json() == []                          # chị Mai không thấy hàng anh Hùng
+    tra = {"ma_don": don["ma"], "ma_mat_hang": cua_hung["ma_mat_hang"], "quyet_dinh": "dong_y", "so_luong": 100}
+    assert c.post("/api/de-xuat-dat/tra-loi", headers=mai, json=tra).status_code == 400    # không duyệt hộ người khác
+    assert c.post("/api/de-xuat-dat/tra-loi", headers=lan, json=tra).status_code == 403    # kho dùng "ghi thay", không dùng cổng này
+
+    # chủ sạp đổi ý được: không đặt → đồng ý với số đã sửa
+    assert c.post("/api/de-xuat-dat/tra-loi", headers=hung, json=dict(tra, quyet_dinh="khong_dat", ly_do="còn ở sạp")).json()["duyet"] == "khong_dat"
+    x = c.post("/api/de-xuat-dat/tra-loi", headers=hung, json=tra).json()
+    assert x["duyet"] == "dong_y" and x["so_luong"] == 100 and x["so_luong_de_xuat"] == cua_hung["so_luong_de_xuat"]
+    assert any("đã trả lời đề xuất" in t["tieu_de"] for t in c.get("/api/thong-bao", headers=lan).json()["thong_bao"])
+
+    # gộp lại đơn nháp không làm mất quyết định của chủ sạp
+    c.post("/api/don-hang/tao-nhap", headers=lan)
+    giu = next(x for d in _nhap(c, lan) for x in d["dong"] if x["ma_mat_hang"] == cua_hung["ma_mat_hang"])
+    assert giu["duyet"] == "dong_y" and giu["so_luong"] == 100
+
+    don = next(d for d in _nhap(c, lan) if any(x["ma_mat_hang"] == cua_hung["ma_mat_hang"] for x in d["dong"]))
+    dat = c.post(f"/api/don-hang/{don['ma']}/dat", headers=lan).json()
+    assert dat["trang_thai"] == "da_dat" and {x["ma_mat_hang"] for x in dat["dong"]} == {cua_hung["ma_mat_hang"], cua_kho["ma_mat_hang"]}
+    assert next(x for x in dat["dong"] if x["ma_mat_hang"] == cua_hung["ma_mat_hang"])["so_luong"] == 100
+    lich = c.get(f"/api/lich-su?tu={HN}&nhom=don", headers=hung).json()["dong"]
+    assert {"gui_duyet", "tra_loi_de_xuat", "dat_don"} <= {x["hanh_dong"] for x in lich}
+
+
+def test_dong_chua_duyet_o_lai_dong_khong_dat_bi_bo_va_kho_ghi_thay(c):
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    c.post("/api/don-hang/tao-nhap", headers=lan)
+    don = _nhap(c, lan)[0]
+    cua_hung = next(x for x in don["dong"] if x["ma_chu_hang"] == "ch-hung")
+    # chưa gửi: chỉ đặt hàng của kho, dòng của anh Hùng ở lại thành đơn nháp mới
+    dat = c.post(f"/api/don-hang/{don['ma']}/dat", headers=lan).json()
+    assert dat["so_dong_cho"] == 1 and all(x["ma_chu_hang"] == "ch-lan" for x in dat["dong"])
+    con = _nhap(c, lan)
+    assert len(con) == 1 and [x["ma_mat_hang"] for x in con[0]["dong"]] == [cua_hung["ma_mat_hang"]]
+    r = c.post(f"/api/don-hang/{con[0]['ma']}/dat", headers=lan)
+    assert r.status_code == 400 and "chủ sạp đồng ý" in r.json()["loi"]                  # không còn dòng nào đặt được
+
+    assert c.post(f"/api/don-hang/{con[0]['ma']}/ghi-thay", headers=lan,
+                  json={"ma_mat_hang": cua_hung["ma_mat_hang"], "quyet_dinh": "dong_y"}).status_code == 400      # chưa gửi duyệt
+    c.post("/api/don-hang/gui-duyet", headers=lan, json={})
+    x = c.post(f"/api/don-hang/{con[0]['ma']}/ghi-thay", headers=lan,
+               json={"ma_mat_hang": cua_hung["ma_mat_hang"], "quyet_dinh": "khong_dat", "ly_do": "anh Hùng báo qua điện thoại"}).json()
+    assert x["duyet"] == "khong_dat" and x["ghi_thay"]
+    assert c.get("/api/de-xuat-dat", headers=hung).json()[0]["ghi_thay"]                 # chủ sạp thấy kho đã ghi thay
+    assert any("ghi ý của bạn" in t["tieu_de"] for t in c.get("/api/thong-bao", headers=hung).json()["thong_bao"])
+    r = c.post(f"/api/don-hang/{con[0]['ma']}/dat", headers=lan)
+    assert r.status_code == 400                                                            # dòng duy nhất bị từ chối: không có gì để đặt
+
+
+def _gui_file(c, h, duong, wb, ten="mau.xlsx"):
+    f = io.BytesIO()
+    wb.save(f)
+    return c.post(duong, headers=h, json={"ten_file": ten, "noi_dung_b64": base64.b64encode(f.getvalue()).decode()})
+
+
+def test_file_mau_nhieu_sheet_xem_truoc_roi_moi_nhap(c):
+    lan = vao(c, "lan@smartstock.demo")
+    r = c.get("/api/nhap-file/mau", headers=lan)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert c.get("/api/nhap-file/mau", headers=vao(c, "hung@smartstock.demo")).status_code == 403
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames[:4] == ["Hướng dẫn", "Doanh số", "Mặt hàng", "Tồn kho"] and wb["Danh sách"].sheet_state == "hidden"
+    mh = wb["Mặt hàng"]
+    so_mh = len(c.get("/api/danh-muc", headers=lan).json()["mat_hang"])
+    assert mh.max_row >= so_mh + 1 and mh.cell(2, 1).value                                 # điền sẵn hàng đang có
+
+    # Dòng mới viết thẳng vào dòng 2 (đúng như người dùng điền trong Excel)
+    ds, tk = wb["Doanh số"], wb["Tồn kho"]
+    ds["A2"], ds["B2"], ds["C2"], ds["D2"] = "23/11/2026", "Sạp chị Mai", "Mứt Tết (hộp)", "abc"
+    ds["A3"], ds["C3"], ds["D3"] = "23/11/2026", "Kẹo gừng mới", 5
+    hang_moi = mh.max_row + 1
+    for j, v in enumerate(["Kẹo gừng mới", 8930000000017, "Sạp chị Mai", "Chợ đầu mối Bình Tây", "gói", 15000, 22000, 120, 10, 2, 4, 8], 1):
+        mh.cell(hang_moi, j).value = v
+    mh.cell(2, 6).value = 99999                                                             # sửa giá vốn hàng đầu tiên
+    tk["B2"], tk["C2"], tk["D2"] = "Kẹo gừng mới", 30, "01/03/2027"
+    x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()
+    assert not x["co_the_nhap"] and x["loi"][0] == {"sheet": "Doanh số", "dong": 2, "cot": "D", "noi_dung": "Số lượng 'abc' không phải con số."}
+    r = _gui_file(c, lan, "/api/nhap-file/nhap", wb)
+    assert r.status_code == 400 and "dòng 2" in r.json()["loi"]                             # còn lỗi: không ghi gì
+    assert not any(m["ten"] == "Kẹo gừng mới" for m in c.get("/api/danh-muc", headers=lan).json()["mat_hang"])
+
+    ds["D2"] = 7
+    x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()
+    assert x["co_the_nhap"] and [m["ten"] for m in x["mat_hang_moi"]] == ["Kẹo gừng mới"] and x["mat_hang_moi"][0]["ma_vach"] == "8930000000017"
+    assert x["mat_hang_sua"][0]["thay_doi"][0]["truong"] == "Giá vốn" and x["mat_hang_sua"][0]["thay_doi"][0]["moi"] == 99999
+    mut = next(b for b in x["doanh_so"] if b["ten"] == "Mứt Tết (hộp)")
+    assert mut["so_ngay"] == 1 and mut["ghi_de"] == 1                                       # ngày 23/11 đã có số trong sổ mẫu
+    assert x["ton_kho"] == [{"ten": "Kẹo gừng mới", "cu": 0.0, "moi": 30.0, "so_lo": 1}]
+    kq = _gui_file(c, lan, "/api/nhap-file/nhap", wb).json()
+    assert kq["mat_hang_moi"] == ["Kẹo gừng mới"] and kq["so_mat_hang_sua"] == 1 and kq["so_lo"] == 1
+    moi = next(m for m in c.get("/api/danh-muc", headers=lan).json()["mat_hang"] if m["ten"] == "Kẹo gừng mới")
+    assert moi["ma_chu_hang"] == "ch-mai" and moi["ma_vach"] == "8930000000017" and moi["uoc_luong"] == [2, 4, 8]
+    assert c.get("/api/ma-vach/8930000000017", headers=vao(c, "mai@smartstock.demo")).json()["mat_hang"][0]["ma"] == moi["ma"]
+    assert c.get("/api/ma-vach/8930000000017", headers=vao(c, "hung@smartstock.demo")).json()["mat_hang"] == []   # hàng chị Mai
+    lo = [b for b in c.get("/api/lo-hang", headers=lan).json() if b["ma_mat_hang"] == moi["ma"]]
+    assert [(b["so_luong"], b["han_su_dung"]) for b in lo] == [(30.0, "2027-03-01")]
+    assert any(x["hanh_dong"] == "tai_file" for x in c.get(f"/api/lich-su?tu={HN}", headers=lan).json()["dong"])
+
+
+def test_file_mau_bao_loi_dung_vi_tri(c):
+    lan = vao(c, "lan@smartstock.demo")
+    wb = load_workbook(io.BytesIO(c.get("/api/nhap-file/mau", headers=lan).content))
+    ds = wb["Doanh số"]
+    ds["A2"], ds["C2"], ds["D2"] = "32/13/2026", "Mứt Tết (hộp)", 3
+    ds["A3"], ds["C3"], ds["D3"] = "20/11/2026", "Hàng lạ", 3
+    ds["A4"], ds["B4"], ds["C4"], ds["D4"] = "20/11/2026", "Sạp anh Hùng", "Mứt Tết (hộp)", 3
+    ds["A5"], ds["C5"], ds["D5"] = "01/01/2030", "Mứt Tết (hộp)", 3
+    loi = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()["loi"]
+    vt = {(x["dong"], x["cot"]) for x in loi}
+    assert {(2, "A"), (3, "C"), (4, "B"), (5, "A")} <= vt
+    assert any("chưa tới" in x["noi_dung"] for x in loi) and any("chị Mai" in x["noi_dung"] or "Sạp chị Mai" in x["noi_dung"] for x in loi)
+    trong = load_workbook(io.BytesIO(c.get("/api/nhap-file/mau", headers=lan).content))
+    assert "không có gì khác" in _gui_file(c, lan, "/api/nhap-file/xem-truoc", trong).json()["loi"][0]["noi_dung"]
+
+
+def test_kho_tra_loi_yeu_cau_cua_chu_sap(c):
+    lan, hung, mai = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo"), vao(c, "mai@smartstock.demo")
+    ds = c.get("/api/yeu-cau", headers=lan).json()
+    mau = next(x for x in ds if x["ten_chu_hang"] == "Sạp chị Mai")                      # yêu cầu mẫu chỉ có trong nhật ký đã được chuyển
+    assert mau["trang_thai"] == "cho_xu_ly" and mau["so_luong"] == 20
+
+    pia = next(m for m in c.get("/api/tong-quan", headers=hung).json()["mat_hang"] if m["ten"].startswith("Bánh pía"))
+    r = c.post("/api/yeu-cau-chu-hang", headers=hung, json={"loai": "nhap_them", "ma_mat_hang": pia["ma"], "so_luong": 155, "noi_dung": "khách sỉ"}).json()
+    tb = next(t for t in c.get("/api/thong-bao", headers=lan).json()["thong_bao"] if "Sạp anh Hùng" in t["tieu_de"])
+    assert tb["lien_ket"] == "#/kho"                                                      # bấm chuông mở chỗ có nút trả lời
+    assert [x["ma"] for x in c.get("/api/yeu-cau", headers=hung).json()] == [r["ma"]]      # anh Hùng chỉ thấy yêu cầu của mình
+    assert c.post(f"/api/yeu-cau/{r['ma']}/nhan", headers=hung, json={}).status_code == 403
+
+    x = c.post(f"/api/yeu-cau/{r['ma']}/nhan", headers=lan, json={"so_luong": 150, "tra_loi": "đặt chuyến sáng mai"}).json()
+    assert x["trang_thai"] == "da_nhan" and x["so_luong_nhan"] == 150 and x["vao_don_nhap"]
+    dong = next(y for d in _nhap(c, lan) for y in d["dong"] if y["ma_mat_hang"] == pia["ma"])
+    assert dong["duyet"] == "dong_y" and dong["so_luong"] == 150 and dong["ma_yeu_cau"] == r["ma"]   # vào đơn nháp, đặt được ngay
+    assert c.post(f"/api/yeu-cau/{r['ma']}/nhan", headers=lan, json={}).status_code == 400          # không trả lời hai lần
+    cua_hung = c.get("/api/yeu-cau", headers=hung).json()[0]
+    assert cua_hung["ten_trang_thai"] == "Kho đã nhận đặt" and cua_hung["tra_loi"] == "đặt chuyến sáng mai"
+    assert any("đã trả lời yêu cầu" in t["tieu_de"] for t in c.get("/api/thong-bao", headers=hung).json()["thong_bao"])
+
+    k = c.post(f"/api/yeu-cau/{mau['ma']}/tra-loi", headers=lan, json={"trang_thai": "tu_choi", "tra_loi": "kho hết chỗ"}).json()
+    assert k["trang_thai"] == "tu_choi"
+    assert c.get("/api/yeu-cau", headers=mai).json()[0]["tra_loi"] == "kho hết chỗ"
+    s = c.post("/api/yeu-cau-chu-hang", headers=hung, json={"loai": "sai_ton", "ma_mat_hang": pia["ma"], "noi_dung": "sổ ghi 40, thực tế 38"}).json()
+    assert c.post(f"/api/yeu-cau/{s['ma']}/nhan", headers=lan, json={}).status_code == 400          # không phải yêu cầu nhập thêm
+    assert c.post(f"/api/yeu-cau/{s['ma']}/tra-loi", headers=lan, json={"trang_thai": "da_xu_ly"}).json()["trang_thai"] == "da_xu_ly"
+    assert {"xu_ly_yeu_cau"} <= {x["hanh_dong"] for x in c.get(f"/api/lich-su?tu={HN}&nhom=yeu_cau", headers=hung).json()["dong"]}
+
+
+def test_viec_xu_ly_theo_nguyen_nhan_canh_bao(c):
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    tq = {m["ten"]: m for m in c.get("/api/tong-quan", headers=lan).json()["mat_hang"]}
+    keo = tq["Kẹo lạc / kẹo mè xửng"]
+    assert keo["mau"] == "do" and [v["ma"] for v in keo["viec_xu_ly"]] == ["dem_lai", "dat_ngay"]
+    x = c.post("/api/don-hang/them-dong", headers=lan, json={"ma_mat_hang": keo["ma"]}).json()
+    assert x["duyet"] == "chua_gui" and x["so_luong"] == keo["so_luong_dat"]               # hàng của anh Hùng: chờ gửi duyệt
+    assert c.post("/api/don-hang/them-dong", headers=lan, json={"ma_mat_hang": keo["ma"]}).status_code == 400
+    keo = next(m for m in c.get("/api/tong-quan", headers=lan).json()["mat_hang"] if m["ma"] == keo["ma"])
+    assert "gui_duyet" in [v["ma"] for v in keo["viec_xu_ly"]]
+
+    pia = tq["Bánh pía (hộp)"]
+    assert "bao_het_han" in [v["ma"] for v in pia["viec_xu_ly"]]
+    assert c.post(f"/api/mat-hang/{pia['ma']}/bao-het-han", headers=lan, json={"loi_nhan": "giảm giá 10%"}).json()["so_lo"] >= 1
+    tb = next(t for t in c.get("/api/thong-bao", headers=hung).json()["thong_bao"] if "sắp hết hạn" in t["tieu_de"])
+    assert tb["lien_ket"] == f"#/mat-hang/{pia['ma']}" and "giảm giá 10%" in tb["noi_dung"]
+    quy = tq["Bánh quy / bánh gạo (gói)"]
+    assert c.post(f"/api/mat-hang/{quy['ma']}/bao-het-han", headers=lan, json={}).status_code == 400
+
+    mut = tq["Mứt Tết (hộp)"]                                                               # đơn đang về tới hẹn hôm nay → nút nhận hàng
+    don = next(d for d in ung_dung._kho.tim("don_hang", trang_thai="da_dat"))
+    ung_dung._kho.sua("don_hang", {"ma": don["ma"]}, {"ngay_giao_du_kien": HN})
+    mut = next(m for m in c.get("/api/tong-quan", headers=lan).json()["mat_hang"] if m["ma"] == mut["ma"])
+    v = next(v for v in mut["viec_xu_ly"] if v["ma"] == "nhan_hang")
+    assert v["ma_don"] == don["ma"] and "Mứt Tết" in v["hang"]
+    assert c.get("/api/tong-quan", headers=hung).json()["mat_hang"][0]["viec_xu_ly"] is not None

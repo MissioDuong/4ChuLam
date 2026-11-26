@@ -1,7 +1,7 @@
 # Hồ sơ dự án – EOQ Bánh Kẹo Chợ
 
 > Nguồn thông tin chính về dự án: mục tiêu, workflow, quy ước, tham số, kết quả và lịch sử chỉnh sửa.
-> Cập nhật lần cuối: **24/11/2026** (bản web V1.2). Quy trình chỉnh sửa và bản đồ code: [`AGENTS.md`](../AGENTS.md).
+> Cập nhật lần cuối: **26/11/2026** (bản web V1.3). Quy trình chỉnh sửa và bản đồ code: [`AGENTS.md`](../AGENTS.md).
 > Kết quả mới nhất của phần nghiên cứu: `nghien_cuu/output/`. Kết quả chi tiết từng giai đoạn P0–P5, bản Vòng 1 và prompt nộp ban tổ chức đã đóng vào
 > `../aie_project_tai_lieu_ngoai_du_an.zip` (ngoài thư mục dự án).
 
@@ -21,10 +21,10 @@ cùng lúc, có tính hạn dùng, hư hỏng, nhiệt độ bảo quản, vốn
 | `tinh_toan/loi.py` | Đọc dữ liệu, dự báo mùa vụ + dự báo khởi động, kiểm định theo mùa, SS / ROP / EOQ, mô phỏng một mặt hàng |
 | `tinh_toan/nhieu_mat_hang.py` | Hàng dễ hỏng, nhập gộp can-order, ràng buộc vốn / sức chứa, mô phỏng cả cửa hàng (phần nghiên cứu) |
 | `tinh_toan/du_bao_ai.py` · `khuyen_nghi.py` · `nganh.py` | Lõi của ứng dụng web: dự báo chọn theo WAPE, SS / ROP / Q*, gói cấu hình ngành |
-| `tro_ly_ai/` | `ket_noi.py` (khoá API), `tro_ly_web.py` (trợ lý có công cụ của bản web), `nhan_dien.py` (ảnh, giải thích) |
+| `tro_ly_ai/` | `ket_noi.py` (khoá API), `tro_ly_web.py` (trợ lý có công cụ của bản web), `giai_thich.py` (giải thích bằng lời), `sap_xep_file.py` (AI đọc cấu trúc file lộn xộn) |
 | `nghien_cuu/pipeline.py` | Chạy toàn bộ luồng mô phỏng bằng dòng lệnh, xuất CSV / JSON / biểu đồ vào `nghien_cuu/output/` |
 | `may_chu/` + `web/` | Ứng dụng web (sản phẩm): FastAPI + giao diện JS thuần, nhiều vai trò, MongoDB. Bản Streamlit cũ đã bỏ ở V1.2 (xem lịch sử git) |
-| `tests/` | 112 bài kiểm thử pytest (lõi tính toán, mô phỏng, bản web: tài khoản, gói, phê duyệt, nhật ký, kiểm tra, thông báo, trợ lý AI giả) |
+| `tests/` | 125 bài kiểm thử pytest (lõi tính toán, mô phỏng, bản web: tài khoản, gói, phê duyệt, nhật ký, kiểm tra, thông báo, trợ lý AI giả) |
 | `du_lieu_thu/` | Dữ liệu thử: 8 mặt hàng, 01/2024–10/2025, kèm danh mục, nguồn hàng, khu bảo quản |
 | `tai_lieu/NGHIEN_CUU_HANG_THUC_PHAM.md` | Tổng quan tài liệu khoa học |
 
@@ -76,6 +76,37 @@ lead time ngẫu nhiên nhưng không đảo thứ tự giao hàng.
 
 **Các chính sách so sánh:** A kinh nghiệm (ROP = 7, Q = 14 ngày bán gần nhất) · B EOQ cổ điển (cố định) · C EOQ động
 từng mặt hàng · C+G thêm gộp chuyến · C+G+E thêm tồn khả dụng · **D nhập gộp + ràng buộc** (khuyến nghị, đặt-tới-mức).
+
+Dòng "SS, ROP" ở bảng trên là công thức của phần nghiên cứu (`loi.chinh_sach`, giữ nguyên để không đổi kết quả đã công bố).
+Bản web dùng công thức ở mục 3.1.
+
+### 3.1 Mức yên tâm (CSL) của bản web tính dựa vào đâu
+
+**Mức yên tâm không tự tính ra từ dữ liệu.** Đó là **mục tiêu người dùng chọn**; app dùng dữ liệu để tính phải giữ bao nhiêu hàng
+dự phòng thì đạt mục tiêu đó.
+
+- **Ý nghĩa:** xác suất **một lần nhập hàng không bị hết hàng** trước khi lô sau về (cycle service level, trường `muc_phuc_vu` của mặt hàng).
+  95 % nghĩa là trong 20 lần nhập hàng chấp nhận hết khoảng 1 lần; câu "trong 20 lần… hết khoảng N lần" trên màn hình = (1 − CSL) × 20.
+- **Ai đặt:** mặc định theo ngành (`tinh_toan/nganh.py`: bánh kẹo 95 %, hoa tươi 90 %). Đổi cho từng mặt hàng ở trang chi tiết
+  (thử 90 / 95 / 99 % rồi bấm lưu) hoặc trong biểu mẫu mặt hàng (0,5–0,999).
+- **Dữ liệu dùng để tính hàng dự phòng:**
+
+| Dữ liệu vào | Lấy từ đâu |
+|---|---|
+| Dự báo bán mỗi ngày d̂ | Sổ bán (số xuất / bán đã ghi hoặc nhập từ file), mô hình chọn theo WAPE (`du_bao_ai.du_bao`) |
+| Độ dao động Var | Sai số dự báo đo trên 30 % dữ liệu cuối mô hình chưa học: Var = a·d̂ + b·d̂², sàn bằng d̂ |
+| Số ngày hàng về | Các lần giao thật của nhà cung cấp; dưới 5 lần thì trung bình co về số đã nhập cho nhà cung cấp, độ lệch dùng số đã nhập (`khuyen_nghi.uoc_luong_lead_time`) |
+| Phần hụt dưới mức báo | Vì chỉ xét mỗi ngày một lần, lúc chạm mức báo tồn thường đã hụt một phần U: E[U] = E[X²] / 2E[X] với X là nhu cầu một ngày |
+
+- **Cách tính** (`khuyen_nghi.an_toan`, `nguong_dat`): số ngày hàng về k = round(N(L, σ_LT)), không dưới 1, có xác suất p_k. Với mỗi k,
+  nhu cầu cần phủ U + D_(k−1) xấp xỉ log-chuẩn. **Mức báo đặt hàng ROP** là số r nhỏ nhất sao cho Σ p_k · P(U + D_(k−1) > r) = 1 − CSL
+  (tìm bằng chia đôi). **Hàng dự phòng SS = ROP − μ_L**, μ_L là lượng dự kiến bán trong lúc chờ hàng về.
+- **Đánh đổi hiển thị trên màn hình:** CSL cao hơn → SS lớn hơn → tiền giữ dự phòng mỗi năm = SS × tỷ lệ giữ hàng năm × giá vốn.
+- **Dòng "kiểm tra trên số liệu giả lập"** (`khuyen_nghi.do_muc_phuc_vu`): 60 lần × khoảng 90 ngày, lượng bán bốc ngẫu nhiên quanh dự báo
+  (độ lệch bằng sai số dự báo), ngày hàng về ngẫu nhiên, đặt hàng đúng quy tắc của app; đếm tỷ lệ lần nhập hàng không hết hàng (CSL đo
+  được) và tỷ lệ lượng khách hỏi được bán đủ (fill rate). Phần này **chỉ kiểm tra công thức**: lượng bán giả lập sinh từ chính dự báo nên
+  không thấy được dự báo sai có hệ thống. Mức yên tâm thật phải đo trên số bán thật khi chạy thử ở kho.
+- **Số đo trên giả lập** (sau lần sửa ngày 25/11/2026): mục tiêu 90 / 95 / 99 % đo được khoảng 91–93 / 95–96 / 99,2–99,8 %.
 
 ## 4. Tham số (giá trị minh hoạ, cần đo thực tế)
 | Tham số | Mặc định | Nguồn |
@@ -140,6 +171,14 @@ hết hạn, vốn theo dòng tiền; trợ lý AI **chưa chạy thật** vì t
 | V1.2 web, minh bạch & kiểm tra | Phê duyệt tài khoản bên mua (chờ duyệt / từ chối / khoá, dùng thử tính từ ngày duyệt; form đăng ký thêm địa chỉ, SĐT liên hệ, số chủ hàng dự kiến; admin xem thông tin đăng ký và lần đăng nhập cuối). Nhật ký giao dịch chỉ ghi thêm cho mọi thao tác (ai, làm gì, lúc mấy giờ, người lấy hàng); màn hình Lịch sử cho người quản lý kho, chủ hàng (hàng của mình), admin. Chuông thông báo; admin gửi thông báo. Kiểm tra cuối ngày lúc 21h: 17 luật tìm điểm bất thường, AI viết tóm tắt, báo cáo doanh số ngày (số lượng) | 173 test; đã xem phê duyệt, kiểm tra, chuông, lịch sử, màn hình chờ duyệt trên trình duyệt |
 | V1.2 web, thông báo theo vai trò | Chuông riêng cho chủ kho, chủ sạp, admin; tô màu theo nguồn (vàng hệ thống, xanh dương chủ sạp, tím chủ kho, xanh lá admin, cam nhà cung cấp). Chủ sạp nhận báo hàng mình nhập / xuất / kiểm kho / đặt thêm; chủ sạp gửi yêu cầu cho kho. Admin có luồng toàn bộ hoạt động lọc theo màu. Lịch sử cả 3 vai trò tô màu và lọc theo người làm | 176 test; đã xem chuông chủ sạp, luồng hoạt động admin, lịch sử trên trình duyệt |
 | V1.2 web, sửa mức yên tâm 99 % | Đo trên giả lập, mức 99 % chỉ đạt ~97–98 %; 90 % lại ra ~95 %. Ba nguyên nhân: (1) giả lập làm tròn lead time trung bình (1,33 → 1) nên hàng về nhanh hơn thật, làm 90 / 95 % trông như vượt mục tiêu; (2) ROP dùng xấp xỉ chuẩn cho lead time, trong khi lead time thật là 1, 2, 3 ngày, nên đuôi 99 % (do các lần về chậm) bị thiếu; (3) không tính phần hụt dưới ROP do chỉ xét mỗi ngày một lần. Thử tách: đổi nhu cầu nhị thức âm sang chuẩn không đổi kết quả; bỏ ngẫu nhiên lead time thì hết thiếu. ROP mới (`khuyen_nghi.nguong_dat`): phân vị của phần hụt + nhu cầu k−1 ngày, trộn theo phân bố lead time rời rạc, mỗi nhánh xấp xỉ log-chuẩn; giả lập dùng lead time thật không làm tròn. `loi.chinh_sach` và pipeline giữ nguyên | 167 test (thêm 3, sửa 1). Trước → sau (giả lập ~3.000 chu kỳ, Bánh quy / Kẹo dừa / Bánh pía): 99 %: 97,7–99,1 % → 99,2–99,4 %; 90 %: 88,7–94,8 % → 90,9–92,4 % |
+| V1.3 web | **Chủ sạp duyệt đơn**: dòng đơn nháp có trạng thái duyệt (`kho` / `chua_gui` / `cho_duyet` / `dong_y` / `khong_dat`); kho gửi duyệt, chủ sạp đồng ý (sửa số) / không đặt ở Hàng của tôi, kho ghi thay khi chủ sạp chưa có tài khoản; đặt đơn chỉ gửi dòng của kho + dòng đã đồng ý, dòng chưa trả lời sang đơn nháp mới, gộp lại không mất quyết định. **File Excel mẫu nhiều sheet** (`may_chu/nhap_file.py`): Doanh số (có cột chủ hàng), Mặt hàng điền sẵn, Tồn kho (số đếm lại), ô chọn; xem trước mọi thứ sẽ ghi, lỗi có sheet · dòng · cột; không bắt đủ 60 ngày mỗi lần. **AI sắp xếp file** (`tro_ly_ai/sap_xep_file.py`): AI chỉ trả kế hoạch, code đổi số / ngày / tên, bỏ dòng tổng, lấy ô gộp và ghi từng chỗ đổi; người dùng bỏ chọn, tải file đã sắp xếp hoặc nhập; đọc được CSV có dòng tiêu đề ngắn. **AI đề xuất sửa dữ liệu** có bảng cũ → mới (sửa / thêm / gộp mặt hàng, sửa số bán đã ghi, sửa số đếm lô); nhật ký ghi "theo đề xuất của trợ lý AI" (header `X-SmartStock-AI`). **Mã vạch** (trường `ma_vach`, `/api/ma-vach`, `web/js/ma_vach.js`: máy quét cầm tay + camera nếu trình duyệt có BarcodeDetector). **Bỏ chụp ảnh nhận diện** (`nhan_dien.py` → `giai_thich.py`). Chi tiết mặt hàng thành trang `#/mat-hang/<mã>` | 122 test (thêm test duyệt đơn, file mẫu, AI sắp xếp file với kế hoạch giả, mã vạch; bỏ test chụp ảnh); đã xem trên trình duyệt kể cả 375 px: trang chi tiết, file mẫu + xem trước, ô quét, gửi duyệt / chủ sạp trả lời, màn hình AI sắp xếp (kế hoạch giả, không gọi AI thật) |
+| V1.3 web, sửa lối vào duyệt | Chủ sạp bấm chuông "chờ bạn duyệt" bị đưa tới Lịch sử (mọi thông báo cho chủ sạp đều trỏ `#/lich-su`), nơi không có nút duyệt. `thong_bao.gui_chu_hang` nhận `lien_ket`; thông báo gửi duyệt / ghi thay mở `#/hang-cua-toi`. Đề xuất cần duyệt lên đầu trang Hàng của tôi (nền cam), thẻ mặt hàng có nút "Trả lời đề xuất", dòng Lịch sử có đường dẫn sang. Mọi phản hồi API mang `X-SmartStock-Ban` (dấu vân tay file giao diện): tab mở từ trước khi cập nhật thấy thanh "App vừa được cập nhật · Tải lại" | 122 test (thêm kiểm tra liên kết chuông và mã phiên bản); đã xem trên trình duyệt kể cả 375 px |
+| V1.3 tài liệu | Thêm mục 3.1 "Mức yên tâm (CSL) của bản web tính dựa vào đâu": là mục tiêu người dùng chọn (mặc định theo ngành), dữ liệu dùng để tính ROP / SS, công thức `khuyen_nghi.nguong_dat`, ý nghĩa dòng "kiểm tra trên số liệu giả lập". Ghi rõ dòng SS, ROP ở bảng mục 3 là công thức của phần nghiên cứu. README: sửa sơ đồ luồng tính (bỏ "→ z") và trỏ tới mục 3.1 | Chỉ sửa tài liệu |
+| V1.3 web, kho trả lời yêu cầu chủ sạp | Yêu cầu của chủ sạp trước đây chỉ ghi nhật ký và báo chuông, kho không có nút trả lời. Nay lưu ở bảng `yeu_cau_chu_hang` có trạng thái (`cho_xu_ly` · `da_nhan` · `tu_choi` · `da_xu_ly`). Kho thấy thẻ ở đầu Tình trạng kho và Đơn hàng: **Nhận đặt** (sửa số được, thêm vào đơn nháp như dòng chủ sạp đã đồng ý; gói không có Đơn hàng thì chỉ ghi đã nhận), **Không đặt**, **Đã xử lý** (số tồn sai, việc khác), kèm lời nhắn. Chủ sạp thấy bảng "Yêu cầu đã gửi" với câu trả lời, nhận chuông. Chuông yêu cầu mở `#/kho`. Yêu cầu cũ chỉ có trong nhật ký được chuyển thành bản ghi khi máy chủ khởi động (`du_lieu_mau.chuyen_yeu_cau_cu`) | 123 test; đã xem trên app thật kể cả 375 px |
+| V1.3 web, nút xử lý mặt hàng | Mặt hàng "Cần xử lý ngay" trước đây chỉ bấm được để xem chi tiết. Nay máy chủ trả `viec_xu_ly` theo đúng nguyên nhân (`dich_vu._viec_xu_ly`), quan trọng trước: **Ghi số bán N ngày còn thiếu** (mở Nhập liệu đúng ngày, đúng phiếu chủ hàng) · **Ghi đã nhận hàng** (đơn đang về đã tới hẹn / trễ) · **Đếm lại tồn kho / loại hàng quá hạn** (ngăn kéo sửa từng lô, thêm lô) · **Thêm vào đơn nháp** (`/api/don-hang/them-dong`) / Gửi chủ sạp duyệt / Nhắc / Đặt đơn nháp · **Xem đơn đang về** (hết hàng nhưng hàng đang về) · **Báo chủ sạp bán trước hàng sắp hết hạn** (`/api/mat-hang/{mã}/bao-het-han`). Nút ở thẻ Tình trạng kho, Khuyến nghị, cột "Việc cần làm" của Tình trạng hàng và trang chi tiết (`web/js/xu_ly.js`); chỉ người quản lý kho thấy | 124 test; đã xem trên app thật |
+| V1.3 web, quét mã cho chủ sạp | Hàng của tôi có 2 ô quét: ô đầu trang mở thẳng trang mặt hàng; ô trong "Gửi yêu cầu cho kho" chọn mặt hàng cho yêu cầu. `/api/ma-vach` với chủ sạp chỉ trả hàng của chính họ (đã có từ trước, có test) | 124 test; đã thử trên app thật (mã giả lập ở trình duyệt, không ghi mã vạch vào dữ liệu) |
+| V1.3 web, hướng dẫn từng bên | Hướng dẫn sử dụng theo từng tính năng cho 4 bên (`web/js/huong_dan_noi_dung.js`): quản lý kho 17 tính năng (4 nhóm), chủ sạp 9, admin 9, nhà cung cấp một khung trên trang đơn. Chủ sạp và admin có mục "Hướng dẫn sử dụng" trong menu; trang hướng dẫn chia danh sách tính năng theo nhóm + thẻ chi tiết (mục đích, các bước, lưu ý, mở màn hình); liên kết `#/huong-dan/<mã>`. Đầu mỗi màn hình có nút "? Cách dùng màn hình này". Quản lý kho giữ "App tính thế nào", "Sơ đồ mã nguồn" thành tab "Tìm hiểu sâu"; luồng giữa các bên cập nhật theo V1.3 | 125 test (chỉ đổi giao diện); đã xem trên app thật với 4 vai |
+| V1.3 web, ghi chú gói cho tài khoản demo | Ô "Dùng thử với tài khoản mẫu" ghi gói của từng tài khoản (còn / hết hạn / chờ duyệt) và gợi ý thử gì (`du_lieu_mau.THU_GI_DEMO`), kèm bảng các gói và tài khoản để thử từng gói (`/api/demo` trả thêm `goi`), để ban tổ chức test và demo theo gói. README ghi gói của từng tài khoản mẫu | 125 test |
 
 ## 7. Checklist phản biện
 Tất cả đã xử lý (✅), trừ các mục ghi nhận là giới hạn (🟨):

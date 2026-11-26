@@ -87,6 +87,21 @@ def test_tat_demo_thi_tai_khoan_mau_khong_vao_duoc(c, monkeypatch):
     monkeypatch.setenv("SMARTSTOCK_DEMO", "0")
     assert dn(c, "lan@smartstock.demo", "demo1234").status_code == 400
     assert c.get("/api/demo").json()["tai_khoan"] == []
+    assert c.get("/api/demo").json()["goi"] == []
+
+
+def test_trang_demo_ghi_goi_dich_vu_tung_tai_khoan(c):
+    ung_dung._kho = KhoTep()
+    du_lieu_mau.nap(ung_dung._kho)                                   # đủ dữ liệu mẫu: mỗi gói có tài khoản để thử
+    d = c.get("/api/demo").json()
+    tk = {t["dinh_danh"]: t for t in d["tai_khoan"]}
+    assert tk["lan@smartstock.demo"]["goi"] == {"ten": "Nâng cao", "con_ngay": 172, "trang_thai": "con_han"}
+    assert tk["minh@smartstock.demo"]["goi"]["ten"] == "Cơ bản"
+    assert tk["sau@smartstock.demo"]["goi"]["trang_thai"] == "het_han"
+    assert tk["tam@smartstock.demo"]["goi"]["trang_thai"] == "cho_duyet"
+    assert all(t["thu_gi"] for t in d["tai_khoan"]) and not any("mat_khau_bam" in t or "ma_goi" in t for t in d["tai_khoan"])
+    goi = {g["ten"]: g["tai_khoan"] for g in d["goi"]}
+    assert goi["Cơ bản"] == ["minh@smartstock.demo"] and "lan@smartstock.demo" in goi["Nâng cao"] and goi["Doanh nghiệp"] == []
 
 
 def test_phien_het_han_va_dang_xuat(c):

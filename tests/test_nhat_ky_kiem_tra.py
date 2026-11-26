@@ -101,7 +101,7 @@ def test_admin_gui_thong_bao(c):
     minh = c.get("/api/thong-bao", headers=vao(c, "minh@smartstock.demo")).json()["thong_bao"]
     lan = c.get("/api/thong-bao", headers=vao(c, "lan@smartstock.demo")).json()["thong_bao"]
     assert minh[0]["tieu_de"] == "Nhắc gia hạn" and not any(x["tieu_de"] == "Nhắc gia hạn" for x in lan)
-    assert any(x["tieu_de"] == "Chào mừng tới SmartStock AI" for x in lan)                       # thông báo chung tới mọi kho
+    assert any(x["tieu_de"] == "Chào mừng tới Bánh Kẹo Chợ" for x in lan)                       # thông báo chung tới mọi kho
     hung = c.get("/api/thong-bao", headers=vao(c, "hung@smartstock.demo")).json()["thong_bao"]
     assert hung and all(x["ma_chu_hang"] == "ch-hung" for x in hung)                            # chủ sạp chỉ nhận thông báo của mình
 
