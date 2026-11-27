@@ -3,7 +3,7 @@
 //                   #/quan-tri (đăng nhập admin, đường dẫn riêng, không có liên kết từ trang user)
 //   Không cần đăng nhập: #/ncc/<liên kết> (cổng nhà cung cấp) · #/bang-gia
 //   Đã đăng nhập: MENU[vai trò] quyết định có những màn hình nào. "Hướng dẫn & sơ đồ" chỉ có ở người quản lý kho.
-import { tt, goi, dat_token, e, ngay, thu, dong_ngan } from "./nen_tang.js";
+import { tt, goi, dat_token, e, ngay, thu, dong_ngan, mo_ngan } from "./nen_tang.js";
 import * as chu_kho from "./chu_kho.js";
 import * as cac_ben from "./cac_ben.js";
 import * as huong_dan from "./huong_dan.js";
@@ -14,36 +14,52 @@ import * as lich_su from "./lich_su.js";
 import * as chuong from "./chuong.js";
 import { ve_trang_mat_hang } from "./chi_tiet.js";
 import { huong_dan_cua_man_hinh } from "./huong_dan_noi_dung.js";
+import { bt } from "./bieu_tuong.js";
 
-// Mỗi mục: [mã trang, tên, số bước hoặc biểu tượng, hàm vẽ, tính năng cần có trong gói (nếu có)]
+// Mỗi mục: [mã trang, tên, biểu tượng (bieu_tuong.js), hàm vẽ, tính năng cần có trong gói (nếu có)].
+// Nhóm có thu_tu: true hiện số bước 1, 2, 3… bên phải (việc hằng ngày làm theo thứ tự).
 export const MENU = {
   chu_kho: [
-    { nhom: "Làm hằng ngày, theo thứ tự", muc: [
-      ["nhap", "Nhập liệu", 1, chu_kho.ve_nhap],
-      ["kho", "Tình trạng kho", 2, chu_kho.ve_kho],
-      ["hang", "Tình trạng hàng", 3, chu_kho.ve_hang],
-      ["khuyen-nghi", "Khuyến nghị đặt hàng", 4, chu_kho.ve_khuyen_nghi],
-      ["don", "Đơn hàng", 5, chu_kho.ve_don, "don_hang"],
+    { nhom: "Làm hằng ngày, theo thứ tự", thu_tu: true, muc: [
+      ["nhap", "Nhập liệu", "nhap", chu_kho.ve_nhap],
+      ["kho", "Tình trạng kho", "kho", chu_kho.ve_kho],
+      ["hang", "Tình trạng hàng", "hang", chu_kho.ve_hang],
+      ["khuyen-nghi", "Khuyến nghị đặt hàng", "goi_y", chu_kho.ve_khuyen_nghi],
+      ["don", "Đơn hàng", "don", chu_kho.ve_don, "don_hang"],
     ] },
-    { nhom: "Công cụ", muc: [["lich-su", "Lịch sử giao dịch", "🕘", lich_su.ve]] },
-    { nhom: "Tài khoản", muc: [["goi", "Gói dịch vụ", "★", tai_khoan.ve_goi], ["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
-    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn & sơ đồ", "?", huong_dan.ve]] },
+    { nhom: "Công cụ", muc: [["lich-su", "Lịch sử giao dịch", "lich_su", lich_su.ve]] },
+    { nhom: "Tài khoản", muc: [["goi", "Gói dịch vụ", "sao", tai_khoan.ve_goi], ["tai-khoan", "Tài khoản", "nguoi", tai_khoan.ve_tai_khoan]] },
+    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn & sơ đồ", "hoi", huong_dan.ve]] },
   ],
   chu_hang: [
-    { nhom: "Hàng gửi kho", muc: [["hang-cua-toi", "Hàng của tôi", 1, cac_ben.ve_chu_hang], ["lich-su", "Lịch sử hàng của tôi", 2, lich_su.ve]] },
-    { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
-    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn sử dụng", "?", huong_dan.ve]] },
+    { nhom: "Hàng gửi kho", muc: [["hang-cua-toi", "Hàng của tôi", "hang", cac_ben.ve_chu_hang], ["lich-su", "Lịch sử hàng của tôi", "lich_su", lich_su.ve]] },
+    { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "nguoi", tai_khoan.ve_tai_khoan]] },
+    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn sử dụng", "hoi", huong_dan.ve]] },
   ],
   quan_tri: [
-    { nhom: "Quản lý tổng", muc: [["tong-quan", "Tổng quan thu nhập", 1, quan_tri.ve_tong_quan], ["kiem-tra", "Kiểm tra cuối ngày", 2, quan_tri.ve_kiem_tra],
-      ["du-lieu", "Dữ liệu kho & chủ hàng", 3, quan_tri.ve_du_lieu]] },
-    { nhom: "Vận hành dịch vụ", muc: [["tai-khoan-kh", "Tài khoản & phê duyệt", 4, quan_tri.ve_tai_khoan_kh], ["khach", "Khách & gia hạn", 5, cac_ben.ve_quan_tri],
-      ["thanh-toan", "Thanh toán & liên hệ", 6, cac_ben.ve_thanh_toan], ["thong-bao", "Gửi thông báo", 7, quan_tri.ve_thong_bao_qt],
-      ["lich-su", "Lịch sử giao dịch", 8, lich_su.ve]] },
-    { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "👤", tai_khoan.ve_tai_khoan]] },
-    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn sử dụng", "?", huong_dan.ve]] },
+    { nhom: "Quản lý tổng", muc: [["tong-quan", "Tổng quan thu nhập", "bieu_do", quan_tri.ve_tong_quan], ["kiem-tra", "Kiểm tra cuối ngày", "kiem", quan_tri.ve_kiem_tra],
+      ["du-lieu", "Dữ liệu kho & chủ hàng", "du_lieu", quan_tri.ve_du_lieu]] },
+    { nhom: "Vận hành dịch vụ", muc: [["tai-khoan-kh", "Tài khoản & phê duyệt", "khach", quan_tri.ve_tai_khoan_kh], ["khach", "Khách & gia hạn", "lich", cac_ben.ve_quan_tri],
+      ["thanh-toan", "Thanh toán & liên hệ", "tien", cac_ben.ve_thanh_toan], ["thong-bao", "Gửi thông báo", "loa", quan_tri.ve_thong_bao_qt],
+      ["lich-su", "Lịch sử giao dịch", "lich_su", lich_su.ve]] },
+    { nhom: "Tài khoản", muc: [["tai-khoan", "Tài khoản", "nguoi", tai_khoan.ve_tai_khoan]] },
+    { nhom: "Trợ giúp", muc: [["huong-dan", "Hướng dẫn sử dụng", "hoi", huong_dan.ve]] },
   ],
 };
+// Thanh dưới đáy trên điện thoại: tối đa 4 màn hình hay dùng nhất (+ nút "Thêm" chứa phần còn lại). Tên ngắn cho vừa ô.
+const TAB_DD = {
+  chu_kho: ["kho", "nhap", "khuyen-nghi", "don"],
+  chu_hang: ["hang-cua-toi", "lich-su", "tai-khoan", "huong-dan"],
+  quan_tri: ["tong-quan", "kiem-tra", "tai-khoan-kh", "thanh-toan"],
+};
+const TEN_NGAN = { kho: "Tình trạng", nhap: "Nhập liệu", "khuyen-nghi": "Khuyến nghị", don: "Đơn hàng", "hang-cua-toi": "Hàng của tôi", "lich-su": "Lịch sử",
+  "tai-khoan": "Tài khoản", "huong-dan": "Hướng dẫn", "tong-quan": "Tổng quan", "kiem-tra": "Kiểm tra", "tai-khoan-kh": "Phê duyệt", "thanh-toan": "Thanh toán" };
+/** Giao diện "ấm" (chữ to, nền kem, nút lớn): chủ sạp, nhà cung cấp, trang công khai. Kho và admin dùng giao diện "gọn". */
+export function dat_giao_dien(vai_tro) {
+  if (vai_tro === "chu_kho" || vai_tro === "quan_tri") delete document.documentElement.dataset.gd;
+  else document.documentElement.dataset.gd = "am";
+}
+
 // Trang không có trong menu: [mã trang, mục menu được tô sáng, hàm vẽ(el, tham số)]
 const TRANG_AN = {
   chu_kho: [["mat-hang", "hang", ve_trang_mat_hang]],
@@ -66,11 +82,13 @@ function sau_khi_vao(trang) {
 async function ve() {
   dong_ngan();                                                          // chuyển màn hình thì đóng ngăn kéo đang mở (chuông, chi tiết)
   document.title = "Bánh Kẹo Chợ";
+  document.body.classList.remove("co-tab");
   const [, trang = "", tham_so] = location.hash.split("/");
-  if (trang === "ncc" && tham_so) { tro_ly.go(); return cac_ben.ve_nha_cung_cap(goc, tham_so); }
+  if (trang === "ncc" && tham_so) { dat_giao_dien(); tro_ly.go(); return cac_ben.ve_nha_cung_cap(goc, tham_so); }
   if (tt.token && !tt.toi) {
     try { tt.toi = await goi("/toi"); } catch { dat_token(null); }
   }
+  dat_giao_dien(tt.toi?.vai_tro);
   if (trang === "bang-gia" && !tt.toi) { tro_ly.go(); return tai_khoan.ve_bang_gia(goc); }
   if (!tt.toi) {
     tro_ly.go();
@@ -95,14 +113,48 @@ async function ve() {
     ? `<div class="bao ${kho.con_ngay < 0 ? "loi" : "canh"}">Gói ${e(kho.ten_goi)} ${kho.con_ngay < 0 ? "đã hết hạn" : "sẽ hết hạn"} ngày ${ngay(kho.ngay_het_han)}${kho.con_ngay < 0 ? ": bạn vẫn xem được số liệu nhưng chưa ghi thêm được" : ""}. <a href="#/goi">Gia hạn ở trang Gói dịch vụ →</a></div>`
     : kho && tt.toi.vai_tro === "chu_hang" && kho.con_ngay < 0 ? `<div class="bao canh">Gói dịch vụ của kho đã hết hạn: số liệu có thể chưa được cập nhật.</div>` : "";
   const hd = huong_dan_cua_man_hinh(tt.toi.vai_tro, an ? trang : muc[0]);              // trang chi tiết: hướng dẫn của chính nó
-  const nut_hd = hd ? `<a class="nut-hd" href="#/huong-dan/${e(hd.ma)}" title="Hướng dẫn: ${e(hd.ten)}">? Cách dùng màn hình này</a>` : "";
-  goc.innerHTML = `<div class="khung">
-    <header class="dau ${tt.toi.vai_tro === "quan_tri" ? "dau-qt" : ""}"><span class="ten">Bánh Kẹo Chợ</span><span class="vai">${e(tt.toi.ten_vai_tro)}</span><span class="gian"></span>
-      <span class="ai">${e(tt.toi.ten)}${kho ? `<br><small>${e(kho.ten)} · gói ${e(kho.ten_goi)}</small>` : ""}</span>
-      <button id="chuong" class="nut-chuong" aria-label="Thông báo">🔔<span class="dem-chuong" hidden></span></button><button id="dang_xuat">Đăng xuất</button></header>
-    <div class="giua"><nav class="menu" aria-label="Màn hình">${menu.map((n) => `<span class="nhan-nhom">${e(n.nhom)}</span>` + n.muc.map((m) =>
-      `<a href="#/${m[0]}" data-trang="${m[0]}" class="${m[0] === muc[0] ? "chon" : ""} ${m[4] && !tinh_nang.includes(m[4]) ? "khoa" : ""}"><span class="buoc">${m[2]}</span>${e(m[1])}${m[4] && !tinh_nang.includes(m[4]) ? ` <span class="o-khoa" title="Không có trong gói hiện tại">🔒</span>` : ""}</a>`).join("")).join("")}</nav>
-    <main class="than" id="than">${canh_bao_goi}${nut_hd}<div id="noi_dung"><p class="phu">Đang tải…</p></div></main></div></div>`;
+  const nut_hd = hd ? `<div class="hang-hd"><a class="nut-hd" href="#/huong-dan/${e(hd.ma)}" title="Hướng dẫn: ${e(hd.ten)}">${bt("hoi", 16)}Cách dùng màn hình này</a></div>` : "";
+  const ca_muc = menu.flatMap((n) => n.muc), khoa = (m) => Boolean(m[4] && !tinh_nang.includes(m[4]));
+  const o_khoa = (m) => (khoa(m) ? `<span class="o-khoa" title="Không có trong gói hiện tại">${bt("khoa", 15)}</span>` : "");
+  const ten_hien = an ? "Chi tiết mặt hàng" : muc[1];
+  document.title = `${ten_hien} · Bánh Kẹo Chợ`;
+  const tab = (TAB_DD[tt.toi.vai_tro] || []).map((ma) => ca_muc.find((m) => m[0] === ma)).filter(Boolean);
+  const con_lai = ca_muc.filter((m) => !tab.includes(m));
+  const chu_dau = (tt.toi.ten || "?").trim().split(/\s+/).pop().charAt(0).toUpperCase();
+  const thanh_ben = `<nav class="menu" aria-label="Màn hình">
+      <a class="thuong-hieu" href="#/${TRANG_DAU[tt.toi.vai_tro]}"><span class="logo">BK</span><span><b>Bánh Kẹo Chợ</b><small class="phu">${e(kho ? kho.ten : tt.toi.ten_vai_tro)}</small></span></a>
+      ${menu.map((n) => `<span class="nhan-nhom">${e(n.nhom)}</span>` + n.muc.map((m, i) =>
+        `<a class="muc ${m[0] === muc[0] ? "chon" : ""} ${khoa(m) ? "khoa" : ""}" href="#/${m[0]}" data-trang="${m[0]}" ${m[0] === muc[0] ? 'aria-current="page"' : ""}>${bt(m[2])}<span>${e(m[1])}</span>${o_khoa(m) || (n.thu_tu ? `<span class="stt">${i + 1}</span>` : "")}</a>`).join("")).join("")}
+      <div class="chan"><span class="anh">${e(chu_dau)}</span><span><b>${e(tt.toi.ten)}</b><small class="phu">${e(tt.toi.ten_vai_tro)}${kho ? " · gói " + e(kho.ten_goi) : ""}</small></span></div>
+    </nav>`;
+  const thanh_duoi = tab.length ? `<nav class="tab-duoi" aria-label="Màn hình chính">${tab.map((m) =>
+      `<a href="#/${m[0]}" data-trang="${m[0]}" class="${m[0] === muc[0] ? "chon" : ""} ${khoa(m) ? "khoa" : ""}" ${m[0] === muc[0] ? 'aria-current="page"' : ""}>${bt(m[2], 22)}<span>${e(TEN_NGAN[m[0]] || m[1])}</span></a>`).join("")}
+      ${con_lai.length ? `<button type="button" id="mo_them" class="${con_lai.some((m) => m[0] === muc[0]) ? "chon" : ""}" aria-haspopup="dialog">${bt("them", 22)}<span>Thêm</span></button>` : ""}</nav>` : "";
+  goc.innerHTML = `<div class="khung">${thanh_ben}
+    <div class="cot-chinh">
+      <header class="dau ${tt.toi.vai_tro === "quan_tri" ? "dau-qt" : ""}">
+        <span class="logo chi-dd">BK</span><span class="ten-trang chi-dd">${e(ten_hien)}</span>
+        <span class="gian"></span>
+        <span class="vai chi-mt">${e(tt.toi.ten_vai_tro)}</span>
+        <span class="ai chi-mt">${e(tt.toi.ten)}${kho ? `<br><small class="phu">${e(kho.ten)}</small>` : ""}</span>
+        <button id="chuong" class="nut-icon nut-chuong" aria-label="Thông báo">${bt("chuong")}<span class="dem-chuong" hidden></span></button>
+        <button id="dang_xuat" class="nut-chu chi-mt">${bt("ra", 18)}Đăng xuất</button>
+        <button id="dang_xuat_dd" class="nut-icon chi-dd" aria-label="Đăng xuất">${bt("ra")}</button>
+      </header>
+      <main class="than" id="than">${canh_bao_goi}${nut_hd}<div id="noi_dung"><p class="phu">Đang tải…</p></div></main>
+    </div>${thanh_duoi}</div>`;
+  if (thanh_duoi) document.body.classList.add("co-tab");
+  document.getElementById("dang_xuat_dd").onclick = dang_xuat;
+  const nut_them = document.getElementById("mo_them");
+  if (nut_them) nut_them.onclick = () => {
+    const ngan = mo_ngan(`<h2 style="margin-top:0">Các màn hình khác</h2><div class="ds-them">${menu.map((n) => {
+      const ds = n.muc.filter((m) => con_lai.includes(m));
+      return ds.length ? `<span class="nhan-nhom">${e(n.nhom)}</span>` + ds.map((m) =>
+        `<a href="#/${m[0]}" data-trang="${m[0]}" class="${m[0] === muc[0] ? "chon" : ""} ${khoa(m) ? "khoa" : ""}">${bt(m[2], 22)}<span>${e(m[1])}</span>${o_khoa(m)}</a>`).join("") : "";
+    }).join("")}<span class="nhan-nhom">Phiên đăng nhập</span><button type="button" data-ra>${bt("ra", 22)}<span>Đăng xuất</span></button></div>`, { duoi: true });
+    ngan.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => dong_ngan()));
+    ngan.querySelector("[data-ra]").onclick = () => { dong_ngan(); dang_xuat(); };
+  };
   document.getElementById("dang_xuat").onclick = dang_xuat;
   chuong.gan(document.getElementById("chuong"));
   tro_ly.gan(tt.toi);

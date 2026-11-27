@@ -112,7 +112,8 @@ stateDiagram-v2
 | Câu chữ tình trạng / việc nên làm / lý do / rủi ro | `may_chu/dich_vu.py` (`_loi_noi`) |
 | Hướng dẫn sử dụng từng tính năng của từng bên (kho, chủ sạp, admin, nhà cung cấp), nút "? Cách dùng màn hình này" | `web/js/huong_dan_noi_dung.js` (`HUONG_DAN`, `huong_dan_cua_man_hinh`) · nút gắn ở `ung_dung.js` (`nut_hd`) |
 | Sơ đồ trong trang hướng dẫn: luồng giữa các bên, app tính thế nào, sơ đồ mã nguồn | `web/js/huong_dan.js` (hằng `LAN`, `TINH`, `TANG`) |
-| Màu, cỡ chữ, bố cục | `web/kieu.css` (biến ở `:root`) |
+| Màu, cỡ chữ, bố cục; hai chế độ giao diện: "gọn" (kho, admin) và "ấm" (chủ sạp, nhà cung cấp, trang công khai, `html[data-gd="am"]`) | `web/kieu.css` (biến ở `:root` và `html[data-gd="am"]`) · chọn chế độ: `dat_giao_dien` trong `web/js/ung_dung.js` |
+| Khung app: thanh bên (≥ 900 px), thanh dưới đáy điện thoại (`TAB_DD`, tên ngắn `TEN_NGAN`, nút "Thêm"), biểu tượng nét SVG thay emoji | `web/js/ung_dung.js` · `web/js/bieu_tuong.js` (`bt(tên)`) |
 | Công thức SS / ROP / Q* / ngày đặt muộn nhất, what-if CSL, đo CSL thực tế | `tinh_toan/khuyen_nghi.py` |
 | Mô hình dự báo, so sánh WAPE, phương sai | `tinh_toan/du_bao_ai.py` |
 | Thêm ngành, ngày sự kiện, tham số mặc định | `tinh_toan/nganh.py` (`GOI`) |

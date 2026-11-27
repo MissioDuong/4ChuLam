@@ -1,13 +1,14 @@
 // MÀN HÌNH CỦA CHỦ KHO (người dùng chính), theo đúng thứ tự công việc:
 //   ① ve_nhap  ② ve_kho  ③ ve_hang  ④ ve_khuyen_nghi  ⑤ ve_don   (ô quét mã vạch ở ③ và ở Nhập liệu: ma_vach.js)
-import { goi, e, so, tien, ngay, ngay_ngan, nhan_mau, bao, thu, mo_ngan, dong_ngan, the_ba_cau, doc_bieu_mau, tt, co, khoa_goi, chu_ai, tai_ve, doc_tep_b64 } from "./nen_tang.js";
+import { goi, e, so, tien, ngay, ngay_ngan, nhan_mau, bao, thu, mo_ngan, dong_ngan, the_ba_cau, the_viec, doc_bieu_mau, tt, co, khoa_goi, chu_ai, tai_ve, doc_tep_b64 } from "./nen_tang.js";
 import { gan_chi_tiet } from "./chi_tiet.js";
 import { mo_tin } from "./cac_ben.js";
 import { o_quet, gan_quet, hoi_chon } from "./ma_vach.js";
 import { nut_xu_ly, gan_xu_ly } from "./xu_ly.js";
+import { bt } from "./bieu_tuong.js";
 
 const nut_ct = (m) => (m.co_du_lieu ? `<button class="nut phu2 nho" data-ct="${e(m.ma)}">Xem chi tiết và chọn mức yên tâm</button>` : "");
-const dau_trang = (ten, mo_ta) => `<h1>${ten}</h1><p class="phu">${mo_ta}</p>`;
+const dau_trang = (ten, mo_ta, ben_phai = "") => `<div class="dau-man"><div><h1>${ten}</h1><p class="phu">${mo_ta}</p></div>${ben_phai}</div>`;
 const luu_y_mau = (d) => (d.nganh.minh_hoa ? `<div class="bao canh">Ngành <b>${e(d.nganh.ten)}</b> là gói cấu hình minh hoạ: ngày sự kiện và tham số mặc định cần người trong ngành xác nhận.</div>` : "");
 
 // ============================================================ YÊU CẦU CỦA CHỦ SẠP (hiện ở ② Tình trạng kho và ⑤ Đơn hàng)
@@ -51,32 +52,44 @@ function gan_yeu_cau(el, lai) {
 
 // ============================================================ ② TÌNH TRẠNG KHO
 export async function ve_kho(el) {
-  const [d, yc] = await Promise.all([goi("/tong-quan"), goi("/yeu-cau").catch(() => [])]), k = d.kpi;
+  const [d, yc, don] = await Promise.all([goi("/tong-quan"), goi("/yeu-cau").catch(() => []), co("don_hang") ? goi("/don-hang").catch(() => []) : []]), k = d.kpi;
   const can_lam = d.mat_hang.filter((m) => m.mau === "do" || m.mau === "cam" || m.cau_het_han);
-  el.innerHTML = `${dau_trang("Tình trạng kho", `Hôm nay ${ngay(d.hom_nay)}. Tổng quan cả kho và những việc cần làm trước.`)}
-    ${ve_yeu_cau(yc)}
-    <div class="the ban-tin" id="ban_tin"><h3>Bản tin hôm nay</h3><p class="phu">Đang soạn…</p></div>
+  const cho_yc = yc.filter((x) => x.trang_thai === "cho_xu_ly").length, tong_viec = can_lam.length + cho_yc;
+  const dang_ve = don.filter((x) => ["da_dat", "ncc_xac_nhan"].includes(x.trang_thai));
+  const chip_su_kien = d.su_kien.map((s) => `<span class="chip">${bt("lich", 16)}${e(s.ten)} còn ${s.con_ngay} ngày · dự báo đã tính mùa cao điểm</span>`).join("");
+  el.innerHTML = `${dau_trang("Tình trạng kho", `Hôm nay ${ngay(d.hom_nay)}. ${tong_viec ? `Có <b>${tong_viec} việc</b> nên làm trước, việc gấp ở trên cùng.` : "Hôm nay chưa có việc gấp."}`, chip_su_kien)}
     ${luu_y_mau(d)}
-    ${d.su_kien.map((s) => `<div class="bao tin">📅 <b>${e(s.ten)}</b> còn <b>${s.con_ngay} ngày</b> nữa: dự báo đã tính mức bán tăng theo mùa.</div>`).join("")}
-    <div class="luoi kpi">
-      <div class="the"><div class="so">${so(k.so_mat_hang)}</div><div class="nhan">Mặt hàng trong kho</div></div>
-      <div class="the"><div class="so">${tien(k.gia_tri_ton)}</div><div class="nhan">Tiền vốn đang nằm trong kho</div></div>
-      <div class="the"><div class="so" style="color:var(--cam)">${so(k.so_can_dat)}</div><div class="nhan">Mặt hàng nên đặt hôm nay${k.tien_can_dat ? " · " + tien(k.tien_can_dat) : ""}</div></div>
-      <div class="the"><div class="so" style="color:var(--do)">${so(k.so_nguy_cap)}</div><div class="nhan">Đã hết hoặc dưới mức dự phòng</div></div>
-      <div class="the"><div class="so">${so(k.so_sap_het_han)}</div><div class="nhan">Mặt hàng có lô sắp hết hạn</div></div>
-      <div class="the"><div class="so">${tien(k.tien_co_the_mat)}</div><div class="nhan">Có thể mất vì hết hạn (ước tính)</div></div>
+    <div class="dai-so">
+      <div><span class="nhan">Nên đặt hôm nay</span><span class="so" style="color:${k.so_can_dat ? "var(--cam)" : "inherit"}">${so(k.so_can_dat)} mặt hàng</span><small class="phu">${k.tien_can_dat ? "khoảng " + tien(k.tien_can_dat) : "chưa cần đặt gì"}</small></div>
+      <div><span class="nhan">Đã hết hoặc dưới mức dự phòng</span><span class="so" style="color:${k.so_nguy_cap ? "var(--do)" : "inherit"}">${so(k.so_nguy_cap)}</span><small class="phu">mặt hàng</small></div>
+      <div><span class="nhan">Có thể mất vì hết hạn (ước tính)</span><span class="so" style="color:${k.tien_co_the_mat ? "var(--cam)" : "inherit"}">${tien(k.tien_co_the_mat)}</span><small class="phu">${so(k.so_sap_het_han)} mặt hàng có lô sắp hết hạn</small></div>
+      <div><span class="nhan">Tiền vốn đang nằm trong kho</span><span class="so">${tien(k.gia_tri_ton)}</span><small class="phu">${so(k.so_mat_hang)} mặt hàng</small></div>
     </div>
-    <h2>Việc cần làm hôm nay</h2>
-    ${can_lam.length ? `<div class="luoi c2">${can_lam.map((m) => the_ba_cau(m, { nut: nut_xu_ly(m) + nut_ct(m) })).join("")}</div>
-      <div class="hang-nut" style="margin-top:1rem"><a class="nut" href="#/khuyen-nghi">Sang bước ④: xem khuyến nghị đặt hàng →</a></div>`
-      : `<div class="the">Hôm nay chưa có mặt hàng nào cần đặt hay cần xử lý. 👍</div>`}`;
+    <div class="hai-cot" style="margin-top:1rem">
+      <div class="cot-lon">
+        ${ve_yeu_cau(yc)}
+        <section class="ds-viec"><div class="dau-ds"><h2>Việc cần làm hôm nay${can_lam.length ? ` · ${can_lam.length}` : ""}</h2>
+            <a class="nut phu2 nho" href="#/khuyen-nghi">Bước ④ Khuyến nghị đặt hàng →</a></div>
+          ${can_lam.map((m) => the_viec(m, { nut: nut_xu_ly(m, 2) + nut_ct(m) })).join("")
+            || `<div class="viec"><span class="dau-hieu xanh">${bt("on")}</span><div class="noi"><span class="lam-gi">Hôm nay chưa có mặt hàng nào cần đặt hay cần xử lý.</span></div></div>`}
+        </section>
+      </div>
+      <aside class="cot-phu">
+        ${co("don_hang") ? `<section class="khoi"><div class="dau-ds">${bt("xe", 18)}<h2>Hàng đang về${dang_ve.length ? ` · ${dang_ve.length} đơn` : ""}</h2><a href="#/don">Đơn hàng</a></div>
+          ${dang_ve.map((x) => `<div class="dong"><div class="tren"><b>${e(x.ten_ncc)}</b><span class="so-lieu">${x.ngay_giao_du_kien ? ngay_ngan(x.ngay_giao_du_kien) : "chưa hẹn"}</span></div>
+            <small class="phu">${e(x.dong.slice(0, 2).map((y) => `${y.ten} · ${so(y.so_luong)} ${y.don_vi || ""}`).join("; "))}${x.dong.length > 2 ? ` và ${x.dong.length - 2} dòng khác` : ""}</small>
+            <small style="color:${x.tre_hen ? "var(--do)" : x.trang_thai === "ncc_xac_nhan" ? "var(--xanh)" : "var(--cam)"}">${x.tre_hen ? "Trễ hẹn" : e(x.ten_trang_thai)}</small></div>`).join("")
+            || `<div class="dong"><small class="phu">Không có đơn nào đang về.</small></div>`}</section>` : ""}
+        <div class="the ban-tin" id="ban_tin"><h3>Bản tin hôm nay</h3><p class="phu">Đang soạn…</p></div>
+      </aside>
+    </div>`;
   gan_chi_tiet(el);
   gan_xu_ly(el, d.mat_hang, () => ve_kho(el));
   gan_yeu_cau(el, () => ve_kho(el));
   try {
-    const bt = await goi("/ban-tin");
-    el.querySelector("#ban_tin").innerHTML = `<div class="dau-the"><h3>Bản tin hôm nay</h3><small>${bt.nguon === "ai" ? "✦ AI viết từ số liệu của app" : "Tự động từ số liệu của app"}</small></div>
-      <div class="van-ban">${chu_ai(bt.van_ban)}</div>`;
+    const bt_ = await goi("/ban-tin");
+    el.querySelector("#ban_tin").innerHTML = `<div class="dau-the"><h3>Bản tin hôm nay</h3><small>${bt_.nguon === "ai" ? "✦ AI viết từ số liệu của app" : "Tự động từ số liệu của app"}</small></div>
+      <div class="van-ban">${chu_ai(bt_.van_ban)}</div>`;
   } catch { el.querySelector("#ban_tin")?.remove(); }
 }
 

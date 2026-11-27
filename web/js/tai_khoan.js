@@ -8,7 +8,7 @@ import { tt, goi, dat_token, e, tien, ngay, thu, bao, doc_bieu_mau } from "./nen
 /** Khung chung của trang công khai: thanh trên có Bảng giá / Đăng nhập. */
 function khung(goc, noi_dung, { hep = true } = {}) {
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung"><header class="dau"><a class="ten" href="#/dang-nhap" style="color:inherit;text-decoration:none">Bánh Kẹo Chợ</a>
+  goc.innerHTML = `<div class="khung cong"><header class="dau"><a class="ten" href="#/dang-nhap"><span class="logo">BK</span>Bánh Kẹo Chợ</a>
       <span class="gian"></span><a class="lk-dau" href="#/bang-gia">Bảng giá</a><a class="lk-dau" href="#/dang-nhap">Đăng nhập</a></header>
     <main class="than cong ${hep ? "hep" : ""}">${noi_dung}</main></div>`;
   return goc.querySelector("main");
@@ -65,7 +65,7 @@ export async function ve_dang_nhap(goc, sau) {
 // ---------------------------------------------------------------- đăng nhập admin (cổng riêng)
 export function ve_dang_nhap_admin(goc, sau) {
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung"><header class="dau dau-qt"><span class="ten">Bánh Kẹo Chợ</span><span class="vai">Quản trị</span></header>
+  goc.innerHTML = `<div class="khung cong"><header class="dau dau-qt"><span class="ten"><span class="logo">BK</span>Bánh Kẹo Chợ</span><span class="vai">Quản trị</span></header>
     <main class="than cong hep"><div class="the dn-the"><h1>Đăng nhập quản trị</h1>
       <p class="phu">Chỉ dành cho nhóm vận hành dịch vụ. Người quản lý kho và chủ hàng đăng nhập ở <a href="#/dang-nhap">trang chính</a>.</p>
       <form id="f_qt" class="dn-form">${O_DINH_DANH}${O_MAT_KHAU}<button class="nut">Đăng nhập</button></form></div></main></div>`;
@@ -104,8 +104,8 @@ export async function ve_cho_duyet(goc, dang_xuat) {
   const t = tt.toi, k = t.kho;
   const mau = { cho_duyet: "canh", tu_choi: "loi", khoa: "loi" }[k.trang_thai_duyet] || "canh";
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung"><header class="dau"><span class="ten">Bánh Kẹo Chợ</span><span class="gian"></span>
-      <span class="ai">${e(t.ten)}<br><small>${e(k.ten)}</small></span><button id="dang_xuat">Đăng xuất</button></header>
+  goc.innerHTML = `<div class="khung cong"><header class="dau"><span class="ten"><span class="logo">BK</span>Bánh Kẹo Chợ</span><span class="gian"></span>
+      <span class="ai">${e(t.ten)}<br><small>${e(k.ten)}</small></span><button id="dang_xuat" class="nut phu2 nho">Đăng xuất</button></header>
     <main class="than cong hep"><div class="the dn-the"><h1>${k.trang_thai_duyet === "cho_duyet" ? "Đang chờ duyệt" : k.trang_thai_duyet === "khoa" ? "Tài khoản đang khoá" : "Chưa được duyệt"}</h1>
       <div class="bao ${mau}">${e(k.cau_chan)}</div>
       <p class="phu">Kho: <b>${e(k.ten)}</b> · đăng nhập bằng ${e(t.dinh_danh || "")}. Khi có kết quả, thông báo sẽ hiện bên dưới; bạn có thể đăng xuất và quay lại sau.</p>

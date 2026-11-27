@@ -14,9 +14,12 @@ function ve_dem(nut, d) {
   o.textContent = d.chua_doc > 99 ? "99+" : d.chua_doc;
   nut.setAttribute("aria-label", `Thông báo, ${d.chua_doc} chưa đọc`);
   for (const [trang, khoa] of Object.entries(MENU_DEM)) {
-    const a = document.querySelector(`.menu a[data-trang="${trang}"]`), n = d.can_xu_ly?.[khoa] || 0;
-    a?.querySelector(".dem")?.remove();
-    if (a && n) a.insertAdjacentHTML("beforeend", `<span class="dem">${n}</span>`);
+    const n = d.can_xu_ly?.[khoa] || 0;
+    document.querySelectorAll(`.menu a[data-trang="${trang}"], .tab-duoi a[data-trang="${trang}"]`).forEach((a) => {
+      a.querySelector(".dem")?.remove();
+      a.querySelector(".stt")?.remove();
+      if (n) a.insertAdjacentHTML("beforeend", `<span class="dem">${n}</span>`);
+    });
   }
 }
 

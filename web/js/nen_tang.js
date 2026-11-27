@@ -3,6 +3,8 @@
 
 // Phiên đăng nhập lưu theo TỪNG TAB (sessionStorage): mỗi tab giữ một tài khoản riêng, đóng tab là phải đăng nhập lại.
 localStorage.removeItem("ss_token");                                   // xoá phiên cũ còn lưu chung cho mọi tab (bản trước)
+import { bt } from "./bieu_tuong.js";
+
 export const tt = { token: sessionStorage.getItem("ss_token"), toi: null };
 
 export async function goi(duong, { method = "GET", body, tu_ai = false } = {}) {
@@ -105,8 +107,9 @@ export async function thu(viec, thanh_cong) {
 }
 
 // ---------- ngăn kéo (chi tiết mặt hàng, biểu mẫu) ----------
-export function mo_ngan(html) {
+export function mo_ngan(html, { duoi = false } = {}) {
   const lop = document.getElementById("lop_phu");
+  lop.className = duoi ? "duoi" : "";                                   // duoi: ngăn trượt từ dưới lên (menu "Thêm" trên điện thoại)
   lop.innerHTML = `<div class="ngan-keo" role="dialog" aria-modal="true"><div class="thanh-dong"><button class="nut phu2 nho" data-dong>Đóng ✕</button></div><div class="than-ngan">${html}</div></div>`;
   lop.onclick = (ev) => { if (ev.target === lop || ev.target.closest("[data-dong]")) dong_ngan(); };
   return lop.querySelector(".than-ngan");
@@ -129,6 +132,20 @@ export function the_ba_cau(m, { nut = "" } = {}) {
     ${m.cau_het_han ? `<div class="bao canh">${e(m.cau_het_han)}</div>` : ""}
     ${nut ? `<div class="hang-nut" style="margin-top:.7rem">${nut}</div>` : ""}
   </div>`;
+}
+
+/** Một dòng trong danh sách "Việc cần làm": dấu hiệu theo màu, tên + nhãn, việc nên làm, lý do, cảnh báo, các nút. */
+const DAU_HIEU = { do: ["do", "het"], cam: ["cam", "don"], xanh: ["xanh", "on"], xam: ["xam", "hoi"] };
+export function the_viec(m, { nut = "" } = {}) {
+  const [lop, ten_bt] = m.mau === "xanh" && m.cau_het_han ? ["cam", "canh"] : DAU_HIEU[m.mau] || DAU_HIEU.xam;
+  return `<div class="viec"><span class="dau-hieu ${lop}">${bt(ten_bt)}</span>
+    <div class="noi"><div class="ten-v">${e(m.ten)} ${nhan_mau(m.mau)}</div>
+      <small>${e(m.ten_chu_hang || "")}${m.ten_ncc ? " · nhập từ " + e(m.ten_ncc) : ""}</small>
+      <span class="lam-gi">${e(m.cau_viec)}</span>
+      <span class="vi-sao">${e(m.cau_tinh_trang)}. ${e(m.cau_ly_do)}</span>
+      ${(m.canh_bao || []).map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}
+      ${m.cau_het_han ? `<div class="bao canh">${e(m.cau_het_han)}</div>` : ""}</div>
+    ${nut ? `<div class="hang-nut">${nut}</div>` : ""}</div>`;
 }
 
 export function doc_bieu_mau(form) {
