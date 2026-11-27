@@ -25,10 +25,50 @@ function ve_de_xuat(ds) {
       ${x.lan_truoc_khong_dat && x.duyet === "cho_duyet" ? `<p class="phu">Lần trước (${ngay_ngan(x.lan_truoc_khong_dat.ngay)}) bạn không đặt mặt hàng này${x.lan_truoc_khong_dat.ly_do ? `: “${e(x.lan_truoc_khong_dat.ly_do)}”` : ""}. Kho đề xuất lại vì hàng vẫn tới mức cần nhập.</p>` : ""}
       ${x.duyet === "khong_dat" && x.ly_do_chu_hang ? `<p class="phu">Lý do bạn không đặt: “${e(x.ly_do_chu_hang)}”</p>` : ""}
       ${x.ghi_thay ? `<p class="phu">Kho đã ghi thay ý của bạn${x.ngay_quyet_dinh ? " ngày " + ngay_ngan(x.ngay_quyet_dinh) : ""}. Sai thì đổi ngay bên dưới.</p>` : ""}
-      <div class="bieu-mau"><label class="o">Số lượng bạn muốn nhập<input type="number" min="0" step="any" inputmode="decimal" data-sl value="${x.so_luong}"></label>
-        <label class="o">Lý do nếu không đặt (tuỳ chọn)<input maxlength="200" data-ly-do placeholder="Ví dụ: còn hàng ở sạp"></label></div>
-      <div class="hang-nut" style="margin-top:.6rem"><button class="nut nho" data-tra="dong_y">${x.duyet === "dong_y" ? "Lưu số mới" : "Đồng ý"}</button>
-        <button class="nut phu2 nho" data-tra="khong_dat">Không đặt</button><small class="phu">Ước tính ${tien(x.so_luong * x.don_gia)}</small></div></div>`).join("")}</div></section>`;
+      ${o_chinh_so(x)}
+      <label class="o" style="margin-top:.5rem">Lý do nếu không đặt (tuỳ chọn)<input maxlength="200" data-ly-do placeholder="Ví dụ: còn hàng ở sạp"></label>
+      <div class="hang-nut" style="margin-top:.6rem"><button class="nut nho" data-tra="dong_y">${x.duyet === "dong_y" ? "Lưu số mới" : "Đồng ý với số này"}</button>
+        <button class="nut phu2 nho" data-tra="khong_dat">Không đặt</button></div></div>`).join("")}</div></section>`;
+}
+
+/** Ô chỉnh số lượng cho chủ sạp: nút − / +, thanh kéo, nút chọn nhanh, cảnh báo khi quá ít / quá nhiều.
+ *  Các mốc (bước theo quy cách, ít nhất, trần hạn dùng) do máy chủ tính; ở đây chỉ so sánh và nhân tiền để hiển thị. */
+function o_chinh_so(x) {
+  const m = x.muc || { buoc: 1, toi_da: Math.max(1, Math.ceil((x.so_luong_de_xuat ?? x.so_luong) * 2)) };
+  const de_xuat = x.so_luong_de_xuat ?? x.so_luong, dv = e(x.don_vi || "");
+  const nhanh = [["Ít nhất", m.toi_thieu], ["Kho đề xuất", de_xuat], ["Tối đa bán kịp hạn", m.tran_han_dung]].filter(([, v]) => v != null && v > 0);
+  return `<div class="chinh-sl" data-buoc="${m.buoc}" data-toi-thieu="${m.toi_thieu ?? ""}" data-tran="${m.tran_han_dung ?? ""}" data-gia="${x.don_gia || 0}" data-dv="${dv}">
+    <span class="o">Số lượng bạn muốn nhập</span>
+    <div class="hang-sl"><button type="button" class="nut phu2" data-buoc-sl="-1" aria-label="Bớt ${m.buoc} ${dv}">−</button>
+      <input type="number" min="0" step="${m.buoc}" inputmode="numeric" data-sl value="${x.so_luong}" aria-label="Số lượng ${e(x.ten)}">
+      <button type="button" class="nut phu2" data-buoc-sl="1" aria-label="Thêm ${m.buoc} ${dv}">+</button><span class="phu">${dv}${m.buoc > 1 ? ` · mỗi lần ${so(m.buoc)}` : ""}</span></div>
+    <input type="range" min="0" max="${Math.max(m.toi_da, x.so_luong)}" step="${m.buoc}" value="${x.so_luong}" data-keo aria-label="Kéo để chỉnh số lượng ${e(x.ten)}">
+    <div class="hang-nut nhanh-sl">${nhanh.map(([t, v]) => `<button type="button" class="nut phu2 nho" data-dat-sl="${v}">${t}: ${so(v)}</button>`).join("")}</div>
+    <p class="phu" data-tien-sl></p><div data-canh-sl></div></div>`;
+}
+
+function gan_chinh_so(el) {
+  el.querySelectorAll(".chinh-sl").forEach((o) => {
+    const o_so = o.querySelector("[data-sl]"), keo = o.querySelector("[data-keo]"), buoc = Number(o.dataset.buoc) || 1;
+    const toi_thieu = o.dataset.toiThieu === "" ? null : Number(o.dataset.toiThieu), tran = o.dataset.tran === "" ? null : Number(o.dataset.tran);
+    const cap_nhat = (v) => {
+      v = Math.max(0, Number(v) || 0);
+      o_so.value = v;
+      if (v > Number(keo.max)) keo.max = v;
+      keo.value = v;
+      o.querySelector("[data-tien-sl]").textContent = `Ước tính ${tien(v * Number(o.dataset.gia))}`;
+      const canh = v === 0 ? "Số 0 nghĩa là không nhập: bấm <b>Không đặt</b> thay vì Đồng ý."
+        : toi_thieu != null && v < toi_thieu ? `Ít hơn ${so(toi_thieu)} ${o.dataset.dv}: dễ hết hàng trước khi kịp nhập đợt sau.`
+        : tran != null && tran > 0 && v > tran ? `Nhiều hơn ${so(tran)} ${o.dataset.dv}: phần dư có thể hết hạn trước khi bán kịp.`
+        : v % buoc ? `Hàng đóng theo ${so(buoc)} ${o.dataset.dv} một kiện: nên chọn số chia hết cho ${so(buoc)}.` : "";
+      o.querySelector("[data-canh-sl]").innerHTML = canh ? `<div class="bao canh">${canh}</div>` : "";
+    };
+    o_so.oninput = () => cap_nhat(o_so.value);
+    keo.oninput = () => cap_nhat(keo.value);
+    o.querySelectorAll("[data-buoc-sl]").forEach((b) => (b.onclick = () => cap_nhat((Number(o_so.value) || 0) + Number(b.dataset.buocSl) * buoc)));
+    o.querySelectorAll("[data-dat-sl]").forEach((b) => (b.onclick = () => cap_nhat(b.dataset.datSl)));
+    cap_nhat(o_so.value);
+  });
 }
 
 export async function ve_chu_hang(el) {
@@ -85,6 +125,7 @@ export async function ve_chu_hang(el) {
     the?.scrollIntoView({ behavior: "smooth", block: "center" });
     the?.querySelector("[data-sl]")?.focus();
   }));
+  gan_chinh_so(el);
   el.querySelectorAll("[data-tra]").forEach((b) => (b.onclick = async () => {
     const the = b.closest("[data-dx]"), [ma_don, ma_mat_hang] = the.dataset.dx.split("|");
     const body = { ma_don, ma_mat_hang, quyet_dinh: b.dataset.tra, so_luong: the.querySelector("[data-sl]").value, ly_do: the.querySelector("[data-ly-do]").value };

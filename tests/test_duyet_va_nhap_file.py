@@ -295,3 +295,17 @@ def test_bo_dong_tu_yeu_cau_thi_mo_lai_va_nho_lan_khong_dat(c):
 def test_file_qua_lon_bi_tu_choi(c):
     r = c.post("/api/nhap-file/xem-truoc", headers=vao(c, "lan@smartstock.demo"), json={"ten_file": "a.csv", "noi_dung_b64": "A" * (15 * 1024 * 1024)})
     assert r.status_code == 400 and "10 MB" in r.json()["loi"]
+
+
+def test_de_xuat_co_khoang_chinh_so_cho_chu_sap(c):
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    c.post("/api/don-hang/tao-nhap", headers=lan)
+    c.post("/api/don-hang/gui-duyet", headers=lan, json={})
+    x = c.get("/api/de-xuat-dat", headers=hung).json()[0]
+    m = x["muc"]
+    assert m["buoc"] >= 1 and m["toi_da"] >= x["so_luong_de_xuat"] and m["toi_da"] % m["buoc"] == 0
+    assert m["toi_thieu"] is not None and m["toi_thieu"] % m["buoc"] == 0 and m["tran_han_dung"] % m["buoc"] == 0
+    so_moi = x["so_luong_de_xuat"] + 2 * m["buoc"]                                         # chủ sạp kéo tăng thêm 2 kiện
+    r = c.post("/api/de-xuat-dat/tra-loi", headers=hung, json={"ma_don": x["ma_don"], "ma_mat_hang": x["ma_mat_hang"], "quyet_dinh": "dong_y", "so_luong": so_moi}).json()
+    assert r["so_luong"] == so_moi
+

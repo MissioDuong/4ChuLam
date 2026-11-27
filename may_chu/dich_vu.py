@@ -16,6 +16,7 @@ Các nhóm hàm:
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -806,7 +807,27 @@ def de_xuat_cho_chu_hang(pv, ma_chu_hang, hn):
                tre=bool(x.get("dat_muon_nhat")) and pd.Timestamp(x["dat_muon_nhat"]) <= hn)
           for d in pv.tim("don_hang", trang_thai="nhap") for x in d["dong"]
           if x.get("ma_chu_hang") == ma_chu_hang and duyet_cua(x) in DA_GUI_DUYET]
+    if ra:                                                                # khoảng chỉnh số cho thanh kéo của chủ sạp
+        bc = _boi_canh(pv, hn)
+        for x in ra:
+            mh = pv.tim_mot("mat_hang", ma=x["ma_mat_hang"])
+            if mh:
+                x["muc"] = _khoang_so_luong(mh, tinh_mat_hang(pv, mh, bc)[0], x.get("so_luong_de_xuat") or x["so_luong"])
     return sorted(ra, key=lambda x: (duyet_cua(x) != "cho_duyet", x.get("dat_muon_nhat") or "9999", x["ten"]))
+
+
+def _khoang_so_luong(mh, r, de_xuat):
+    """Khoảng để chủ sạp chỉnh số theo điều kiện của mình (thanh kéo, nút + / −), tính ở máy chủ:
+    buoc = quy cách đóng gói; toi_thieu = lượng ít nhất để hàng khả dụng vượt mức báo đặt hàng (ít hơn dễ hết hàng trước lần nhập sau);
+    tran_han_dung = lượng bán kịp trước hạn dùng (nhiều hơn dễ có hàng hết hạn); toi_da = đầu kia của thanh kéo."""
+    qc = max(1, int(mh.get("quy_cach") or 1))
+    if not r.get("co_du_lieu"):
+        return {"buoc": qc, "toi_thieu": None, "tran_han_dung": None, "toi_da": max(qc, int(math.ceil(2 * float(de_xuat) / qc)) * qc)}
+    thieu = max(0.0, float(r["rop"]) - float(r["kha_dung"]))
+    toi_thieu = int(math.ceil(thieu / qc - 1e-9)) * qc
+    tran = int(math.floor(float(r["tran_han_dung"]) / qc)) * qc
+    toi_da = max(qc, int(math.ceil(max(2 * float(de_xuat), tran * 1.25, toi_thieu * 1.5) / qc)) * qc)
+    return {"buoc": qc, "toi_thieu": toi_thieu, "tran_han_dung": tran, "toi_da": toi_da}
 
 
 # Yêu cầu của chủ sạp gửi kho (V1.3): lưu ở bảng yeu_cau_chu_hang, kho trả lời được.

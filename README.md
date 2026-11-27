@@ -15,7 +15,7 @@ Bắt đầu với bánh kẹo ở chợ truyền thống (mùa Tết, Trung thu
 | **Luồng chính** | Kho ghi số xuất mỗi tối (có quét mã vạch, nhập file Excel) → app gợi ý từng mặt hàng kèm **nút xử lý** đúng nguyên nhân → kho gộp đơn nháp → **chủ sạp duyệt** hàng của mình (Đồng ý / Sửa số / Không đặt) → kho đặt các dòng đã đồng ý → nhà cung cấp báo ngày giao → nhận hàng, số ngày giao thật quay lại làm dự báo lần sau chính xác hơn. Chủ sạp cũng gửi yêu cầu cho kho và nhận câu trả lời trên app |
 | **Kết quả (mô phỏng)** | 6 mặt hàng × 20 lần lặp × 335 ngày, cùng giới hạn vốn và sức chứa: chính sách **nhập gộp theo nguồn hàng** tốn **8,02 triệu**, so với 17,47 triệu (nhập theo kinh nghiệm) và 10,34 triệu (EOQ từng mặt hàng): **rẻ hơn 22,4 % ± 3,2** so với EOQ từng mặt hàng (20/20 lần), mức không hết hàng 98,9 %. Đây là kết quả của phần nghiên cứu (`nghien_cuu/`); ứng dụng web hiện gộp đơn theo nhà cung cấp nhưng **chưa áp dụng phần "mua kèm"** của chính sách này. Chi tiết: [tai_lieu/DU_AN.md](tai_lieu/DU_AN.md) mục 5 |
 | **Mô hình kinh doanh** | Kho dịch vụ trả tiền theo số chủ sạp đang gửi hàng: dùng thử 30 ngày · Cơ bản 199.000 đ/tháng (5 chủ sạp) · Nâng cao 449.000 đ/tháng (20 chủ sạp, có AI) · Doanh nghiệp theo hợp đồng. Kho bán lại thành dịch vụ "báo tồn, nhắc nhập, báo sắp hết hạn" cho chủ sạp |
-| **Đã làm được** | Ứng dụng web chạy được trên điện thoại, 4 vai trò, đăng nhập và cách ly dữ liệu từng kho, gói dịch vụ và thanh toán chuyển khoản, nhật ký chỉ ghi thêm, kiểm tra bất thường mỗi tối, hướng dẫn sử dụng cho từng bên. 129 bài kiểm thử tự động |
+| **Đã làm được** | Ứng dụng web chạy được trên điện thoại, 4 vai trò, đăng nhập và cách ly dữ liệu từng kho, gói dịch vụ và thanh toán chuyển khoản, nhật ký chỉ ghi thêm, kiểm tra bất thường mỗi tối, hướng dẫn sử dụng cho từng bên. 130 bài kiểm thử tự động |
 | **Chưa kiểm chứng (nói thẳng)** | Dữ liệu và kết quả trên là **mô phỏng**, chưa chạy ở kho thật; tham số (giá, hạn dùng, chi phí) là giả định. AI sắp xếp file mới thử với OpenAI thật trên 2 file mẫu tự tạo (đọc đúng cả hai sau khi sửa). Giá gói là giả thuyết cần khảo sát |
 
 Đặc tả sản phẩm: **[tai_lieu/DAC_TA_V1.1.md](tai_lieu/DAC_TA_V1.1.md)** · Thuật toán, kết quả và lịch sử: **[tai_lieu/DU_AN.md](tai_lieu/DU_AN.md)** ·
@@ -28,7 +28,7 @@ Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
 ```bash
 pip install -r requirements.txt
 python -m uvicorn may_chu.ung_dung:app --port 8600     # ứng dụng web: http://localhost:8600
-python -m pytest tests -q                               # 129 bài kiểm thử
+python -m pytest tests -q                               # 130 bài kiểm thử
 python -m nghien_cuu.pipeline --so-lan 1 --out <thư_mục_tạm>   # chạy thử phần mô phỏng nghiên cứu
 ```
 

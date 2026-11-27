@@ -295,3 +295,9 @@ tr.gach td:first-child, tr.gach td:last-child { text-decoration: line-through; c
 .hd-noi { position: sticky; top: 1rem; }
 @media (max-width: 760px) { .hd-lo { grid-template-columns: 1fr; } .hd-noi { position: static; } .nut-hd { float: none; display: inline-block; margin-left: 0; } }
 .hd-nhom .nhan-nhom { font-size: .75rem; text-transform: uppercase; letter-spacing: .6px; color: var(--phu); margin-top: .2rem; }
+.chinh-sl { display: grid; gap: .45rem; margin-top: .5rem; }
+.hang-sl { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.hang-sl input { width: 7rem; text-align: center; font-size: 1.15rem; font-weight: 700; }
+.hang-sl .nut { min-width: 2.6rem; font-size: 1.2rem; padding: .3rem .6rem; }
+.chinh-sl input[type=range] { width: 100%; accent-color: var(--chinh); }
+.nhanh-sl .nut { font-size: .8rem; }
