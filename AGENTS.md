@@ -114,6 +114,8 @@ stateDiagram-v2
 | Sơ đồ trong trang hướng dẫn: luồng giữa các bên, app tính thế nào, sơ đồ mã nguồn | `web/js/huong_dan.js` (hằng `LAN`, `TINH`, `TANG`) |
 | Màu, cỡ chữ, bố cục; hai chế độ giao diện: "gọn" (kho, admin) và "ấm" (chủ sạp, nhà cung cấp, trang công khai, `html[data-gd="am"]`) | `web/kieu.css` (biến ở `:root` và `html[data-gd="am"]`) · chọn chế độ: `dat_giao_dien` trong `web/js/ung_dung.js` |
 | Khung app: thanh bên (≥ 900 px), thanh dưới đáy điện thoại (`TAB_DD`, tên ngắn `TEN_NGAN`, nút "Thêm"), biểu tượng nét SVG thay emoji | `web/js/ung_dung.js` · `web/js/bieu_tuong.js` (`bt(tên)`) |
+| Logo, tên app "EOQ Bánh Kẹo Chợ", màn hình chào (một lần mỗi phiên, bấm là tắt), logo khi đang tải | `web/js/bieu_tuong.js` (`logo(cỡ, { kieu: "ve" \| "cho" })`, `TEN_APP`) · bản tĩnh `web/logo.svg` (favicon, README) · `man_chao`, `DANG_TAI` trong `ung_dung.js` |
+| Chuyển động: thời lượng, đường cong, nút bấm, thông báo, ngăn kéo, chuyển màn hình, khung chờ; tắt khi máy bật giảm chuyển động | `web/kieu.css` (biến `--nhanh`, `--vua`, `--cham`, `--de-*`; mục "CHUYỂN ĐỘNG") · `bao`, `nay`, `rung`, vòng quay trên nút trong `thu()` (`web/js/nen_tang.js`) |
 | Công thức SS / ROP / Q* / ngày đặt muộn nhất, what-if CSL, đo CSL thực tế | `tinh_toan/khuyen_nghi.py` |
 | Mô hình dự báo, so sánh WAPE, phương sai | `tinh_toan/du_bao_ai.py` |
 | Thêm ngành, ngày sự kiện, tham số mặc định | `tinh_toan/nganh.py` (`GOI`) |

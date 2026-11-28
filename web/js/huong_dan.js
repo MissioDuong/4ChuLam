@@ -48,7 +48,7 @@ const TANG = [
   { ten: "web/  ·  giao diện chạy trong trình duyệt", phu: "HTML + CSS + JavaScript thuần, không cần bước build", tep: [
     ["index.html · kieu.css", "Trang duy nhất và toàn bộ kiểu dáng (màu, thẻ, bảng, sơ đồ). Sửa màu hay cỡ chữ: vào các biến đầu file kieu.css."],
     ["js/ung_dung.js", "Điểm vào: định tuyến #/trang (trang công khai, đăng nhập user, đăng nhập admin ở #/quan-tri), khung trang (thanh bên trên máy tính, thanh dưới đáy trên điện thoại), MENU theo vai trò và theo gói, chọn giao diện gọn / ấm. Thêm một màn hình: thêm một dòng vào MENU."],
-    ["js/bieu_tuong.js", "Biểu tượng nét SVG dùng ở menu, thanh trên, thanh dưới đáy (thay emoji)."],
+    ["js/bieu_tuong.js", "Logo EOQ Bánh Kẹo Chợ (đứng yên, vẽ dần, lặp khi đang tải) và biểu tượng nét SVG dùng ở menu, thanh trên, thanh dưới đáy."],
     ["js/tai_khoan.js", "Đăng nhập, đăng ký, đăng ký bằng mã mời, bảng giá công khai, màn hình Gói dịch vụ (mua / gia hạn bằng chuyển khoản), đổi mật khẩu."],
     ["js/tro_ly.js", "Trợ lý AI nổi ở góc: hỏi đáp, thẻ đề xuất có nút Xác nhận (chỉ gọi các đường dẫn API được phép)."],
     ["js/nen_tang.js", "Dùng chung: goi() gọi API kèm token, định dạng số / tiền / ngày, thông báo, ngăn kéo, thẻ 3 câu hỏi."],

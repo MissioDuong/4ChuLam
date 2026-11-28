@@ -14,7 +14,7 @@ import * as lich_su from "./lich_su.js";
 import * as chuong from "./chuong.js";
 import { ve_trang_mat_hang } from "./chi_tiet.js";
 import { huong_dan_cua_man_hinh } from "./huong_dan_noi_dung.js";
-import { bt } from "./bieu_tuong.js";
+import { bt, logo, TEN_APP } from "./bieu_tuong.js";
 
 // Mỗi mục: [mã trang, tên, biểu tượng (bieu_tuong.js), hàm vẽ, tính năng cần có trong gói (nếu có)].
 // Nhóm có thu_tu: true hiện số bước 1, 2, 3… bên phải (việc hằng ngày làm theo thứ tự).
@@ -60,6 +60,15 @@ export function dat_giao_dien(vai_tro) {
   else document.documentElement.dataset.gd = "am";
 }
 
+// Đang tải: logo chuyển động + khung xám chờ (thay chữ "Đang tải…")
+export const DANG_TAI = `<div role="status" aria-label="Đang tải"><div class="dang-tai">${logo(30, { kieu: "cho" })}<span>Đang tải…</span></div>
+  <div class="khung-cho" aria-hidden="true"><i style="width:40%"></i><i style="width:65%"></i><i class="cao"></i><i class="cao"></i></div></div>`;
+/** Màn hình vừa hiện: trượt nhẹ lên, các thẻ / dòng hiện lần lượt. Bỏ lớp sau đó để vẽ lại (sau mỗi thao tác) không chạy lại hiệu ứng. */
+function vao_man(el) {
+  el.classList.remove("vao"); void el.offsetWidth; el.classList.add("vao");
+  setTimeout(() => el.classList.remove("vao"), 700);
+}
+
 // Trang không có trong menu: [mã trang, mục menu được tô sáng, hàm vẽ(el, tham số)]
 const TRANG_AN = {
   chu_kho: [["mat-hang", "hang", ve_trang_mat_hang]],
@@ -81,7 +90,7 @@ function sau_khi_vao(trang) {
 
 async function ve() {
   dong_ngan();                                                          // chuyển màn hình thì đóng ngăn kéo đang mở (chuông, chi tiết)
-  document.title = "Bánh Kẹo Chợ";
+  document.title = TEN_APP;
   document.body.classList.remove("co-tab");
   const [, trang = "", tham_so] = location.hash.split("/");
   if (trang === "ncc" && tham_so) { dat_giao_dien(); tro_ly.go(); return cac_ben.ve_nha_cung_cap(goc, tham_so); }
@@ -117,12 +126,12 @@ async function ve() {
   const ca_muc = menu.flatMap((n) => n.muc), khoa = (m) => Boolean(m[4] && !tinh_nang.includes(m[4]));
   const o_khoa = (m) => (khoa(m) ? `<span class="o-khoa" title="Không có trong gói hiện tại">${bt("khoa", 15)}</span>` : "");
   const ten_hien = an ? "Chi tiết mặt hàng" : muc[1];
-  document.title = `${ten_hien} · Bánh Kẹo Chợ`;
+  document.title = `${ten_hien} · ${TEN_APP}`;
   const tab = (TAB_DD[tt.toi.vai_tro] || []).map((ma) => ca_muc.find((m) => m[0] === ma)).filter(Boolean);
   const con_lai = ca_muc.filter((m) => !tab.includes(m));
   const chu_dau = (tt.toi.ten || "?").trim().split(/\s+/).pop().charAt(0).toUpperCase();
   const thanh_ben = `<nav class="menu" aria-label="Màn hình">
-      <a class="thuong-hieu" href="#/${TRANG_DAU[tt.toi.vai_tro]}"><span class="logo">BK</span><span><b>Bánh Kẹo Chợ</b><small class="phu">${e(kho ? kho.ten : tt.toi.ten_vai_tro)}</small></span></a>
+      <a class="thuong-hieu thuong-hieu-ten" href="#/${TRANG_DAU[tt.toi.vai_tro]}"><span class="logo">${logo(34, { nhan: TEN_APP })}</span><span><b>${TEN_APP}</b><small class="phu">${e(kho ? kho.ten : tt.toi.ten_vai_tro)}</small></span></a>
       ${menu.map((n) => `<span class="nhan-nhom">${e(n.nhom)}</span>` + n.muc.map((m, i) =>
         `<a class="muc ${m[0] === muc[0] ? "chon" : ""} ${khoa(m) ? "khoa" : ""}" href="#/${m[0]}" data-trang="${m[0]}" ${m[0] === muc[0] ? 'aria-current="page"' : ""}>${bt(m[2])}<span>${e(m[1])}</span>${o_khoa(m) || (n.thu_tu ? `<span class="stt">${i + 1}</span>` : "")}</a>`).join("")).join("")}
       <div class="chan"><span class="anh">${e(chu_dau)}</span><span><b>${e(tt.toi.ten)}</b><small class="phu">${e(tt.toi.ten_vai_tro)}${kho ? " · gói " + e(kho.ten_goi) : ""}</small></span></div>
@@ -133,7 +142,7 @@ async function ve() {
   goc.innerHTML = `<div class="khung">${thanh_ben}
     <div class="cot-chinh">
       <header class="dau ${tt.toi.vai_tro === "quan_tri" ? "dau-qt" : ""}">
-        <span class="logo chi-dd">BK</span><span class="ten-trang chi-dd">${e(ten_hien)}</span>
+        <span class="logo chi-dd">${logo(32, { nhan: TEN_APP })}</span><span class="ten-trang chi-dd">${e(ten_hien)}</span>
         <span class="gian"></span>
         <span class="vai chi-mt">${e(tt.toi.ten_vai_tro)}</span>
         <span class="ai chi-mt">${e(tt.toi.ten)}${kho ? `<br><small class="phu">${e(kho.ten)}</small>` : ""}</span>
@@ -141,7 +150,7 @@ async function ve() {
         <button id="dang_xuat" class="nut-chu chi-mt">${bt("ra", 18)}Đăng xuất</button>
         <button id="dang_xuat_dd" class="nut-icon chi-dd" aria-label="Đăng xuất">${bt("ra")}</button>
       </header>
-      <main class="than" id="than">${canh_bao_goi}${nut_hd}<div id="noi_dung"><p class="phu">Đang tải…</p></div></main>
+      <main class="than" id="than">${canh_bao_goi}${nut_hd}<div id="noi_dung">${DANG_TAI}</div></main>
     </div>${thanh_duoi}</div>`;
   if (thanh_duoi) document.body.classList.add("co-tab");
   document.getElementById("dang_xuat_dd").onclick = dang_xuat;
@@ -161,6 +170,7 @@ async function ve() {
   const noi_dung = document.getElementById("noi_dung");
   try {
     await muc[3](noi_dung);
+    vao_man(noi_dung);
   } catch (x) {
     if (x.ma === 401) { dat_token(null); tt.toi = null; return ve(); }
     noi_dung.innerHTML = `<div class="bao loi">${e(x.message)}${x.can_nang_cap ? ` <a href="#/goi">Xem gói dịch vụ →</a>` : ""}</div>`;
@@ -176,6 +186,21 @@ async function dang_xuat() {
 export async function lam_moi_toi() {
   try { tt.toi = await goi("/toi"); } catch { /* giữ thông tin cũ */ }
 }
+
+// Màn hình chào: chỉ lần đầu mỗi phiên (mỗi tab), không chặn app: app vẫn tải phía sau, bấm vào là tắt, tự tắt sau ~1,2 giây.
+function man_chao() {
+  try { if (sessionStorage.getItem("ss_da_chao") || matchMedia("(prefers-reduced-motion: reduce)").matches) return; sessionStorage.setItem("ss_da_chao", "1"); } catch { return; }
+  const el = document.createElement("div");
+  el.id = "man_chao";
+  el.setAttribute("aria-hidden", "true");
+  el.innerHTML = `<div class="noi">${logo(116, { kieu: "ve", chi_tiet: true })}<span class="thuong-hieu-ten"><b>${TEN_APP}</b></span><small>SmartStock AI · gợi ý nhập hàng cho kho bánh kẹo</small></div>`;
+  document.body.append(el);
+  const tat = () => { el.classList.add("het"); setTimeout(() => el.remove(), 300); };
+  el.onclick = tat;
+  document.addEventListener("keydown", tat, { once: true });
+  setTimeout(tat, 1250);
+}
+man_chao();
 
 window.addEventListener("hashchange", ve);
 window.addEventListener("focus", async () => {                       // quay lại tab: gói có thể vừa được admin kích hoạt

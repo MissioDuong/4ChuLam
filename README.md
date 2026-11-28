@@ -1,4 +1,7 @@
-# Bánh Kẹo Chợ
+# EOQ Bánh Kẹo Chợ
+
+<img src="web/logo.svg" alt="Logo EOQ Bánh Kẹo Chợ" width="96">
+
 
 Phần mềm AI giúp **kho giữ hàng cho tiểu thương ở chợ** và **các chủ sạp gửi hàng trong kho** quyết định nhập hàng thực phẩm có hạn
 dùng, có mùa vụ. Mỗi ngày, mỗi mặt hàng trả lời 4 câu: **còn bao nhiêu, có cần đặt không, đặt bao nhiêu, muộn nhất ngày nào**.

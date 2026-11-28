@@ -30,6 +30,36 @@ const NET = {
   dong: "M6 6l12 12 M18 6L6 18",
 };
 
+// LOGO EOQ Bánh Kẹo Chợ (cùng hình với web/logo.svg): viên kẹo = thân tròn + hai đầu giấy gói, mũi tên đi lên, mạch điện bên trong.
+//   logo(co, { kieu }) · kieu: "" (đứng yên) · "ve" (vẽ dần một lần: màn hình chào, trang đăng nhập) · "cho" (lặp nhẹ khi đang tải).
+//   chi_tiet: thêm đường mạch bên ngoài (chỉ dùng ở cỡ lớn). Hiệu ứng nằm ở kieu.css (.logo-ve, .logo-cho), tắt khi máy bật giảm chuyển động.
+let so_logo = 0;
+export const TEN_APP = "EOQ Bánh Kẹo Chợ";
+export function logo(co = 32, { kieu = "", chi_tiet = false, nhan = "" } = {}) {
+  const k = "lg" + ++so_logo;                                             // id riêng cho dải màu: nhiều logo trên một trang không đè nhau
+  const ngoai = chi_tiet ? `<g class="mach-ngoai" fill="none" stroke="url(#${k}t)" stroke-width="1.4" stroke-linecap="round">
+      ${["M15 26H8.5", "M20 17l-4.5-4.5", "M27 14V7.5", "M49 38h6.5", "M44 47l4.5 4.5", "M37 50v6.5"].map((d, i) => `<path class="ln" style="--i:${i}" pathLength="1" d="${d}"/>`).join("")}
+      ${[[7, 26], [14.4, 11.4], [27, 6], [57, 38], [49.6, 52.6], [37, 58]].map(([x, y], i) => `<circle class="cham-m" style="--i:${i}" cx="${x}" cy="${y}" r="1.6" fill="url(#${k}t)" stroke="none"/>`).join("")}</g>` : "";
+  const giay = "M41.5 23L46.3 21.3Q51 19.5 57.9 17.3Q55.2 14.6 56 11.5Q52.5 11.8 52.4 8.6Q49.3 8.9 46.6 6Q44.5 12 42.7 17.7L39 20z";
+  return `<svg class="logo-hinh ${kieu ? "logo-" + kieu : ""}" width="${co}" height="${co}" viewBox="0 0 64 64" ${nhan ? `role="img" aria-label="${nhan}"` : 'aria-hidden="true"'}>
+    <defs><linearGradient id="${k}t" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2d5bd8"/><stop offset=".55" stop-color="#12a6a0"/><stop offset="1" stop-color="#46d98a"/></linearGradient>
+      <linearGradient id="${k}a" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1f8fd6"/><stop offset="1" stop-color="#4ade80"/></linearGradient>
+      <linearGradient id="${k}b" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7c5cfa"/><stop offset="1" stop-color="#2d7be0"/></linearGradient></defs>
+    ${ngoai}
+    <g stroke="#0b1f3a" stroke-width="2" stroke-linejoin="round">
+      <path class="giay giay-1" fill="url(#${k}a)" d="${giay}"/>
+      <g transform="rotate(180 32 32)"><path class="giay giay-2" fill="url(#${k}b)" d="${giay}"/></g>
+      <circle class="than-keo" cx="32" cy="32" r="16" fill="url(#${k}t)" stroke-width="2.2"/>
+    </g>
+    <g class="mach" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="1.3" stroke-linecap="round">
+      ${["M24 27h4v-5", "M36 43v-4h4", "M39 31h5", "M21 36h4"].map((d, i) => `<path class="ln" style="--i:${i}" pathLength="1" d="${d}"/>`).join("")}</g>
+    <g class="cham-trong" fill="#fff" fill-opacity=".55">${[[28, 21.5], [40, 38.5], [44.5, 31], [20.5, 36]].map(([x, y], i) => `<circle class="cham-m" style="--i:${i}" cx="${x}" cy="${y}" r="1.3"/>`).join("")}</g>
+    <path class="nep" d="M44.5 19.5l7-7M19.5 44.5l-7 7" stroke="#fff" stroke-opacity=".5" stroke-width="1.2" stroke-linecap="round"/>
+    <path class="mui" pathLength="1" d="M19.5 43l7.5-8.5 4.5 4 10-12.5" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path class="dau-mui" d="M44.3 22.5l-7.5 3 6.2 5z" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>
+  </svg>`;
+}
+
 export function bt(ten, co = 20) {
   return `<svg class="bt" width="${co}" height="${co}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NET[ten] || NET.hoi}"></path></svg>`;
 }

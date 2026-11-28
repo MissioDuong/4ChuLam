@@ -10,6 +10,8 @@ const TEN_CAN = { cho_duyet: ["Tài khoản chờ duyệt", "#/tai-khoan-kh"], t
 
 function ve_dem(nut, d) {
   const o = nut.querySelector(".dem-chuong");
+  if (d.chua_doc > (Number(o.dataset.cu) || 0)) { o.classList.remove("moi"); void o.offsetWidth; o.classList.add("moi"); }
+  o.dataset.cu = d.chua_doc;
   o.hidden = !d.chua_doc;
   o.textContent = d.chua_doc > 99 ? "99+" : d.chua_doc;
   nut.setAttribute("aria-label", `Thông báo, ${d.chua_doc} chưa đọc`);

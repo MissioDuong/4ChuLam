@@ -5,7 +5,8 @@
 //   ve_thanh_toan    admin: yêu cầu mua gói chờ xác nhận tiền về, liên hệ gói Doanh nghiệp
 //   mo_tin           ngăn kéo hiện tin nhắn soạn sẵn (dùng chung với màn hình Đơn hàng)
 //   ve_nha_cung_cap  cổng nhà cung cấp qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản
-import { goi, e, so, tien, ngay, ngay_ngan, thu, bao, mo_ngan, the_ba_cau, tt } from "./nen_tang.js";
+import { goi, e, so, tien, ngay, ngay_ngan, thu, bao, mo_ngan, the_ba_cau, tt, nay, rung } from "./nen_tang.js";
+import { logo, TEN_APP } from "./bieu_tuong.js";
 import { gan_chi_tiet } from "./chi_tiet.js";
 import { o_quet, gan_quet, hoi_chon } from "./ma_vach.js";
 import { HUONG_DAN } from "./huong_dan_noi_dung.js";
@@ -51,8 +52,10 @@ function gan_chinh_so(el) {
   el.querySelectorAll(".chinh-sl").forEach((o) => {
     const o_so = o.querySelector("[data-sl]"), keo = o.querySelector("[data-keo]"), buoc = Number(o.dataset.buoc) || 1;
     const toi_thieu = o.dataset.toiThieu === "" ? null : Number(o.dataset.toiThieu), tran = o.dataset.tran === "" ? null : Number(o.dataset.tran);
-    const cap_nhat = (v) => {
+    const cap_nhat = (v, huong = 0) => {
+      const cu = Number(o_so.value) || 0;
       v = Math.max(0, Number(v) || 0);
+      if (huong && v !== cu) nay(o_so, huong);
       o_so.value = v;
       if (v > Number(keo.max)) keo.max = v;
       keo.value = v;
@@ -65,8 +68,12 @@ function gan_chinh_so(el) {
     };
     o_so.oninput = () => cap_nhat(o_so.value);
     keo.oninput = () => cap_nhat(keo.value);
-    o.querySelectorAll("[data-buoc-sl]").forEach((b) => (b.onclick = () => cap_nhat((Number(o_so.value) || 0) + Number(b.dataset.buocSl) * buoc)));
-    o.querySelectorAll("[data-dat-sl]").forEach((b) => (b.onclick = () => cap_nhat(b.dataset.datSl)));
+    o.querySelectorAll("[data-buoc-sl]").forEach((b) => (b.onclick = () => {
+      const huong = Number(b.dataset.buocSl), cu = Number(o_so.value) || 0;
+      if (huong < 0 && cu <= 0) return rung(o_so);                      // đã là 0: rung nhẹ thay vì im lặng
+      cap_nhat(cu + huong * buoc, huong);
+    }));
+    o.querySelectorAll("[data-dat-sl]").forEach((b) => (b.onclick = () => cap_nhat(b.dataset.datSl, Math.sign(Number(b.dataset.datSl) - (Number(o_so.value) || 0)))));
     cap_nhat(o_so.value);
   });
 }
@@ -234,8 +241,8 @@ export async function ve_thanh_toan(el) {
 
 export async function ve_nha_cung_cap(goc, ma_lien_ket) {
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung cong"><header class="dau"><span class="ten"><span class="logo">BK</span>Bánh Kẹo Chợ</span><span class="vai">Cổng nhà cung cấp</span><span class="gian"></span>
-    <button id="ve_dau" class="nut phu2 nho">Về trang đầu</button></header><main class="than cong" id="ncc" style="max-width:640px"><p class="phu">Đang tải đơn…</p></main></div>`;
+  goc.innerHTML = `<div class="khung cong"><header class="dau"><span class="ten"><span class="logo">${logo(32, { nhan: TEN_APP })}</span>${TEN_APP}</span><span class="vai">Cổng nhà cung cấp</span><span class="gian"></span>
+    <button id="ve_dau" class="nut phu2 nho">Về trang đầu</button></header><main class="than cong" id="ncc" style="max-width:640px"><div class="dang-tai" role="status">${logo(30, { kieu: "cho" })}<span>Đang tải đơn…</span></div></main></div>`;
   goc.querySelector("#ve_dau").onclick = () => { location.hash = ""; };
   const el = goc.querySelector("#ncc");
   let d;

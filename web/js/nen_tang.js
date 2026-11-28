@@ -86,16 +86,45 @@ export const TEN_MAU = { do: "Cần xử lý ngay", cam: "Nên đặt hàng", xa
 export const nhan_mau = (m) => `<span class="nhan-mau m-${m}">${TEN_MAU[m]}</span>`;
 
 // ---------- thông báo ngắn ----------
+// Thông báo trượt lên; thành công có dấu tích tự vẽ, lỗi rung nhẹ. Rê chuột / chạm vào thì giữ lại, rời ra mới đếm giờ tắt.
+const TICH = `<svg class="bt tich" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+export const giam_chuyen_dong = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function bao(noi_dung, loi = false) {
   const el = document.createElement("div");
   if (loi) el.className = "loi";
-  el.textContent = noi_dung;
+  el.innerHTML = `${loi ? bt("canh") : TICH}<span></span>`;
+  el.querySelector("span").textContent = noi_dung;
   document.getElementById("thong_bao").append(el);
-  setTimeout(() => el.remove(), loi ? 6000 : 3200);
+  let hen;
+  const tat = () => { el.classList.add("ra"); setTimeout(() => el.remove(), 160); };
+  const dem = () => { clearTimeout(hen); hen = setTimeout(tat, loi ? 6000 : 3500); };
+  el.onmouseenter = () => clearTimeout(hen);
+  el.onmouseleave = dem;
+  dem();
 }
+
+/** Nảy nhẹ một phần tử (số lượng vừa đổi): huong 1 = tăng (lên), -1 = giảm (xuống). Bỏ qua khi máy bật giảm chuyển động. */
+export function nay(el, huong = 0) {
+  if (!el?.animate || giam_chuyen_dong()) return;
+  el.animate([{ transform: "none" }, { transform: `translateY(${huong * -3}px) scale(1.06)` }, { transform: "none" }], { duration: 160, easing: "cubic-bezier(.2,0,0,1)" });
+}
+/** Rung nhẹ khi thao tác không được (ví dụ đã tới số nhỏ nhất). */
+export function rung(el) {
+  if (!el || giam_chuyen_dong()) return;
+  el.classList.remove("rung"); void el.offsetWidth; el.classList.add("rung");
+}
+
+// Nút vừa bấm: thu() hiện vòng quay trên nút này trong lúc chờ máy chủ (chỉ khi chờ quá 300ms để khỏi nháy).
+let nut_vua_bam = null, luc_bam = 0;
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.("button");
+  if (b) { nut_vua_bam = b; luc_bam = Date.now(); }
+}, true);
 
 /** Chạy một việc bất đồng bộ; lỗi thì hiện thông báo tiếng Việt thay vì im lặng. */
 export async function thu(viec, thanh_cong) {
+  const nut = Date.now() - luc_bam < 400 ? nut_vua_bam : null;
+  const hen = nut && setTimeout(() => { nut.classList.add("dang-gui"); nut.setAttribute("aria-busy", "true"); }, 300);
   try {
     const kq = await viec();
     if (thanh_cong) bao(thanh_cong);
@@ -103,19 +132,26 @@ export async function thu(viec, thanh_cong) {
   } catch (x) {
     bao(x.message + (x.can_nang_cap ? " (xem trang Gói dịch vụ)" : ""), true);
     return undefined;
+  } finally {
+    if (nut) { clearTimeout(hen); nut.classList.remove("dang-gui"); nut.removeAttribute("aria-busy"); }
   }
 }
 
 // ---------- ngăn kéo (chi tiết mặt hàng, biểu mẫu) ----------
+let hen_dong = null;
 export function mo_ngan(html, { duoi = false } = {}) {
   const lop = document.getElementById("lop_phu");
+  clearTimeout(hen_dong);
   lop.className = duoi ? "duoi" : "";                                   // duoi: ngăn trượt từ dưới lên (menu "Thêm" trên điện thoại)
   lop.innerHTML = `<div class="ngan-keo" role="dialog" aria-modal="true"><div class="thanh-dong"><button class="nut phu2 nho" data-dong>Đóng ✕</button></div><div class="than-ngan">${html}</div></div>`;
   lop.onclick = (ev) => { if (ev.target === lop || ev.target.closest("[data-dong]")) dong_ngan(); };
   return lop.querySelector(".than-ngan");
 }
 export function dong_ngan() {
-  document.getElementById("lop_phu").innerHTML = "";
+  const lop = document.getElementById("lop_phu");
+  if (!lop.innerHTML || lop.classList.contains("dang-dong")) return;
+  lop.classList.add("dang-dong");                                       // trượt ra rồi mới xoá
+  hen_dong = setTimeout(() => { lop.innerHTML = ""; lop.classList.remove("dang-dong"); }, 150);
 }
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") dong_ngan(); });
 

@@ -4,11 +4,13 @@
 //   Trang trong app: ve_goi (người quản lý kho: gói hiện tại, mua / gia hạn bằng chuyển khoản), ve_tai_khoan (đổi mật khẩu)
 //   ve_cho_duyet: kho chưa được admin duyệt / bị từ chối / bị khoá: chỉ thấy lời báo, thông báo và nút đăng xuất
 import { tt, goi, dat_token, e, tien, ngay, thu, bao, doc_bieu_mau } from "./nen_tang.js";
+import { logo, TEN_APP } from "./bieu_tuong.js";
+const LOGO_DAU = () => `<span class="logo">${logo(32, { nhan: TEN_APP })}</span>`;
 
 /** Khung chung của trang công khai: thanh trên có Bảng giá / Đăng nhập. */
 function khung(goc, noi_dung, { hep = true } = {}) {
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung cong"><header class="dau"><a class="ten" href="#/dang-nhap"><span class="logo">BK</span>Bánh Kẹo Chợ</a>
+  goc.innerHTML = `<div class="khung cong"><header class="dau"><a class="ten" href="#/dang-nhap">${LOGO_DAU()}${TEN_APP}</a>
       <span class="gian"></span><a class="lk-dau" href="#/bang-gia">Bảng giá</a><a class="lk-dau" href="#/dang-nhap">Đăng nhập</a></header>
     <main class="than cong ${hep ? "hep" : ""}">${noi_dung}</main></div>`;
   return goc.querySelector("main");
@@ -27,7 +29,8 @@ const O_MAT_KHAU_MOI = o("Mật khẩu (ít nhất 8 ký tự)", "mat_khau", 'ty
 
 // ---------------------------------------------------------------- đăng nhập user
 export async function ve_dang_nhap(goc, sau) {
-  const m = khung(goc, `<div class="the dn-the">
+  const m = khung(goc, `<div class="dn-logo">${logo(76, { kieu: "ve", nhan: TEN_APP })}<span class="thuong-hieu-ten"><b>${TEN_APP}</b></span><small>SmartStock AI · gợi ý nhập hàng cho kho bánh kẹo</small></div>
+    <div class="the dn-the">
       <h1>Đăng nhập</h1><p class="phu">Dành cho <b>người quản lý kho</b> và <b>chủ hàng gửi kho</b>. App tự mở đúng màn hình theo tài khoản của bạn.</p>
       <form id="f_dn" class="dn-form">${O_DINH_DANH}${O_MAT_KHAU}<button class="nut">Đăng nhập</button></form>
       <div class="dn-lk"><a href="#/dang-ky">Chưa có tài khoản? Đăng ký dùng thử miễn phí</a><a href="#/dang-ky/ma">Bạn là chủ hàng và có mã mời?</a></div>
@@ -65,7 +68,7 @@ export async function ve_dang_nhap(goc, sau) {
 // ---------------------------------------------------------------- đăng nhập admin (cổng riêng)
 export function ve_dang_nhap_admin(goc, sau) {
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung cong"><header class="dau dau-qt"><span class="ten"><span class="logo">BK</span>Bánh Kẹo Chợ</span><span class="vai">Quản trị</span></header>
+  goc.innerHTML = `<div class="khung cong"><header class="dau dau-qt"><span class="ten">${LOGO_DAU()}${TEN_APP}</span><span class="vai">Quản trị</span></header>
     <main class="than cong hep"><div class="the dn-the"><h1>Đăng nhập quản trị</h1>
       <p class="phu">Chỉ dành cho nhóm vận hành dịch vụ. Người quản lý kho và chủ hàng đăng nhập ở <a href="#/dang-nhap">trang chính</a>.</p>
       <form id="f_qt" class="dn-form">${O_DINH_DANH}${O_MAT_KHAU}<button class="nut">Đăng nhập</button></form></div></main></div>`;
@@ -104,7 +107,7 @@ export async function ve_cho_duyet(goc, dang_xuat) {
   const t = tt.toi, k = t.kho;
   const mau = { cho_duyet: "canh", tu_choi: "loi", khoa: "loi" }[k.trang_thai_duyet] || "canh";
   goc.onclick = null;
-  goc.innerHTML = `<div class="khung cong"><header class="dau"><span class="ten"><span class="logo">BK</span>Bánh Kẹo Chợ</span><span class="gian"></span>
+  goc.innerHTML = `<div class="khung cong"><header class="dau"><span class="ten">${LOGO_DAU()}${TEN_APP}</span><span class="gian"></span>
       <span class="ai">${e(t.ten)}<br><small>${e(k.ten)}</small></span><button id="dang_xuat" class="nut phu2 nho">Đăng xuất</button></header>
     <main class="than cong hep"><div class="the dn-the"><h1>${k.trang_thai_duyet === "cho_duyet" ? "Đang chờ duyệt" : k.trang_thai_duyet === "khoa" ? "Tài khoản đang khoá" : "Chưa được duyệt"}</h1>
       <div class="bao ${mau}">${e(k.cau_chan)}</div>
@@ -171,7 +174,7 @@ function cong_tac_chu_ky() {
 export async function ve_bang_gia(goc) {
   const d = await goi("/goi");
   ngay_thu = d.ngay_dung_thu;
-  const m = khung(goc, `<div class="dn-dau"><h1>Bảng giá Bánh Kẹo Chợ</h1>
+  const m = khung(goc, `<div class="dn-dau"><h1>Bảng giá ${TEN_APP}</h1>
       <p>Dành cho <b>kho dịch vụ</b>: một kho giữ hàng cho nhiều chủ hàng, sạp. Mỗi chủ hàng xem được hàng của mình; kho biết mỗi ngày nên báo ai nhập gì, bao nhiêu, muộn nhất ngày nào.</p>
       <p class="phu">Giá tính theo số chủ hàng đang gửi hàng. Chủ hàng thời vụ rút hết hàng sau mùa thì không còn bị tính.</p></div>
     <div style="text-align:center">${cong_tac_chu_ky()}</div>
