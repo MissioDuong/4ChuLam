@@ -309,3 +309,70 @@ def test_de_xuat_co_khoang_chinh_so_cho_chu_sap(c):
     r = c.post("/api/de-xuat-dat/tra-loi", headers=hung, json={"ma_don": x["ma_don"], "ma_mat_hang": x["ma_mat_hang"], "quyet_dinh": "dong_y", "so_luong": so_moi}).json()
     assert r["so_luong"] == so_moi
 
+
+def test_don_nhap_ghi_duoc_ra_file_json_va_van_nhan_duoc_hang(tmp_path):
+    """Lỗi thật trên Hugging Face Spaces: `dat_muon_nhat` lưu kiểu pd.Timestamp. MongoDB nhận datetime nên bản chạy ở
+    máy không sao, còn kho file JSON thì `json.dump` ném TypeError — và vì cả bảng ghi lại một lượt, MỌI lệnh ghi sau đó
+    (sửa đơn, nhận hàng, bản tin) đều lỗi 500 theo. Test giữ hai lớp bảo vệ: lưu chuỗi ngày, và ghi ra file được."""
+    import json as _json
+    from may_chu import dich_vu as dv
+    from may_chu.kho_du_lieu import PhamVi
+
+    duong = str(tmp_path / "smartstock.json")
+    kho = KhoTep(duong)
+    du_lieu_mau.nap(kho, pd.Timestamp(HN))
+    pv, hn = PhamVi(kho, "kho-ben-thanh"), pd.Timestamp(HN)
+
+    # "Thêm vào đơn nháp" đi qua tinh_mat_hang (kết quả THÔ, chưa qua sach()) — đây là đường sinh ra pd.Timestamp
+    them = []
+    for m in pv.tim("mat_hang"):
+        try:
+            them.append(dv.them_vao_don_nhap(pv, m["ma"], hn))
+        except dv.LoiNhap:                                         # mặt hàng chưa có số gợi ý: bỏ qua
+            pass
+    assert them, "cần ít nhất một mặt hàng thêm được vào đơn nháp"
+    don = next(d for d in pv.tim("don_hang") if d["trang_thai"] == "nhap")
+    for x in don["dong"]:
+        assert x["dat_muon_nhat"] is None or isinstance(x["dat_muon_nhat"], str), repr(x["dat_muon_nhat"])
+    _json.dumps(kho.bang, ensure_ascii=False)                      # không được ném TypeError
+    dv.tao_don_nhap(pv, hn)
+    don = next(d for d in pv.tim("don_hang") if d["trang_thai"] == "nhap")
+    for x in don["dong"]:
+        assert x["dat_muon_nhat"] is None or isinstance(x["dat_muon_nhat"], str), repr(x["dat_muon_nhat"])
+    _json.dumps(kho.bang, ensure_ascii=False)
+
+    dv.gui_duyet(pv, hn)
+    don = pv.tim_mot("don_hang", ma=don["ma"])
+    for x in don["dong"]:                                          # hàng chủ sạp phải được đồng ý mới đặt được
+        if x["duyet"] != "kho":
+            dv.quyet_dinh_dong(pv, don["ma"], x["ma_mat_hang"], "dong_y", hn, ghi_thay=True)
+    dv.dat_don(pv, don["ma"], hn)                                  # các lệnh ghi tiếp theo vẫn chạy
+    dv.nhan_don(pv, don["ma"], None, hn)
+    assert pv.tim_mot("don_hang", ma=don["ma"])["trang_thai"] == "da_ve"
+    assert _json.load(open(duong, encoding="utf-8"))["don_hang"]   # file trên đĩa đọc lại được
+
+
+def test_ten_mat_hang_viet_thieu_dau_hoac_thieu_phan_trong_ngoac_van_khop(c):
+    """Sổ chợ viết 'Keo dua Ben Tre' hay 'mứt tết', danh mục ghi 'Kẹo dừa Bến Tre (gói 200g)', 'Mứt Tết (hộp)'.
+    Bắt người dùng sửa tay vài nghìn dòng là vô lý: app khớp bằng tên đã bỏ dấu, bỏ phần trong ngoặc — và BÁO cho họ biết đã hiểu là hàng nào."""
+    from may_chu import nhap_file as nf
+
+    lan = vao(c, "lan@smartstock.demo")
+    wb = load_workbook(io.BytesIO(c.get("/api/nhap-file/mau", headers=lan).content))
+    ds = wb["Doanh số"]
+    for i, (ten, sl) in enumerate([("Keo dua Ben Tre", 5), ("mứt tết", 3), ("Banh trung thu", 2), ("keo lac", 4)], start=2):
+        ds[f"A{i}"], ds[f"C{i}"], ds[f"D{i}"] = "23/11/2026", ten, sl
+    x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()
+    assert x["co_the_nhap"], x["loi"][:3]
+    hieu = {c_.split("'")[1]: c_.split("'")[3] for c_ in x["canh_bao"] if "được hiểu là" in c_}
+    assert hieu == {"Keo dua Ben Tre": "Kẹo dừa Bến Tre (gói 200g)", "mứt tết": "Mứt Tết (hộp)",
+                    "Banh trung thu": "Bánh trung thu (cái)", "keo lac": "Kẹo lạc / kẹo mè xửng"}, hieu
+    assert {b["ten"] for b in x["doanh_so"]} == set(hieu.values())
+
+    ds["C2"] = "banh TT"                                           # viết tắt: KHÔNG được đoán bừa
+    x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()
+    assert not x["co_the_nhap"] and "banh TT" in x["loi"][0]["noi_dung"]
+
+    # Hai mặt hàng cùng rút về một khoá thì bỏ khoá đó: thà báo lỗi còn hơn ghi nhầm sang hàng của chủ sạp khác
+    bang = nf._bang_ten_long([{"ma": "a", "ten": "Kẹo dừa (gói)"}, {"ma": "b", "ten": "Kẹo dừa (hộp)"}])
+    assert nf._ten_long("Kẹo dừa") not in bang

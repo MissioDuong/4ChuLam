@@ -57,18 +57,32 @@ async function dem_lai(m, lai) {
     ngan.innerHTML = `<h2 style="margin-top:0">Đếm lại: ${e(m.ten)}</h2>
       <p class="phu">Đếm hàng thật trong kho rồi sửa số từng lô. Lô hỏng hoặc quá hạn thì nhập 0 để loại ra. Mỗi lần sửa được ghi vào nhật ký và báo chủ sạp.</p>
       <div class="cuon"><table><tr><th>Hạn dùng</th><th class="so">Còn</th><th>Số đếm được</th><th></th></tr>
-        ${lo.map((b) => `<tr data-lo="${e(b.ma)}"><td>${ngay(b.han_su_dung)}</td><td class="so"><span class="nhan-mau ${b.con_ngay <= 0 ? "m-do" : b.con_ngay <= 7 ? "m-cam" : "m-xanh"}">${b.con_ngay <= 0 ? "quá hạn" : b.con_ngay + " ngày"}</span></td>
+        ${lo.map((b) => `<tr data-lo="${e(b.ma)}" data-han="${e(b.han_su_dung)}" data-cu="${b.so_luong}"><td>${ngay(b.han_su_dung)}</td><td class="so"><span class="nhan-mau ${b.con_ngay <= 0 ? "m-do" : b.con_ngay <= 7 ? "m-cam" : "m-xanh"}">${b.con_ngay <= 0 ? "quá hạn" : b.con_ngay + " ngày"}</span></td>
           <td><input class="ngan" type="number" min="0" step="any" value="${b.so_luong}" aria-label="Số đếm lô hạn ${ngay(b.han_su_dung)}"> ${e(m.don_vi)}</td>
-          <td><button class="nut phu2 nho">Lưu</button></td></tr>`).join("") || `<tr><td colspan="4" class="phu">Sổ không còn lô nào của mặt hàng này.</td></tr>`}</table></div>
+          <td><button class="nut phu2 nho" data-luu style="white-space:nowrap">Lưu</button></td></tr>`).join("") || `<tr><td colspan="4" class="phu">Sổ không còn lô nào của mặt hàng này.</td></tr>`}</table></div>
       <h3>Còn hàng mà sổ không có? Thêm lô</h3>
       <form class="bieu-mau" id="f_lo_moi"><label class="o">Số lượng<input name="so_luong" type="number" min="0" step="any" required></label>
         <label class="o">Hạn sử dụng (để trống: tính từ hôm nay)<input name="han_su_dung" type="date"></label>
         <div style="align-self:end"><button class="nut">Thêm lô</button></div></form>
       <div class="hang-nut" style="margin-top:1rem"><button class="nut phu2" data-xong>Xong</button></div>`;
-    ngan.querySelectorAll("tr[data-lo] button").forEach((b) => (b.onclick = async () => {
-      const tr = b.closest("tr");
-      if (await thu(() => goi(`/lo-hang/${tr.dataset.lo}`, { method: "PUT", body: { so_luong: tr.querySelector("input").value } }), "Đã cập nhật số đếm") !== undefined) { ve(); lai(); }
-    }));
+    ngan.querySelectorAll("tr[data-lo]").forEach((tr) => {
+      const o = tr.querySelector("input"), b = tr.querySelector("[data-luu]"), ten_lo = `${m.ten} hạn ${ngay(tr.dataset.han)}`;   // confirm() là chữ thường, không dùng e()
+      // Nhập 0 là XOÁ HẲN lô, không hoàn tác được: nút phải nói đúng việc nó làm, và hỏi lại một lần.
+      const doi_nut = () => {
+        const bo = !(Number(o.value) > 0);
+        b.textContent = bo ? "Loại bỏ lô" : "Lưu";
+        b.classList.toggle("nguy", bo);
+        b.classList.toggle("phu2", !bo);
+      };
+      o.oninput = doi_nut;
+      doi_nut();
+      b.onclick = async () => {
+        const bo = !(Number(o.value) > 0);
+        if (bo && !confirm(`Loại bỏ lô ${ten_lo} (${tr.dataset.cu} ${m.don_vi}) khỏi kho?\n\nLô bị xoá hẳn, không lấy lại được. Nhật ký vẫn ghi và chủ sạp được báo.`)) return;
+        if (await thu(() => goi(`/lo-hang/${tr.dataset.lo}`, { method: "PUT", body: { so_luong: o.value } }),
+                      bo ? "Đã loại bỏ lô" : "Đã cập nhật số đếm") !== undefined) { ve(); lai(); }
+      };
+    });
     ngan.querySelector("#f_lo_moi").onsubmit = async (ev) => {
       ev.preventDefault();
       const f = ev.target;

@@ -22,6 +22,17 @@ def _khop(doc, loc):
     return all(doc.get(k) == v for k, v in loc.items())
 
 
+def _ghi_duoc(o):
+    """json.dump gặp kiểu lạ thì gọi hàm này. Ngày (pandas Timestamp, datetime, date) → chuỗi "YYYY-MM-DD";
+    số của numpy → số thường. Tầng dịch vụ phải tự lưu đúng kiểu, đây chỉ là lưới chắn: một giá trị lạ lọt vào
+    sẽ làm HỎNG MỌI LỆNH GHI về sau (MongoDB nhận datetime nên lỗi chỉ lộ ra khi chạy bằng file JSON)."""
+    if hasattr(o, "strftime"):
+        return o.strftime("%Y-%m-%d")
+    if hasattr(o, "item"):                                   # numpy int64 / float64 / bool_
+        return o.item()
+    return str(o)
+
+
 class KhoTep:
     """Lưu trong bộ nhớ; nếu có `duong_dan` thì ghi ra file JSON sau mỗi thay đổi."""
 
@@ -39,7 +50,7 @@ class KhoTep:
             os.makedirs(os.path.dirname(self.duong_dan), exist_ok=True)
             tam = self.duong_dan + ".tmp"
             with open(tam, "w", encoding="utf-8") as f:
-                json.dump(self.bang, f, ensure_ascii=False)
+                json.dump(self.bang, f, ensure_ascii=False, default=_ghi_duoc)
             os.replace(tam, self.duong_dan)
 
     def tim(self, bang, **loc):

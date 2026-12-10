@@ -74,6 +74,25 @@ def _ten(s):
     return loi._bo_dau(s)
 
 
+def _ten_long(s):
+    """Khoá tên DỄ KHỚP: bỏ dấu, bỏ phần trong ngoặc, bỏ mọi thứ không phải chữ số.
+    'Kẹo dừa Bến Tre', 'keo dua ben tre' và 'Kẹo dừa Bến Tre (gói 200g)' cùng ra 'keoduabentre'."""
+    return re.sub(r"[^0-9a-z]", "", loi._bo_dau(re.sub(r"\([^)]*\)", " ", str(s))))
+
+
+def _bang_ten_long(ds_mat_hang):
+    """{khoá dễ khớp: mặt hàng} cho cả tên đầy đủ và từng vế của tên có '/'.
+    Khoá nào trỏ tới hai mặt hàng khác nhau thì BỎ: thà báo lỗi còn hơn ghép nhầm hàng của chủ sạp này sang chủ sạp khác."""
+    bang = {}
+    for m in ds_mat_hang:
+        phan = [m["ten"]] + (re.sub(r"\([^)]*\)", " ", m["ten"]).split("/") if "/" in m["ten"] else [])
+        for x in phan:
+            k = _ten_long(x)
+            if k:
+                bang[k] = None if (k in bang and (bang[k] or {}).get("ma") != m["ma"]) else m
+    return {k: v for k, v in bang.items() if v}
+
+
 def _rong(v):
     return v is None or (isinstance(v, float) and not np.isfinite(v)) or (isinstance(v, str) and not v.strip()) or v is pd.NaT
 
@@ -233,7 +252,9 @@ class _Doc:
         self.pv, self.hn, self.loi, self.canh_bao = pv, hn, [], []
         self.ch = {_ten(c["ten"]): c for c in pv.tim("chu_hang")}
         self.ncc = {_ten(n["ten"]): n for n in pv.tim("nha_cung_cap")}
-        self.mh = {_ten(m["ten"]): m for m in pv.tim("mat_hang")}
+        ds_mh = pv.tim("mat_hang")
+        self.mh = {_ten(m["ten"]): m for m in ds_mh}
+        self.mh_gan, self.da_bao_ghep = _bang_ten_long(ds_mh), set()
         self.sheets = {}
         for ten, df in sheets.items():
             loai = _loai_sheet(ten)
@@ -374,8 +395,17 @@ def _ke_hoach_mau(pv, sheets, hn):
         k_ten = _ten(ten)
         m = d.mh.get(k_ten) or ten_moi.get(k_ten)
         if not m:
-            d.loi.append(dict(vt("mat_hang"), noi_dung=f"Mặt hàng '{ten}' chưa có trong app. Thêm một dòng ở sheet Mặt hàng."))
-            return None
+            # Sổ tay viết thiếu dấu hoặc thiếu phần trong ngoặc ('Kẹo dừa Bến Tre' ↔ 'Kẹo dừa Bến Tre (gói 200g)'):
+            # khớp bằng khoá dễ khớp, chỉ khi CHỈ MỘT mặt hàng ứng với tên đó, và báo cho người dùng thấy.
+            gan = d.mh_gan.get(_ten_long(ten))
+            if gan:
+                m, k_ten = gan, _ten(gan["ten"])
+                if ten not in d.da_bao_ghep:
+                    d.da_bao_ghep.add(ten)
+                    d.canh_bao.append(f"Tên '{ten}' trong file được hiểu là '{gan['ten']}'. Sai thì sửa tên trong file rồi chọn lại.")
+            else:
+                d.loi.append(dict(vt("mat_hang"), noi_dung=f"Mặt hàng '{ten}' chưa có trong app. Thêm một dòng ở sheet Mặt hàng."))
+                return None
         if not _rong(gt.get("chu_hang")):
             c = d.ch.get(_ten(gt["chu_hang"]))
             if not c or c["ma"] != m.get("ma_chu_hang"):

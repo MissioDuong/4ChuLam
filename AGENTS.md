@@ -141,6 +141,7 @@ stateDiagram-v2
 | Dữ liệu mẫu, tài khoản mẫu + mật khẩu demo, nâng cấp dữ liệu cũ, mã vạch mẫu, đề xuất chờ duyệt mẫu (chỉ lần chạy đầu / `--lam-lai`) | `may_chu/du_lieu_mau.py` (`DINH_DANH_DEMO`, `MAT_KHAU_DEMO`, `nang_cap`, `MA_VACH_MAU`, `vi_du_cho_duyet`) |
 | File Excel mẫu (sheet, cột), đọc file theo mẫu, bản xem trước, luật ghi (doanh số nối vào sổ, tồn kho là số đếm lại) | `may_chu/nhap_file.py` (`TEN_SHEET`, `COT`, `tao_file_mau`, `xem_truoc`, `nhap`) · giao diện `tab_tep`, `ve_xem_truoc` trong `web/js/chu_kho.js` |
 | AI sắp xếp file lộn xộn: lời dặn AI; kiểm kế hoạch; đổi số / ngày / tên, bỏ dòng, ghi từng chỗ đổi | `tro_ly_ai/sap_xep_file.py` (`LOI_DAN`, `lap_ke_hoach`) · `may_chu/nhap_file.py` (`tom_tat_file`, `kiem_ke_hoach`, `ap_ke_hoach`, `xem_ke_hoach`) · `ve_ai` trong `chu_kho.js` |
+| Khớp tên mặt hàng viết thiếu dấu / thiếu phần trong ngoặc khi nhập file | `may_chu/nhap_file.py` (`_ten_long`, `_bang_ten_long`, `tim_mh`) |
 | Mã vạch: kiểm tra, trùng mã, tra cứu; ô quét (máy quét cầm tay, camera) | `may_chu/dich_vu.py` (`chuan_ma_vach`, `_ma_vach_hop_le`, `tim_ma_vach`) · `/api/ma-vach/{mã}` · `web/js/ma_vach.js` |
 | Chủ sạp duyệt đơn: trạng thái từng dòng, gửi duyệt, trả lời, ghi thay, đặt chỉ dòng đã đồng ý | `may_chu/dich_vu.py` (`TEN_DUYET`, `tao_don_nhap`, `gui_duyet`, `quyet_dinh_dong`, `de_xuat_cho_chu_hang`, `dat_don`) · `ung_dung.py` (`/api/don-hang/gui-duyet`, `/api/don-hang/{mã}/ghi-thay`, `/api/de-xuat-dat`) · `ve_don` (`chu_kho.js`), `ve_de_xuat` (`cac_ben.js`) |
 | Yêu cầu của chủ sạp gửi kho và câu trả lời của kho (nhận đặt vào đơn nháp, không đặt, đã xử lý) | `may_chu/dich_vu.py` (`LOAI_YEU_CAU`, `ds_yeu_cau`, `nhan_yeu_cau`, `tra_loi_yeu_cau`) · `ung_dung.py` (`/api/yeu-cau-chu-hang`, `/api/yeu-cau`) · bảng `yeu_cau_chu_hang` · `ve_yeu_cau` (`chu_kho.js`) · bảng "Yêu cầu đã gửi" (`cac_ben.js`) |
@@ -200,7 +201,7 @@ stateDiagram-v2
 ## 2. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng 1.4 (ứng dụng web) hoặc 3.2 (lõi tính toán, nghiên cứu); chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **132**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **134**).
 3. **Sửa** theo quy tắc ở mục 1.5 và 4. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần (test, trợ lý AI và
    giao diện gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: `tests/test_<module>.py`.
@@ -292,8 +293,9 @@ tương đối (`from . import loi`). `tro_ly_ai/` không import `may_chu` (côn
 - `.streamlit/secrets.toml` chứa OpenAI API key thật: **không đọc ra, không in, không chép** vào code, log, tài liệu, câu
   trả lời hay commit. Code chỉ lấy key qua `tro_ly_ai.ket_noi.doc_cau_hinh()`. Test **không gọi OpenAI thật** (client giả, hoặc
   thay `ket_noi.doc_cau_hinh`).
-- Repo git riêng, nhánh làm việc `main`. Remote chính: `smartstock` = https://github.com/MissioDuong/4-ch-l-m-_-SmartStock-AI-B-nh-k-o-ch-
-  (`main` theo dõi nhánh này, `git push` đẩy lên đây). `origin` (Ai-project-inventory) và `ecccc` là repo cũ còn bản Streamlit: không đẩy lên đó.
+- Repo git riêng, nhánh làm việc `main`. Remote duy nhất: `origin` = https://github.com/MissioDuong/4ChuLam
+  (`main` theo dõi `origin/main`, `git push` đẩy lên đây). Các remote cũ `smartstock`, `ecccc` không còn trong máy;
+  trước khi push hãy xem `git remote -v` thay vì tin tên remote ghi ở đây.
 - Chỉ commit / push khi người dùng yêu cầu. Trước khi commit: chạy test; `git status` không có `secrets.toml`, `.env`,
   `du_lieu_cua_toi/`; `git grep --cached -nE "sk-[A-Za-z0-9_-]{20,}"` phải rỗng. Máy này có hook `.git/hooks/pre-commit`
   tự chặn commit chứa key hoặc file bí mật (hook không nằm trong repo, máy khác cần tự cài).

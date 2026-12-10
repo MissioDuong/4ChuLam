@@ -51,6 +51,12 @@ def chuoi_ngay(d):
     return pd.Timestamp(d).strftime("%Y-%m-%d")
 
 
+def chuoi_ngay_hoac_none(d):
+    """Ngày để LƯU: None / NaT giữ nguyên None, còn lại thành chuỗi "YYYY-MM-DD".
+    Lưu thẳng pd.Timestamp sẽ hỏng khi kho dữ liệu là file JSON (MongoDB thì nhận, nên lỗi chỉ lộ ra trên Spaces)."""
+    return None if d is None or pd.isna(d) else chuoi_ngay(d)
+
+
 def doc_ngay(s, ten="Ngày"):
     try:
         return pd.Timestamp(str(s)).normalize()
@@ -709,7 +715,7 @@ def tao_don_nhap(pv, hn, cua_kho=()):
                                                          "don_gia": r["gia_von"], "ma_chu_hang": ch, "ten_chu_hang": r["ten_chu_hang"],
                                                          "duyet": "kho" if ch in cua_kho else "chua_gui",
                                                          "lan_truoc_khong_dat": lan_khong_dat(ds_mh.get(r["ma"]), hn),
-                                                         "dat_muon_nhat": r["ngay_dat_muon_nhat"], "ly_do": r["cau_ly_do"]})
+                                                         "dat_muon_nhat": chuoi_ngay_hoac_none(r["ngay_dat_muon_nhat"]), "ly_do": r["cau_ly_do"]})
     for ma_ncc, x in giu.values():
         theo_ncc.setdefault(ma_ncc, []).append(x)
     pv.xoa("don_hang", trang_thai="nhap")
@@ -735,7 +741,7 @@ def them_vao_don_nhap(pv, ma, hn, cua_kho=()):
     dong = {"ma_mat_hang": ma, "ten": mh["ten"], "don_vi": mh["don_vi"], "so_luong": r["so_luong_dat"], "so_luong_de_xuat": r["so_luong_dat"],
             "don_gia": mh["gia_von"], "ma_chu_hang": ch, "ten_chu_hang": r["ten_chu_hang"], "duyet": "kho" if ch in cua_kho else "chua_gui",
             "lan_truoc_khong_dat": lan_khong_dat(mh, hn),
-            "dat_muon_nhat": r["ngay_dat_muon_nhat"], "ly_do": r["cau_ly_do"]}
+            "dat_muon_nhat": chuoi_ngay_hoac_none(r["ngay_dat_muon_nhat"]), "ly_do": r["cau_ly_do"]}
     don = pv.tim_mot("don_hang", trang_thai="nhap", ma_ncc=mh["ma_ncc"])
     if don:
         pv.sua("don_hang", {"ma": don["ma"]}, {"dong": don["dong"] + [dong]})

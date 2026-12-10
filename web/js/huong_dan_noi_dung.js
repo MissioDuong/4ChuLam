@@ -34,7 +34,7 @@ export const HUONG_DAN = {
       { ma: "ton-kho", ten: "Tồn kho theo lô, đếm lại kho", ngan: "Khi hàng về ngoài đơn, khi kiểm kho", man_hinh: [], mo: "nhap",
         muc_dich: "Sổ tồn kho ghi từng lô kèm hạn dùng, để biết hàng nào sắp hết hạn và bán lô cũ trước.",
         buoc: ["Mở <b>Nhập liệu › Tồn kho theo lô</b>. Thêm lô: chọn mặt hàng (hoặc quét mã), số lượng, hạn sử dụng.",
-          "Đếm lại thấy khác sổ: sửa số lô rồi bấm <b>Lưu số đếm lại</b>. Lô hỏng, quá hạn thì nhập 0 để loại.",
+          "Đếm lại thấy khác sổ: sửa số lô rồi bấm <b>Lưu</b>. Lô hỏng, quá hạn thì nhập 0 — nút đổi thành <b>Loại bỏ lô</b>, hỏi lại một lần rồi xoá hẳn lô (không lấy lại được; nhật ký vẫn ghi và chủ sạp được báo).",
           "Trên mặt hàng có cảnh báo, nút <b>Đếm lại tồn kho</b> mở thẳng bảng lô của mặt hàng đó."],
         luu_y: "Hàng nhận từ đơn ở màn hình Đơn hàng được tự thêm thành lô, không cần nhập lại." },
       { ma: "tinh-trang-kho", ten: "Tình trạng kho", ngan: "Nhìn mỗi sáng", man_hinh: ["kho"], mo: "kho",
