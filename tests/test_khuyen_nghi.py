@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tinh_toan import du_bao_ai, nganh
+from tinh_toan import du_bao_ai, loi, nganh
 from tinh_toan import khuyen_nghi as kn
 
 from conftest import chuoi_co_tet
@@ -19,6 +19,20 @@ def test_z_dung_va_ss_khong_giam_khi_csl_tang():
     ss = [w["ss"] for w in kn.what_if(D, V, TP)]
     assert ss == sorted(ss) and ss[0] < ss[-1]
     assert [w["chi_phi_giu_ss_nam"] for w in kn.what_if(D, V, TP)] == sorted(w["chi_phi_giu_ss_nam"] for w in kn.what_if(D, V, TP))
+
+
+def test_hai_cach_tinh_rop_co_y_khac_nhau():
+    """KHOÁ CHỦ Ý: app web dùng ROP hỗn hợp (khuyen_nghi.chinh_sach), phần nghiên cứu giữ xấp xỉ chuẩn
+    (loi.chinh_sach) vì kết quả trong nghien_cuu/output/ tính từ nó. Gộp hai hàm làm một sẽ làm lệch kết quả
+    đã công bố, nên test này cố tình đòi hai hàm KHÁC nhau ở ROP và GIỐNG nhau ở Q*."""
+    a, b = kn.chinh_sach(D, V, TP, 20), loi.chinh_sach(D, V, TP, 20)
+    assert not np.allclose(a["rop"], b["rop"])
+    assert np.array_equal(a["q"], b["q"]) and a["L"] == b["L"]        # Q* dùng chung loi.q_theo_ngay
+    # Hai cách lệch nhau theo HAI CHIỀU: ở đuôi (99 %) ROP hỗn hợp CAO hơn (chỗ xấp xỉ chuẩn hụt mức phục vụ),
+    # ở 95 % lại THẤP hơn (xấp xỉ chuẩn giữ thừa vì tính đủ nhu cầu cả L ngày thay vì phần hụt + L−1 ngày).
+    cao = dict(TP, muc_phuc_vu=0.99)
+    assert kn.chinh_sach(D, V, cao, 5)["rop"][0] > loi.chinh_sach(D, V, cao, 5)["rop"][0]
+    assert kn.chinh_sach(D, V, TP, 5)["rop"][0] < loi.chinh_sach(D, V, TP, 5)["rop"][0]
 
 
 def test_phan_bo_lead_time_la_so_ngay_nguyen():

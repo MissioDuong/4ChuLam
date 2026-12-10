@@ -28,7 +28,7 @@ import pandas as pd
 from . import loi
 from . import nhieu_mat_hang as nm
 
-ALPHA_MAC_DINH = 0.6           # hệ số hạn dùng: không nhập quá lượng bán được trong 60 % hạn dùng
+ALPHA_MAC_DINH = loi.ALPHA_HAN_DUNG    # hệ số hạn dùng: không nhập quá lượng bán được trong 60 % hạn dùng
 ALPHA_KHOANG = (0.5, 0.85)
 CSL_WHAT_IF = (0.90, 0.95, 0.99)
 LAN_GIAO_TOI_THIEU = 5         # dưới chừng này lần giao thì chưa tin độ lệch lead time đo được
@@ -115,14 +115,14 @@ def an_toan(d_hat, var, tp, csl=None):
 
 
 def chinh_sach(d_hat, var, tp, so_ngay):
-    """SS, ROP, Q* theo từng ngày cho giả lập: Q* như loi.chinh_sach, ROP theo cùng công thức với an_toan.
+    """SS, ROP, Q* theo từng ngày cho giả lập: ROP theo cùng công thức với an_toan, Q* dùng chung loi.q_theo_ngay.
     loi.chinh_sach (xấp xỉ chuẩn) giữ nguyên cho mô phỏng cửa hàng của pipeline để không đổi kết quả đã công bố."""
-    cs = loi.chinh_sach(d_hat, var, tp, so_ngay)
     pb = phan_bo_lead_time(tp["lead_time_ngay"], tp["do_lech_lead_time"])
+    ss, rop = np.zeros(so_ngay), np.zeros(so_ngay)
     for j in range(so_ngay):
         r, mu, _ = nguong_dat(d_hat, var, j, pb, tp["muc_phuc_vu"])
-        cs["rop"][j], cs["ss"][j] = r, r - mu
-    return cs
+        rop[j], ss[j] = r, r - mu
+    return {"ss": ss, "rop": rop, "q": loi.q_theo_ngay(d_hat, tp, so_ngay), "L": _L(tp)}
 
 
 def what_if(d_hat, var, tp, cac_csl=CSL_WHAT_IF):

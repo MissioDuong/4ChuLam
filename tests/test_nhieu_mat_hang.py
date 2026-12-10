@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Kiểm thử mô hình nhiều mặt hàng: hạn dùng, tồn khả dụng, nhập gộp, mô phỏng."""
 import numpy as np
+import pandas as pd
 import pytest
 
 from tinh_toan import nhieu_mat_hang as nm
@@ -33,6 +34,22 @@ def test_hang_han_dung_dai_khong_loi_du_bao(bo_thu):
     kh = nm.ke_hoach(bh, mh, ng, kz, 120)                      # có bánh quy hạn 365 ngày
     for v in kh["mat_hang"].values():
         assert len(v["rop"]) == 120 and np.isfinite(v["rop"]).all()
+
+
+def test_ke_hoach_dung_cach_tinh_rop_duoc_truyen():
+    """ke_hoach phải gọi hàm tinh_rop được truyền vào: đó là chỗ nối để so sánh ROP xấp xỉ chuẩn (mặc định,
+    dùng cho nghien_cuu/output/) với ROP hỗn hợp của app web, mà không phải sửa lõi."""
+    bh = pd.DataFrame({"Bánh thử (gói)": np.full(150, 8.0)}, index=pd.date_range("2024-01-01", periods=150))
+    mh = nm.mat_hang_mac_dinh(list(bh.columns))
+    goi = []
+
+    def gia_lap(d_hat, var, tp, so_ngay):
+        goi.append(so_ngay)
+        return {"ss": np.zeros(so_ngay), "rop": np.full(so_ngay, 123.0), "q": np.ones(so_ngay), "L": 1}
+
+    kh = nm.ke_hoach(bh, mh, nm.nguon_mac_dinh(mh["nguon_hang"]), nm.khu_mac_dinh(), 30, tinh_rop=gia_lap)
+    assert goi == [30]
+    assert all((v["rop"] == 123.0).all() for v in kh["mat_hang"].values())
 
 
 @pytest.mark.parametrize("cs", list("ABCD"))

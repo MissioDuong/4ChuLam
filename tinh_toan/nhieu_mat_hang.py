@@ -175,8 +175,15 @@ def du_bao_tat_ca(ban_hang, so_ngay, xu_huong=False, uoc_luong=None):
     return {m: loi.du_bao_nhu_cau(ban_hang[m], so_ngay + DU_BAO_THEM, xu_huong, uoc_luong.get(m)) for m in ban_hang.columns}
 
 
-def ke_hoach(ban_hang, mh, nguon, khu, so_ngay, du_bao=None, xu_huong=False, uoc_luong=None):
+def ke_hoach(ban_hang, mh, nguon, khu, so_ngay, du_bao=None, xu_huong=False, uoc_luong=None, tinh_rop=None):
+    """Dự báo + chính sách (SS, ROP, Q*) từng ngày cho mọi mặt hàng, dùng cho mo_phong_cua_hang.
+
+    tinh_rop: hàm (d_hat, var, tp, so_ngay) -> {"ss", "rop", "q", "L"}; mặc định loi.chinh_sach.
+    Mặc định này là CỐ Ý: mọi số trong nghien_cuu/output/ và bảng mục 5 của tai_lieu/DU_AN.md tính từ xấp xỉ chuẩn
+    của loi.chinh_sach. Truyền khuyen_nghi.chinh_sach vào đây để so sánh với ROP hỗn hợp mà app web đang dùng,
+    nhưng khi đó phải ghi ra thư mục khác (pipeline --out) và cập nhật tài liệu, đừng đè nghien_cuu/output/."""
     du_bao = du_bao or du_bao_tat_ca(ban_hang, so_ngay, xu_huong, uoc_luong)
+    tinh_rop = tinh_rop or loi.chinh_sach
     info = chuan_bi(mh, nguon, khu)
     kq = {}
     for m in mh["mat_hang"]:
@@ -185,7 +192,7 @@ def ke_hoach(ban_hang, mh, nguon, khu, so_ngay, du_bao=None, xu_huong=False, uoc
         can = so_ngay + max(loi.can_them_ngay(_tp(r)), int(r["L"]) + CHU_KY_TOI_DA + 2, int(r["han_dung_thuc"]) + 2)
         if len(db["d_hat"]) < can:                       # hàng hạn dùng dài cần dự báo xa hơn
             db = loi.du_bao_nhu_cau(ban_hang[m], can, xu_huong, (uoc_luong or {}).get(m))
-        cs = loi.chinh_sach(db["d_hat"], db["var"], _tp(r), so_ngay)
+        cs = tinh_rop(db["d_hat"], db["var"], _tp(r), so_ngay)
         y = ban_hang[m].values.astype(float)
         co = np.isfinite(y)
         # chưa có lịch sử bán (cửa hàng mới, chỉ có ước lượng) thì hai chính sách đối chứng dùng mức dự báo
@@ -312,7 +319,7 @@ def dat_hang_gop(kh, ds, t, vi_the, dung_khu, von_con, bat_buoc_di=False):
         return {}, None
     L = int(info.loc[ds[0], "L"])
     T, k = chu_ky_chung(kh, ds, t, tra_k=True)
-    phu = {i: max(1, min(k[i] * T, CHU_KY_TOI_DA, int(0.6 * info.loc[i, "han_con_khi_nhan"]) - L)) for i in ds}
+    phu = {i: max(1, min(k[i] * T, CHU_KY_TOI_DA, int(loi.ALPHA_HAN_DUNG * info.loc[i, "han_con_khi_nhan"]) - L)) for i in ds}
     co_the = [i for i in ds if vi_the[i] <= mh[i]["rop"][t] + _nc(mh[i], t, L, L + math.ceil(HE_SO_CAN_ORDER * T))]
 
     def sl(i, tau):

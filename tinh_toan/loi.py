@@ -41,6 +41,9 @@ TRUNG_THU = pd.to_datetime(["2018-09-24", "2019-09-13", "2020-10-01", "2021-09-2
                             "2024-09-17", "2025-10-06", "2026-09-25", "2027-09-15", "2028-10-03", "2029-09-22",
                             "2030-09-12"])
 NGAY_DAU, NGAY_CUOI = pd.Timestamp("2018-01-01"), pd.Timestamp("2030-12-31")
+# Trần hạn dùng: không nhập quá lượng bán được trong ALPHA_HAN_DUNG x hạn dùng (khuyen_nghi.luong_dat cho
+# người dùng đổi trong ALPHA_KHOANG). Giữ một hằng duy nhất để app và phần nghiên cứu không lệch nhau.
+ALPHA_HAN_DUNG = 0.6
 
 
 # ----------------------------------------------------------------------------
@@ -385,27 +388,41 @@ def kiem_dinh_theo_mua(y, so_ngay=90, xu_huong=False, lich_su_toi_thieu=180):
 def can_them_ngay(tp):
     """Số ngày dự báo cần thêm sau khung kế hoạch để tính được ROP và trần hạn dùng."""
     L = max(1, int(round(tp["lead_time_ngay"])))
-    return max(L + 1, 31, int(0.6 * tp["han_dung_ngay"]) + 1) + 1
+    return max(L + 1, 31, int(ALPHA_HAN_DUNG * tp["han_dung_ngay"]) + 1) + 1
+
+
+def q_theo_ngay(d_hat, tp, so_ngay):
+    """Lượng nhập Q* cho từng ngày j trong [0, so_ngay): EOQ động (nhu cầu 30 ngày tới quy năm), chặn bởi trần
+    hạn dùng. Tách riêng để hai cách tính ROP (chinh_sach dưới đây và khuyen_nghi.chinh_sach) dùng chung một Q*."""
+    H = float(tp["ty_le_giu_hang_nam"]) * float(tp["gia_von"])
+    S = float(tp["chi_phi_dat_hang"])
+    ngay_tran = max(3, int(ALPHA_HAN_DUNG * tp["han_dung_ngay"]))
+    cs = np.r_[0.0, np.cumsum(d_hat)]
+    q = np.zeros(so_ngay)
+    for j in range(so_ngay):
+        D = 365.0 * (cs[j + 31] - cs[j + 1]) / 30.0                 # nhu cầu năm quy đổi
+        tran = cs[j + ngay_tran + 1] - cs[j + 1]                    # không nhập quá ALPHA_HAN_DUNG hạn dùng
+        q[j] = max(1, math.ceil(min(math.sqrt(2.0 * D * S / H), tran)))
+    return q
 
 
 def chinh_sach(d_hat, var, tp, so_ngay):
-    """Với mỗi ngày j trong [0, so_ngay): tồn kho an toàn, ROP và lượng nhập Q*."""
+    """Với mỗi ngày j trong [0, so_ngay): tồn kho an toàn, ROP và lượng nhập Q*.
+
+    ROP ở đây dùng XẤP XỈ CHUẨN cho lead time: SS = z·sqrt(ΣVar + (μ/L)²·σ_LT²). Cách này hụt mức phục vụ ở đuôi
+    (lý do và số đo: khuyen_nghi.nguong_dat, tai_lieu/DU_AN.md mục "V1.2 web, sửa mức yên tâm 99 %"), nhưng được
+    GIỮ NGUYÊN CÓ CHỦ Ý: mọi số trong nghien_cuu/output/ và bảng mục 5 của tai_lieu/DU_AN.md tính từ nó.
+    Đừng gộp hàm này với khuyen_nghi.chinh_sach. Muốn so sánh hai cách thì truyền hàm kia vào
+    nhieu_mat_hang.ke_hoach(tinh_rop=...) rồi ghi ra thư mục khác, kèm cập nhật tài liệu."""
     L = max(1, int(round(tp["lead_time_ngay"])))
     z, var_L = NormalDist().inv_cdf(float(tp["muc_phuc_vu"])), float(tp["do_lech_lead_time"]) ** 2
-    H = float(tp["ty_le_giu_hang_nam"]) * float(tp["gia_von"])
-    S = float(tp["chi_phi_dat_hang"])
-    ngay_tran = max(3, int(0.6 * tp["han_dung_ngay"]))
     cs, cv = np.r_[0.0, np.cumsum(d_hat)], np.r_[0.0, np.cumsum(var)]
-    ss, rop, q = np.zeros(so_ngay), np.zeros(so_ngay), np.zeros(so_ngay)
+    ss, rop = np.zeros(so_ngay), np.zeros(so_ngay)
     for j in range(so_ngay):
         mu = cs[j + L + 1] - cs[j + 1]                              # nhu cầu dự báo trong lead time
         ss[j] = z * math.sqrt(cv[j + L + 1] - cv[j + 1] + (mu / L) ** 2 * var_L)
         rop[j] = mu + ss[j]
-        D = 365.0 * (cs[j + 31] - cs[j + 1]) / 30.0                 # nhu cầu năm quy đổi
-        q_eoq = math.sqrt(2.0 * D * S / H)
-        tran = cs[j + ngay_tran + 1] - cs[j + 1]                    # không nhập quá 60% hạn dùng
-        q[j] = max(1, math.ceil(min(q_eoq, tran)))
-    return {"ss": ss, "rop": rop, "q": q, "L": L}
+    return {"ss": ss, "rop": rop, "q": q_theo_ngay(d_hat, tp, so_ngay), "L": L}
 
 
 def chinh_sach_eoq_tinh(y, tp):
