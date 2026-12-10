@@ -142,6 +142,7 @@ stateDiagram-v2
 | File Excel mẫu (sheet, cột), đọc file theo mẫu, bản xem trước, luật ghi (doanh số nối vào sổ, tồn kho là số đếm lại) | `may_chu/nhap_file.py` (`TEN_SHEET`, `COT`, `tao_file_mau`, `xem_truoc`, `nhap`) · giao diện `tab_tep`, `ve_xem_truoc` trong `web/js/chu_kho.js` |
 | AI sắp xếp file lộn xộn: lời dặn AI; kiểm kế hoạch; đổi số / ngày / tên, bỏ dòng, ghi từng chỗ đổi | `tro_ly_ai/sap_xep_file.py` (`LOI_DAN`, `lap_ke_hoach`) · `may_chu/nhap_file.py` (`tom_tat_file`, `kiem_ke_hoach`, `ap_ke_hoach`, `xem_ke_hoach`) · `ve_ai` trong `chu_kho.js` |
 | Khớp tên mặt hàng viết thiếu dấu / thiếu phần trong ngoặc khi nhập file | `may_chu/nhap_file.py` (`_ten_long`, `_bang_ten_long`, `tim_mh`) |
+| Người dùng tự chỉ "tên lạ trong file là mặt hàng nào" ở bản xem trước | `nhap_file` (`_Doc.ghep_tay`, `ten_la`, `mat_hang_chon`) · `ung_dung._ghep_ten` · `web/js/chu_kho.js` (`o_ghep_ten`) |
 | Mã vạch: kiểm tra, trùng mã, tra cứu; ô quét (máy quét cầm tay, camera) | `may_chu/dich_vu.py` (`chuan_ma_vach`, `_ma_vach_hop_le`, `tim_ma_vach`) · `/api/ma-vach/{mã}` · `web/js/ma_vach.js` |
 | Chủ sạp duyệt đơn: trạng thái từng dòng, gửi duyệt, trả lời, ghi thay, đặt chỉ dòng đã đồng ý | `may_chu/dich_vu.py` (`TEN_DUYET`, `tao_don_nhap`, `gui_duyet`, `quyet_dinh_dong`, `de_xuat_cho_chu_hang`, `dat_don`) · `ung_dung.py` (`/api/don-hang/gui-duyet`, `/api/don-hang/{mã}/ghi-thay`, `/api/de-xuat-dat`) · `ve_don` (`chu_kho.js`), `ve_de_xuat` (`cac_ben.js`) |
 | Yêu cầu của chủ sạp gửi kho và câu trả lời của kho (nhận đặt vào đơn nháp, không đặt, đã xử lý) | `may_chu/dich_vu.py` (`LOAI_YEU_CAU`, `ds_yeu_cau`, `nhan_yeu_cau`, `tra_loi_yeu_cau`) · `ung_dung.py` (`/api/yeu-cau-chu-hang`, `/api/yeu-cau`) · bảng `yeu_cau_chu_hang` · `ve_yeu_cau` (`chu_kho.js`) · bảng "Yêu cầu đã gửi" (`cac_ben.js`) |
@@ -201,7 +202,7 @@ stateDiagram-v2
 ## 2. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng 1.4 (ứng dụng web) hoặc 3.2 (lõi tính toán, nghiên cứu); chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **134**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **135**).
 3. **Sửa** theo quy tắc ở mục 1.5 và 4. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần (test, trợ lý AI và
    giao diện gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: `tests/test_<module>.py`.

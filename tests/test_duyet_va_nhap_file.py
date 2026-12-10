@@ -109,10 +109,10 @@ def test_dong_chua_duyet_o_lai_dong_khong_dat_bi_bo_va_kho_ghi_thay(c):
     assert r.status_code == 400                                                            # dòng duy nhất bị từ chối: không có gì để đặt
 
 
-def _gui_file(c, h, duong, wb, ten="mau.xlsx"):
+def _gui_file(c, h, duong, wb, ten="mau.xlsx", **them):
     f = io.BytesIO()
     wb.save(f)
-    return c.post(duong, headers=h, json={"ten_file": ten, "noi_dung_b64": base64.b64encode(f.getvalue()).decode()})
+    return c.post(duong, headers=h, json={"ten_file": ten, "noi_dung_b64": base64.b64encode(f.getvalue()).decode(), **them})
 
 
 def test_file_mau_nhieu_sheet_xem_truoc_roi_moi_nhap(c):
@@ -360,13 +360,15 @@ def test_ten_mat_hang_viet_thieu_dau_hoac_thieu_phan_trong_ngoac_van_khop(c):
     lan = vao(c, "lan@smartstock.demo")
     wb = load_workbook(io.BytesIO(c.get("/api/nhap-file/mau", headers=lan).content))
     ds = wb["Doanh số"]
-    for i, (ten, sl) in enumerate([("Keo dua Ben Tre", 5), ("mứt tết", 3), ("Banh trung thu", 2), ("keo lac", 4)], start=2):
+    for i, (ten, sl) in enumerate([("Keo dua Ben Tre", 5), ("mứt tết", 3), ("Banh trung thu", 2),
+                                   ("Kẹo lạc/mè xửng", 4), ("Bánh gạo", 6)], start=2):
         ds[f"A{i}"], ds[f"C{i}"], ds[f"D{i}"] = "23/11/2026", ten, sl
     x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()
     assert x["co_the_nhap"], x["loi"][:3]
     hieu = {c_.split("'")[1]: c_.split("'")[3] for c_ in x["canh_bao"] if "được hiểu là" in c_}
     assert hieu == {"Keo dua Ben Tre": "Kẹo dừa Bến Tre (gói 200g)", "mứt tết": "Mứt Tết (hộp)",
-                    "Banh trung thu": "Bánh trung thu (cái)", "keo lac": "Kẹo lạc / kẹo mè xửng"}, hieu
+                    "Banh trung thu": "Bánh trung thu (cái)", "Kẹo lạc/mè xửng": "Kẹo lạc / kẹo mè xửng",
+                    "Bánh gạo": "Bánh quy / bánh gạo (gói)"}, hieu      # khớp cả khi chỉ trùng MỘT vế của tên có "/"
     assert {b["ten"] for b in x["doanh_so"]} == set(hieu.values())
 
     ds["C2"] = "banh TT"                                           # viết tắt: KHÔNG được đoán bừa
@@ -376,3 +378,32 @@ def test_ten_mat_hang_viet_thieu_dau_hoac_thieu_phan_trong_ngoac_van_khop(c):
     # Hai mặt hàng cùng rút về một khoá thì bỏ khoá đó: thà báo lỗi còn hơn ghi nhầm sang hàng của chủ sạp khác
     bang = nf._bang_ten_long([{"ma": "a", "ten": "Kẹo dừa (gói)"}, {"ma": "b", "ten": "Kẹo dừa (hộp)"}])
     assert nf._ten_long("Kẹo dừa") not in bang
+
+
+def test_nguoi_dung_tu_chi_ten_viet_tat_la_mat_hang_nao(c):
+    """Viết tắt ('banh TT') thì app KHÔNG đoán. Nó liệt kê tên lạ kèm số dòng để người dùng tự chọn mặt hàng ở bản xem trước;
+    lựa chọn đó đi kèm cả lúc nhập và được ghi vào nhật ký (AI không dính gì ở đây)."""
+    lan = vao(c, "lan@smartstock.demo")
+    wb = load_workbook(io.BytesIO(c.get("/api/nhap-file/mau", headers=lan).content))
+    ds = wb["Doanh số"]
+    for i, ngay in enumerate(["21/11/2026", "22/11/2026", "23/11/2026"], start=2):
+        ds[f"A{i}"], ds[f"C{i}"], ds[f"D{i}"] = ngay, "banh TT", 4 + i
+
+    x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()
+    assert not x["co_the_nhap"] and x["ten_la"] == [{"ten": "banh TT", "so_dong": 3}]
+    assert "Bánh trung thu (cái)" in x["mat_hang_chon"]
+
+    gan = {"ghep_ten": {"banh TT": "Bánh trung thu (cái)"}}
+    x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb, **gan).json()
+    assert x["co_the_nhap"] and x["ten_la"] == []
+    assert [b["ten"] for b in x["doanh_so"]] == ["Bánh trung thu (cái)"] and x["doanh_so"][0]["so_ngay"] == 3
+
+    assert _gui_file(c, lan, "/api/nhap-file/nhap", wb).status_code == 400          # không chỉ thì vẫn chặn
+    kq = _gui_file(c, lan, "/api/nhap-file/nhap", wb, **gan).json()
+    assert kq["mat_hang_cap_nhat"] == ["Bánh trung thu (cái)"] and kq["so_ngay"] == 3
+    nk = c.get(f"/api/lich-su?tu={HN}", headers=lan).json()["dong"]
+    assert any("'banh TT' là Bánh trung thu (cái)" in x_["mo_ta"] for x_ in nk), [x_["mo_ta"] for x_ in nk[:3]]
+
+    # Tên không có trong danh mục thì bỏ qua, không tạo mặt hàng ma
+    x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb, ghep_ten={"banh TT": "Hàng không có thật"}).json()
+    assert x["ten_la"] == [{"ten": "banh TT", "so_dong": 3}]

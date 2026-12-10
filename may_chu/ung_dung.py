@@ -583,6 +583,12 @@ def tai_len(d: dict = Body(...), tk=Depends(ghi("nhap_lieu"))):
 TEP_TOI_DA_MB = 10                                                  # file Excel / CSV sổ kho thường dưới 1 MB
 
 
+def _ghep_ten(d):
+    """{tên viết trong file: tên mặt hàng trong app} người dùng tự chỉ ở bản xem trước. Chỉ nhận chuỗi, tối đa 200 cặp."""
+    g = d.get("ghep_ten")
+    return {str(k)[:200]: str(v)[:200] for k, v in list(g.items())[:200] if v} if isinstance(g, dict) else {}
+
+
 def _tep_tai_len(d):
     if len(d.get("noi_dung_b64") or "") > TEP_TOI_DA_MB * 1024 * 1024 * 4 // 3 + 4:
         raise dv.LoiNhap(f"File lớn hơn {TEP_TOI_DA_MB} MB. Hãy bỏ các sheet không cần, hoặc chia nhỏ theo tháng.")
@@ -606,14 +612,17 @@ def file_mau(tk=Depends(CHU_KHO)):
 @app.post("/api/nhap-file/xem-truoc")
 def xem_truoc_file(d: dict = Body(...), tk=Depends(CHU_KHO)):
     ten, du_lieu = _tep_tai_len(d)
-    return dv.sach(nf.xem_truoc(pv(tk), ten, du_lieu, dv.hom_nay()))
+    return dv.sach(nf.xem_truoc(pv(tk), ten, du_lieu, dv.hom_nay(), _ghep_ten(d)))
 
 
 @app.post("/api/nhap-file/nhap")
 def nhap_file(d: dict = Body(...), tk=Depends(ghi("nhap_lieu"))):
     ten, du_lieu = _tep_tai_len(d)
     p, hn = pv(tk), dv.hom_nay()
-    kq = dv.sach(nf.nhap(p, ten, du_lieu, hn, kiem_them=lambda m: gdv.kiem_them_mat_hang(p, khach_cua(tk), hn, m)))
+    gt = _ghep_ten(d)
+    kq = dv.sach(nf.nhap(p, ten, du_lieu, hn, kiem_them=lambda m: gdv.kiem_them_mat_hang(p, khach_cua(tk), hn, m), ghep_ten=gt))
+    if gt:                                                           # người dùng tự chỉ tên nào là hàng nào: phải thấy trong nhật ký
+        _nk(tk, "tai_file", "Khi nhập file, " + tk["ten"] + " chỉ rõ: " + " · ".join(f"'{k}' là {v}" for k, v in gt.items())[:400])
     _nk(tk, "tai_file", f"Nhập file {ten[:80]}: {len(kq.get('mat_hang_moi') or [])} mặt hàng mới, {kq.get('so_mat_hang_sua', 0)} mặt hàng sửa, "
         f"{kq.get('so_ngay', 0)} ngày số bán, {kq.get('so_lo', 0)} lô", chi_tiet={k: v for k, v in kq.items() if isinstance(v, (int, float, str))})
     return kq

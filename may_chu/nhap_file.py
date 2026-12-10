@@ -80,17 +80,28 @@ def _ten_long(s):
     return re.sub(r"[^0-9a-z]", "", loi._bo_dau(re.sub(r"\([^)]*\)", " ", str(s))))
 
 
+def _khoa_long(ten):
+    """Các khoá dễ khớp của MỘT tên: cả tên, và từng vế nếu tên có '/'.
+    'Kẹo lạc/mè xửng' → ['keolacmexung', 'keolac', 'mexung']."""
+    t = re.sub(r"\([^)]*\)", " ", str(ten))
+    ra = [_ten_long(t)] + ([_ten_long(x) for x in t.split("/")] if "/" in t else [])
+    return [k for k in dict.fromkeys(ra) if k]
+
+
 def _bang_ten_long(ds_mat_hang):
     """{khoá dễ khớp: mặt hàng} cho cả tên đầy đủ và từng vế của tên có '/'.
     Khoá nào trỏ tới hai mặt hàng khác nhau thì BỎ: thà báo lỗi còn hơn ghép nhầm hàng của chủ sạp này sang chủ sạp khác."""
     bang = {}
     for m in ds_mat_hang:
-        phan = [m["ten"]] + (re.sub(r"\([^)]*\)", " ", m["ten"]).split("/") if "/" in m["ten"] else [])
-        for x in phan:
-            k = _ten_long(x)
-            if k:
-                bang[k] = None if (k in bang and (bang[k] or {}).get("ma") != m["ma"]) else m
+        for k in _khoa_long(m["ten"]):
+            bang[k] = None if (k in bang and (bang[k] or {}).get("ma") != m["ma"]) else m
     return {k: v for k, v in bang.items() if v}
+
+
+def _tim_ten_gan(ten, bang):
+    """Mặt hàng ứng với tên viết trong file, qua bảng khoá dễ khớp. Hai mặt hàng cùng ứng → None (không đoán bừa)."""
+    thay = {m["ma"]: m for m in (bang.get(k) for k in _khoa_long(ten)) if m}
+    return next(iter(thay.values())) if len(thay) == 1 else None
 
 
 def _rong(v):
@@ -248,13 +259,16 @@ def _ngay_o(v):
 class _Doc:
     """Đọc các sheet theo mẫu thành danh sách dòng đã kiểm tra, kèm lỗi có vị trí."""
 
-    def __init__(self, pv, sheets, hn):
+    def __init__(self, pv, sheets, hn, ghep_ten=None):
         self.pv, self.hn, self.loi, self.canh_bao = pv, hn, [], []
+        self.ten_la = {}                                           # tên trong file không ra mặt hàng nào: {tên: số dòng}
         self.ch = {_ten(c["ten"]): c for c in pv.tim("chu_hang")}
         self.ncc = {_ten(n["ten"]): n for n in pv.tim("nha_cung_cap")}
         ds_mh = pv.tim("mat_hang")
         self.mh = {_ten(m["ten"]): m for m in ds_mh}
         self.mh_gan, self.da_bao_ghep = _bang_ten_long(ds_mh), set()
+        # Người dùng tự chỉ "tên này là mặt hàng nào" ở bản xem trước (viết tắt, tên riêng của sạp): {tên trong file: mặt hàng}
+        self.ghep_tay = {_ten(k): self.mh[_ten(v)] for k, v in (ghep_ten or {}).items() if _ten(v) in self.mh}
         self.sheets = {}
         for ten, df in sheets.items():
             loai = _loai_sheet(ten)
@@ -306,8 +320,8 @@ def _gia_tri_hien(k, v, d):
 
 
 # ----------------------------------------------------------------------------- lập kế hoạch (xem trước)
-def _ke_hoach_mau(pv, sheets, hn):
-    d = _Doc(pv, sheets, hn)
+def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
+    d = _Doc(pv, sheets, hn, ghep_ten)
     d.ch_ma = {c["ma"]: c["ten"] for c in d.ch.values()}
     d.ncc_ma = {n["ma"]: n["ten"] for n in d.ncc.values()}
     mh_moi, mh_sua, ghi_mh = [], [], []
@@ -397,14 +411,16 @@ def _ke_hoach_mau(pv, sheets, hn):
         if not m:
             # Sổ tay viết thiếu dấu hoặc thiếu phần trong ngoặc ('Kẹo dừa Bến Tre' ↔ 'Kẹo dừa Bến Tre (gói 200g)'):
             # khớp bằng khoá dễ khớp, chỉ khi CHỈ MỘT mặt hàng ứng với tên đó, và báo cho người dùng thấy.
-            gan = d.mh_gan.get(_ten_long(ten))
+            gan = d.ghep_tay.get(k_ten) or _tim_ten_gan(ten, d.mh_gan)
             if gan:
                 m, k_ten = gan, _ten(gan["ten"])
                 if ten not in d.da_bao_ghep:
                     d.da_bao_ghep.add(ten)
                     d.canh_bao.append(f"Tên '{ten}' trong file được hiểu là '{gan['ten']}'. Sai thì sửa tên trong file rồi chọn lại.")
             else:
-                d.loi.append(dict(vt("mat_hang"), noi_dung=f"Mặt hàng '{ten}' chưa có trong app. Thêm một dòng ở sheet Mặt hàng."))
+                d.ten_la[ten] = d.ten_la.get(ten, 0) + 1
+                d.loi.append(dict(vt("mat_hang"), noi_dung=f"Mặt hàng '{ten}' chưa có trong app. Chọn ở bảng dưới xem đây là hàng nào, "
+                                                           f"hoặc thêm một dòng ở sheet Mặt hàng."))
                 return None
         if not _rong(gt.get("chu_hang")):
             c = d.ch.get(_ten(gt["chu_hang"]))
@@ -481,7 +497,10 @@ def _ke_hoach_mau(pv, sheets, hn):
                       "Tồn kho nào và các dòng Mặt hàng giữ nguyên." if co_dong else
                       "File không có dòng dữ liệu nào ở các sheet Doanh số, Mặt hàng, Tồn kho."})
     xem = {"dang": "mau", "loi": d.loi, "canh_bao": d.canh_bao, "mat_hang_moi": mh_moi, "mat_hang_sua": mh_sua,
-           "doanh_so": tom_ban, "ton_kho": tom_ton}
+           "doanh_so": tom_ban, "ton_kho": tom_ton,
+           # Tên app không hiểu (viết tắt, tên riêng của sạp): người dùng tự chỉ là mặt hàng nào ở bản xem trước
+           "ten_la": [{"ten": t, "so_dong": n} for t, n in sorted(d.ten_la.items(), key=lambda x: -x[1])],
+           "mat_hang_chon": sorted(m["ten"] for m in d.mh.values())}
     return xem, {"mat_hang": ghi_mh, "ban": ban, "het": het, "lo": lo}
 
 
@@ -492,7 +511,7 @@ def _ke_hoach_cu(pv, ten_file, du_lieu):
     try:
         rong, canh_bao = loi.chuan_hoa_ban_hang(loi.doc_file(f))
     except ValueError as e:
-        return {"dang": "doanh_so", "loi": [{"sheet": "", "dong": "", "cot": "", "noi_dung": str(e)}], "canh_bao": [],
+        return {"dang": "doanh_so", "loi": [{"sheet": "", "dong": "", "cot": "", "noi_dung": str(e)}], "canh_bao": [], "ten_la": [], "mat_hang_chon": [],
                 "mat_hang_moi": [], "mat_hang_sua": [], "doanh_so": [], "ton_kho": []}
     da_co = {_ten(m["ten"]): m for m in pv.tim("mat_hang")}
     moi = [t for t in rong.columns if _ten(t) not in da_co]
@@ -507,26 +526,27 @@ def _ke_hoach_cu(pv, ten_file, du_lieu):
         tom.append({"ten": m["ten"] if m else t, "so_ngay": int(len(s)), "tu": dv.chuoi_ngay(s.index.min()), "den": dv.chuoi_ngay(s.index.max()),
                     "tong": float(s.sum()), "ghi_de": int(sum(1 for ng, x in s.items() if dv.chuoi_ngay(ng) in cu and abs(cu[dv.chuoi_ngay(ng)] - x) > 1e-9)),
                     "so_ngay_sau": len(set(cu) | {dv.chuoi_ngay(x) for x in s.index}), "het_hang": 0})
-    return {"dang": "doanh_so", "loi": [], "canh_bao": canh_bao, "doanh_so": tom, "ton_kho": [], "mat_hang_sua": [],
+    return {"dang": "doanh_so", "loi": [], "canh_bao": canh_bao, "ten_la": [], "mat_hang_chon": [], "doanh_so": tom, "ton_kho": [], "mat_hang_sua": [],
             "mat_hang_moi": [{"ten": t, "dong": "", "chu_hang": None, "ncc": None, "gia_von": None, "han_dung_ngay": None, "ma_vach": None} for t in moi]}
 
 
-def xem_truoc(pv, ten_file, du_lieu, hn):
+def xem_truoc(pv, ten_file, du_lieu, hn, ghep_ten=None):
+    """ghep_ten: {tên viết trong file: tên mặt hàng trong app} do NGƯỜI DÙNG chỉ ở bản xem trước, cho những tên app không đoán được."""
     sheets = _doc_sheet(ten_file, du_lieu)
-    xem = _ke_hoach_mau(pv, sheets, hn)[0] if dang_mau(sheets) else _ke_hoach_cu(pv, ten_file, du_lieu)
+    xem = _ke_hoach_mau(pv, sheets, hn, ghep_ten)[0] if dang_mau(sheets) else _ke_hoach_cu(pv, ten_file, du_lieu)
     xem["co_the_nhap"] = not xem["loi"]
     return xem
 
 
 # ----------------------------------------------------------------------------- ghi
-def nhap(pv, ten_file, du_lieu, hn, kiem_them=None):
+def nhap(pv, ten_file, du_lieu, hn, kiem_them=None, ghep_ten=None):
     """Ghi file đã xem trước. kiem_them(d) kiểm giới hạn gói trước khi tạo mặt hàng (truyền từ máy chủ).
     Có lỗi thì ném LoiNhap và không ghi gì."""
     sheets = _doc_sheet(ten_file, du_lieu)
     if not dang_mau(sheets):
         kq = dv.tai_len_doanh_so(pv, ten_file, du_lieu)
         return dict(kq, dang="doanh_so", so_mat_hang_sua=0, so_lo=0)
-    xem, ghi = _ke_hoach_mau(pv, sheets, hn)
+    xem, ghi = _ke_hoach_mau(pv, sheets, hn, ghep_ten)
     if xem["loi"]:
         x = xem["loi"][0]
         raise dv.LoiNhap(f"File còn {len(xem['loi'])} lỗi, chưa nhập. Lỗi đầu tiên: {x['sheet']} dòng {x['dong']} {x['cot']}: {x['noi_dung']}")

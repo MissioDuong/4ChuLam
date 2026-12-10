@@ -351,9 +351,19 @@ const gt_hien = (v) => (v == null || v === "" ? "trống" : typeof v === "number
 const vi_tri = (r) => (r.nguon ? `${e(r.nguon)}<br><small>file đã sắp xếp: ${e(r.sheet)} · dòng ${e(r.dong)}${r.cot ? " · cột " + e(r.cot) : ""}</small>`
   : [r.sheet, r.dong ? "dòng " + r.dong : "", r.cot ? "cột " + r.cot : ""].filter(Boolean).map(e).join(" · "));
 
+/** Bảng "tên này là mặt hàng nào": app không đoán viết tắt hay tên riêng của sạp, để người dùng tự chỉ. */
+const o_ghep_ten = (x) => (!(x.ten_la || []).length ? "" : `<h3>App chưa hiểu ${x.ten_la.length} tên — bạn chỉ giúp</h3>
+  <p class="phu">Viết tắt ('banh TT') hay tên riêng của sạp thì app không tự đoán. Chọn mặt hàng tương ứng rồi bấm <b>Áp dụng</b>.
+    Để trống nghĩa là tên đó vẫn còn lỗi. Lựa chọn của bạn được ghi vào nhật ký.</p>
+  ${o_bang(["Tên trong file", "Số dòng", "Là mặt hàng"], x.ten_la.map((t) => `<tr><td><b>${e(t.ten)}</b></td><td class="so">${so(t.so_dong)}</td>
+    <td><select data-ghep="${e(t.ten)}" aria-label="Mặt hàng ứng với ${e(t.ten)}"><option value="">— chọn —</option>
+      ${(x.mat_hang_chon || []).map((m) => `<option value="${e(m)}"${x.ghep_dang_dung && x.ghep_dang_dung[t.ten] === m ? " selected" : ""}>${e(m)}</option>`).join("")}</select></td></tr>`))}
+  <div class="hang-nut" style="margin-top:.6rem"><button class="nut phu2 nho" data-ap-ghep>Áp dụng</button></div>`);
+
 /** Bản xem trước của một file: lỗi có vị trí, hoặc những gì sẽ được ghi. Không có gì được ghi ở bước này. */
-export function ve_xem_truoc(x) {
+export function ve_xem_truoc(x, cho_ghep = false) {
   if (x.loi.length) return `<div class="bao loi"><b>File có ${x.loi.length} lỗi nên chưa nhập được.</b> Sửa trong file rồi chọn lại file.</div>
+    ${cho_ghep ? o_ghep_ten(x) : ""}
     ${o_bang(["Ở đâu", "Lỗi"], x.loi.slice(0, 200).map((r) => `<tr><td style="white-space:nowrap">${vi_tri(r) || "–"}</td><td>${e(r.noi_dung)}</td></tr>`))}
     ${x.loi.length > 200 ? `<p class="phu">… và ${x.loi.length - 200} lỗi khác.</p>` : ""}`;
   const phan = [];
@@ -437,37 +447,52 @@ async function tab_tep(o) {
     if (f.size > 10 * 1024 * 1024) { kq.innerHTML = `<div class="bao loi">File lớn hơn 10 MB. Hãy bỏ các sheet không cần, hoặc chia nhỏ theo tháng.</div>`; return; }
     kq.innerHTML = `<p class="phu">Đang đọc và kiểm tra file…</p>`;
     const than = { ten_file: f.name, noi_dung_b64: await doc_tep_b64(f) };
-    let x;
-    try { x = await goi("/nhap-file/xem-truoc", { method: "POST", body: than }); } catch (loi) { kq.innerHTML = `<div class="bao loi">${e(loi.message)}</div>`; return; }
-    kq.innerHTML = `<div class="the" style="margin-top:1rem"><h2 style="margin-top:0">${e(f.name)}</h2>${ve_xem_truoc(x)}
-      <div class="hang-nut" style="margin-top:1rem">${x.co_the_nhap ? `<button class="nut" id="nhap_that">Nhập vào app</button>` : ""}<button class="nut phu2" id="bo_tep">Chọn file khác</button></div></div>
-      <div class="the" style="margin-top:1rem"><h3>File chưa theo mẫu hoặc còn lỗi?</h3>
-        ${co("ai") ? `<p>AI đọc phần đầu file, đoán cột nào là ngày, mặt hàng, số lượng, dòng nào là dòng tổng, tên nào trùng với hàng đã có.
-          App làm theo bằng công thức và <b>liệt kê từng chỗ sẽ đổi</b> kèm vị trí. Bạn bỏ chọn chỗ không đồng ý, rồi mới nhập hoặc tải file đã sắp xếp về.</p>
-          <p class="phu">Chỉ phần đầu file (khoảng 25 dòng) và các tên hay gặp được gửi tới dịch vụ AI bên ngoài. Tính 1 lượt AI.</p>
-          <button class="nut phu2" id="ai_sap_xep">✦ Nhờ AI sắp xếp file</button>` : khoa_goi("AI sắp xếp file lộn xộn về đúng mẫu")}
-        <div id="kq_ai"></div></div>`;
-    const nut_ai = kq.querySelector("#ai_sap_xep");
-    if (nut_ai) nut_ai.onclick = async () => {
-      nut_ai.disabled = true;
-      kq.querySelector("#kq_ai").innerHTML = `<p class="phu">AI đang đọc file…</p>`;
-      try {
-        const r = await goi("/nhap-file/ai-sap-xep", { method: "POST", body: than });
-        if (r.loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao canh">${e(r.loi)}</div>`; return; }
-        ve_ai(kq.querySelector("#kq_ai"), r, than, f.name, () => { chon.value = ""; });
-      } catch (loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao loi">${e(loi.message)}</div>`; } finally { nut_ai.disabled = false; }
+    let ghep = {};                                                   // {tên trong file: tên mặt hàng} do người dùng chỉ
+    const xem = async () => {
+      let x;
+      try { x = await goi("/nhap-file/xem-truoc", { method: "POST", body: { ...than, ghep_ten: ghep } }); }
+      catch (loi) { kq.innerHTML = `<div class="bao loi">${e(loi.message)}</div>`; return; }
+      ve_kq({ ...x, ghep_dang_dung: ghep });
     };
-    kq.querySelector("#bo_tep").onclick = () => { chon.value = ""; kq.innerHTML = ""; chon.click(); };
-    const nut = kq.querySelector("#nhap_that");
-    if (nut) nut.onclick = async () => {
-      nut.disabled = true;
-      const r = await thu(() => goi("/nhap-file/nhap", { method: "POST", body: than }));
-      if (!r) { nut.disabled = false; return; }
-      kq.innerHTML = `<div class="bao tin" style="margin-top:1rem"><b>Đã nhập ${e(f.name)}:</b> ${r.mat_hang_moi.length} mặt hàng mới, ${so(r.so_mat_hang_sua || 0)} mặt hàng sửa,
-        ${so(r.so_ngay)} ngày số bán, ${so(r.so_lo || 0)} lô tồn kho. Khuyến nghị đã được tính lại. Chi tiết ở <a href="#/lich-su">Lịch sử giao dịch</a>.</div>
-        ${(r.canh_bao || []).map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}`;
-      chon.value = "";
+    const ve_kq = (x) => {
+      kq.innerHTML = `<div class="the" style="margin-top:1rem"><h2 style="margin-top:0">${e(f.name)}</h2>${ve_xem_truoc(x, true)}
+        <div class="hang-nut" style="margin-top:1rem">${x.co_the_nhap ? `<button class="nut" id="nhap_that">Nhập vào app</button>` : ""}<button class="nut phu2" id="bo_tep">Chọn file khác</button></div></div>
+        <div class="the" style="margin-top:1rem"><h3>File chưa theo mẫu hoặc còn lỗi?</h3>
+          ${co("ai") ? `<p>AI đọc phần đầu file, đoán cột nào là ngày, mặt hàng, số lượng, dòng nào là dòng tổng, tên nào trùng với hàng đã có.
+            App làm theo bằng công thức và <b>liệt kê từng chỗ sẽ đổi</b> kèm vị trí. Bạn bỏ chọn chỗ không đồng ý, rồi mới nhập hoặc tải file đã sắp xếp về.</p>
+            <p class="phu">Chỉ phần đầu file (khoảng 25 dòng) và các tên hay gặp được gửi tới dịch vụ AI bên ngoài. Tính 1 lượt AI.</p>
+            <button class="nut phu2" id="ai_sap_xep">✦ Nhờ AI sắp xếp file</button>` : khoa_goi("AI sắp xếp file lộn xộn về đúng mẫu")}
+          <div id="kq_ai"></div></div>`;
+      const nut_ai = kq.querySelector("#ai_sap_xep");
+      if (nut_ai) nut_ai.onclick = async () => {
+        nut_ai.disabled = true;
+        kq.querySelector("#kq_ai").innerHTML = `<p class="phu">AI đang đọc file…</p>`;
+        try {
+          const r = await goi("/nhap-file/ai-sap-xep", { method: "POST", body: than });
+          if (r.loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao canh">${e(r.loi)}</div>`; return; }
+          ve_ai(kq.querySelector("#kq_ai"), r, than, f.name, () => { chon.value = ""; });
+        } catch (loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao loi">${e(loi.message)}</div>`; } finally { nut_ai.disabled = false; }
+      };
+      kq.querySelector("#bo_tep").onclick = () => { chon.value = ""; kq.innerHTML = ""; chon.click(); };
+      const nut_ghep = kq.querySelector("[data-ap-ghep]");
+      if (nut_ghep) nut_ghep.onclick = async () => {
+        nut_ghep.disabled = true;
+        ghep = {};
+        kq.querySelectorAll("[data-ghep]").forEach((o2) => { if (o2.value) ghep[o2.dataset.ghep] = o2.value; });
+        await xem();
+      };
+      const nut = kq.querySelector("#nhap_that");
+      if (nut) nut.onclick = async () => {
+        nut.disabled = true;
+        const r = await thu(() => goi("/nhap-file/nhap", { method: "POST", body: { ...than, ghep_ten: ghep } }));
+        if (!r) { nut.disabled = false; return; }
+        kq.innerHTML = `<div class="bao tin" style="margin-top:1rem"><b>Đã nhập ${e(f.name)}:</b> ${r.mat_hang_moi.length} mặt hàng mới, ${so(r.so_mat_hang_sua || 0)} mặt hàng sửa,
+          ${so(r.so_ngay)} ngày số bán, ${so(r.so_lo || 0)} lô tồn kho. Khuyến nghị đã được tính lại. Chi tiết ở <a href="#/lich-su">Lịch sử giao dịch</a>.</div>
+          ${(r.canh_bao || []).map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}`;
+        chon.value = "";
+      };
     };
+    await xem();
   };
 }
 

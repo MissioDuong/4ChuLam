@@ -95,6 +95,7 @@ export const HUONG_DAN = {
         buoc: ["Mở <b>Nhập liệu › Nhập file Excel</b>, bấm <b>Tải file mẫu</b> (riêng cho kho bạn, đã điền sẵn hàng đang có).",
           "Điền sheet <b>Doanh số</b> (ngày, chủ hàng, mặt hàng, số lượng), <b>Mặt hàng</b>, <b>Tồn kho</b> (số đếm lại theo lô).",
           "Tải file lên: app hiện <b>bản xem trước</b> (tạo / sửa mặt hàng nào, ghi bao nhiêu ngày, ghi đè ngày nào). Có lỗi thì báo đúng sheet · dòng · cột.",
+          "Tên viết tắt dấu hay thiếu phần trong ngoặc ('keo dua ben tre', 'mứt tết') được app tự hiểu là mặt hàng nào, và báo cho bạn thấy. Viết tắt kiểu 'banh TT' thì app không đoán: bản xem trước có bảng <b>App chưa hiểu … tên</b> để bạn tự chọn mặt hàng rồi bấm <b>Áp dụng</b>.",
           "File tự ghi, lộn xộn (dòng tiêu đề lệch, ô gộp, “12 gói”, dòng tổng, tên viết tắt): bấm <b>Nhờ AI sắp xếp file</b>. App liệt kê từng chỗ đổi kèm vị trí; bỏ chọn chỗ không đồng ý rồi <b>Nhập vào app</b> hoặc <b>Tải file đã sắp xếp</b>."],
         luu_y: "Nhập file không tự trừ tồn kho. AI sắp xếp file cần gói có AI, tính 1 lượt, chỉ gửi phần đầu file cho dịch vụ AI." },
       { ma: "ma-vach", ten: "Quét mã vạch", ngan: "Tìm mặt hàng trong một giây", man_hinh: [], mo: "hang",
