@@ -146,6 +146,7 @@ stateDiagram-v2
 | Yêu cầu của chủ sạp gửi kho và câu trả lời của kho (nhận đặt vào đơn nháp, không đặt, đã xử lý) | `may_chu/dich_vu.py` (`LOAI_YEU_CAU`, `ds_yeu_cau`, `nhan_yeu_cau`, `tra_loi_yeu_cau`) · `ung_dung.py` (`/api/yeu-cau-chu-hang`, `/api/yeu-cau`) · bảng `yeu_cau_chu_hang` · `ve_yeu_cau` (`chu_kho.js`) · bảng "Yêu cầu đã gửi" (`cac_ben.js`) |
 | Nút xử lý mặt hàng cần làm (ghi số bán thiếu, nhận hàng, đếm lại, thêm vào đơn nháp, báo hàng sắp hết hạn) | `may_chu/dich_vu.py` (`_viec_xu_ly`, `them_vao_don_nhap`, `lo_sap_het_han`) · `ung_dung.py` (`/api/don-hang/them-dong`, `/api/mat-hang/{mã}/bao-het-han`) · `web/js/xu_ly.js` |
 | Trang chi tiết mặt hàng `#/mat-hang/<mã>` (trang không có trong menu) | `web/js/chi_tiet.js` (`ve_trang_mat_hang`, `gan_chi_tiet`) · `TRANG_AN` trong `web/js/ung_dung.js` |
+| Đưa app lên Hugging Face Spaces (điểm vào, phụ thuộc, header của Space) | `trien_khai_hf/app.py` · `trien_khai_hf/requirements.txt` · `trien_khai_hf/README_space.md` |
 | Trợ lý AI đề xuất sửa dữ liệu (bảng cũ → mới), gộp mặt hàng trùng | `may_chu/cong_cu_ai.py` (`de_xuat_sua_mat_hang`, `de_xuat_them_mat_hang`, `de_xuat_sua_so_ban`, `de_xuat_sua_lo`, `de_xuat_gop_mat_hang`) · `dich_vu.gop_mat_hang` · thẻ trong `web/js/tro_ly.js` |
 
 ### 1.5 Quy tắc của bản web
@@ -186,6 +187,11 @@ stateDiagram-v2
 - Test máy chủ không gọi dịch vụ AI thật (client giả, hoặc thay `ket_noi.doc_cau_hinh`).
 - JavaScript thuần dạng module, không thêm thư viện ngoài hay bước build. Chèn dữ liệu vào HTML luôn qua hàm `e()` (thoát ký tự).
 - Sửa giao diện web thì mở app xem đúng màn hình đó, cả ở bề ngang di động (375 px).
+- **Hugging Face Spaces (ZeroGPU)**: tài khoản free chỉ host Gradio Space trên ZeroGPU (CPU Basic và Docker đòi PRO), mà ZeroGPU
+  bắt buộc thấy một hàm `@spaces.GPU` lúc `demo.launch()` chạy. App này không dùng GPU, nên `trien_khai_hf/app.py` cho Gradio chạy
+  ở `127.0.0.1:7861` chỉ để qua bước kiểm tra đó, còn cổng 7860 (cổng Spaces mở ra ngoài) dành cho `uvicorn.run(may_chu.ung_dung.app)`.
+  Đừng gắn FastAPI vào máy chủ của Gradio: Gradio 6 chặn mọi đường dẫn ở tầng middleware nên mount (kể cả chèn lên đầu `routes`) bị nuốt.
+  Khoá và chuỗi MongoDB đặt ở Settings → Secrets của Space (`OPENAI_API_KEY`, `SMARTSTOCK_MONGO_URI`), KHÔNG commit.
 
 ---
 
@@ -233,6 +239,7 @@ aie_project/
 │                             test_duyet_va_nhap_file, test_ai_sap_xep; lõi (test_khuyen_nghi, test_loi, test_nhieu_mat_hang, test_giai_doan_2..5)
 ├── du_lieu_thu/           ← dữ liệu thử 8 mặt hàng cho tải lên VÀ cho test (không sửa tuỳ tiện)
 ├── tai_lieu/              ← DAC_TA_V1.1.md (đặc tả), DU_AN.md (hồ sơ dự án), NGHIEN_CUU_HANG_THUC_PHAM.md (tài liệu khoa học)
+├── trien_khai_hf/         ← ĐƯA LÊN HUGGING FACE SPACES: app.py (điểm vào), requirements.txt, README_space.md (YAML header)
 ├── du_lieu_cua_toi/       ← (KHÔNG có trong git) nơi lưu dự phòng dạng JSON khi MongoDB không chạy
 └── .streamlit/secrets.toml ← OPENAI_API_KEY (BÍ MẬT, không có trong git; tên thư mục giữ từ bản cũ để khoá đã đặt vẫn dùng được)
 ```

@@ -1,0 +1,12 @@
+numpy
+pandas
+matplotlib
+openpyxl
+openai
+pymongo
+scikit-learn
+fastapi
+uvicorn
+httpx
+gradio
+spaces
