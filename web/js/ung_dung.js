@@ -205,8 +205,10 @@ man_chao();
 window.addEventListener("hashchange", ve);
 window.addEventListener("focus", async () => {                       // quay lại tab: gói có thể vừa được admin kích hoạt
   if (!tt.toi || tt.toi.vai_tro !== "chu_kho") return;
-  const cu = JSON.stringify(tt.toi.goi);
+  // Chỉ so phần quyết định quyền / menu: số lượt AI đổi sau mỗi lần dùng AI, vẽ lại vì nó sẽ xoá việc đang làm dở (bảng đang sửa)
+  const quyen = (g) => JSON.stringify(g && [g.ma, g.het_han, g.tinh_nang]);
+  const cu = quyen(tt.toi.goi);
   await lam_moi_toi();
-  if (JSON.stringify(tt.toi.goi) !== cu) ve();
+  if (quyen(tt.toi.goi) !== cu) ve();
 });
 ve();

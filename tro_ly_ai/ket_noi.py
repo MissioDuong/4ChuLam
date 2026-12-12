@@ -6,9 +6,35 @@ Khoá đọc từ biến môi trường OPENAI_API_KEY (mô hình: OPENAI_MODEL)
 (tên thư mục giữ từ bản cũ để khoá đang đặt sẵn vẫn dùng được; file này không đưa lên git). Không bao giờ in khoá ra.
 """
 import os
+import threading
 
 THU_MUC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # thư mục gốc dự án
 MO_HINH_MAC_DINH = "gpt-4o-mini"        # mô hình rẻ: chi phí mỗi lượt ~30 đ (đặc tả mục 6.3)
+
+
+# ĐẾM TOKEN THẬT ĐÃ DÙNG của một lượt AI, để may_chu trừ vào hạn mức token của gói. Mỗi yêu cầu web chạy trên một
+# luồng riêng nên bộ đếm để theo luồng: hai người dùng hỏi cùng lúc không cộng nhầm của nhau.
+_DEM = threading.local()
+
+
+def dat_lai_token():
+    """Bắt đầu đếm cho MỘT lượt dùng AI (gọi ngay trước khi vào lượt)."""
+    _DEM.token = 0
+
+
+def ghi_token(r):
+    """Cộng token của một lần gọi OpenAI (r.usage) vào lượt đang đếm. Lượt có gọi công cụ thì cộng nhiều lần."""
+    u = getattr(r, "usage", None)
+    try:
+        so = int(getattr(u, "total_tokens", 0) or 0)
+    except (TypeError, ValueError):
+        so = 0
+    _DEM.token = getattr(_DEM, "token", 0) + so
+
+
+def token_da_dung():
+    """Số token lượt hiện tại đã dùng (0 nếu chưa gọi dịch vụ AI lần nào)."""
+    return int(getattr(_DEM, "token", 0))
 
 
 def doc_cau_hinh():

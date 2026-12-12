@@ -79,7 +79,9 @@ def test_luot_ai_theo_thang():
     thu = {"ma_kho": "k", "goi": "dung_thu", "ngay_het_han": "2027-01-01"}
     for _ in range(100):
         gdv.tieu_luot_ai(k, thu, HN)
-    assert gdv.luot_ai(k, thu, HN) == {"da_dung": 100, "gioi_han": 100, "con": 0}
+    l = gdv.luot_ai(k, thu, HN)
+    assert (l["da_dung"], l["gioi_han"], l["con"]) == (100, 100, 0)
+    assert l["token_gioi_han"] == gdv.GOI["dung_thu"]["token_ai"] and l["token_da_dung"] == 0
     with pytest.raises(gdv.LoiGoi, match="hết 100 lượt"):
         gdv.tieu_luot_ai(k, thu, HN)
     assert gdv.luot_ai(k, thu, pd.Timestamp("2026-12-01"))["da_dung"] == 0                        # sang tháng có lại
@@ -101,7 +103,8 @@ def test_bao_cao_tong_va_du_lieu_admin_tren_du_lieu_mau():
     assert t["tong"] == sum(x["so_tien"] for x in t["theo_thang"])
     assert g["so_lan"] == {"mua_moi": 2, "gia_han": 3, "doi_goi": 0}
     assert g["ty_le_chuyen_doi"] == pytest.approx(2 / 3) and g["sap_het"] == 1 and g["het_han_30"] == 1
-    assert bc["ai"]["tong_luot_thang"] == 37 and bc["ai"]["chi_phi_uoc_tinh"] == 37 * gdv.CHI_PHI_LUOT_AI
+    assert bc["ai"]["tong_luot_thang"] == 37 and bc["ai"]["tong_token_thang"] == 212_000
+    assert bc["ai"]["chi_phi_uoc_tinh"] == round(212_000 * gdv.CHI_PHI_TRIEU_TOKEN / 1_000_000)   # tiền tính theo token thật
     d = gdv.du_lieu_khach(k, HN)
     bt = next(r for r in d["kho"] if r["ma_kho"] == "kho-ben-thanh")
     assert bt["so_chu_hang"] == 2 and bt["so_tk_chu_hang"] == 2 and bt["so_mat_hang"] == 6 and bt["ngay_ghi_30"] == 30
@@ -204,7 +207,8 @@ def test_het_luot_ai_thi_dung_cau_mau(c, monkeypatch):
     assert bt["nguon"] == "mau" and "hết 300 lượt" in bt["loi"]
     tep = base64.b64encode("ngay,mat_hang,so_luong_ban\n2026-11-01,Hoa hồng,3\n".encode()).decode()
     assert c.post("/api/nhap-file/ai-sap-xep", headers=minh, json={"ten_file": "a.csv", "noi_dung_b64": tep}).status_code == 403
-    assert c.get("/api/toi", headers=minh).json()["goi"]["luot_ai"] == {"da_dung": 300, "gioi_han": 300, "con": 0}
+    l = c.get("/api/toi", headers=minh).json()["goi"]["luot_ai"]
+    assert (l["da_dung"], l["gioi_han"], l["con"]) == (300, 300, 0)
 
 
 def test_dung_thu_het_han_mua_thi_tinh_tu_hom_nay_va_tu_choi(c):

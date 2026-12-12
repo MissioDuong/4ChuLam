@@ -49,23 +49,27 @@ _CO_BAN = ["nhap_lieu", "khuyen_nghi", "muc_yen_tam", "ban_tin", "chu_hang"]
 _TAT_CA = list(TINH_NANG)
 
 GOI = {
-    "dung_thu": {"ten": "Dùng thử", "gia_thang": 0, "mua_duoc": False, "toi_da_chu_hang": 20, "toi_da_mat_hang": None, "luot_ai": 100,
+    "dung_thu": {"ten": "Dùng thử", "gia_thang": 0, "mua_duoc": False, "toi_da_chu_hang": 20, "toi_da_mat_hang": None, "luot_ai": 100, "token_ai": 600_000,
                  "tinh_nang": _TAT_CA, "danh_cho": "Mọi kho",
                  "mo_ta": f"Miễn phí {NGAY_DUNG_THU} ngày, đủ tính năng gói Nâng cao: đủ một vòng nhập hàng để so trước và sau."},
-    "co_ban": {"ten": "Cơ bản", "gia_thang": 199_000, "mua_duoc": True, "toi_da_chu_hang": 5, "toi_da_mat_hang": 150, "luot_ai": 0,
+    "co_ban": {"ten": "Cơ bản", "gia_thang": 199_000, "mua_duoc": True, "toi_da_chu_hang": 5, "toi_da_mat_hang": 150, "luot_ai": 0, "token_ai": 0,
                "tinh_nang": _CO_BAN, "danh_cho": "Kho nhỏ, tối đa 5 chủ hàng gửi",
                "mo_ta": "Mỗi chủ hàng xem được hàng của mình; kho biết mỗi ngày nên báo ai nhập gì, bao nhiêu, muộn nhất ngày nào."},
-    "nang_cao": {"ten": "Nâng cao", "gia_thang": 449_000, "mua_duoc": True, "toi_da_chu_hang": 20, "toi_da_mat_hang": None, "luot_ai": 300,
+    "nang_cao": {"ten": "Nâng cao", "gia_thang": 449_000, "mua_duoc": True, "toi_da_chu_hang": 20, "toi_da_mat_hang": None, "luot_ai": 300, "token_ai": 2_000_000,
                  "tinh_nang": _TAT_CA, "danh_cho": "Kho dịch vụ, tối đa 20 chủ hàng gửi",
                  "mo_ta": "Thêm gộp đơn theo nhà cung cấp, cổng nhà cung cấp và trợ lý AI (300 lượt mỗi tháng)."},
     "doanh_nghiep": {"ten": "Doanh nghiệp", "gia_thang": None, "mua_duoc": False, "toi_da_chu_hang": None, "toi_da_mat_hang": None,
-                     "luot_ai": None, "tinh_nang": _TAT_CA, "danh_cho": "Trên 20 chủ hàng hoặc nhiều kho",
+                     "luot_ai": None, "token_ai": None, "tinh_nang": _TAT_CA, "danh_cho": "Trên 20 chủ hàng hoặc nhiều kho",
                      "mo_ta": "Nhiều kho, tích hợp phần mềm bán hàng, hợp đồng riêng. Báo giá theo nhu cầu."},
 }
 # Chi phí ước tính một lượt AI (đồng). gpt-4o-mini: 0,15 USD / 1 triệu token vào, 0,60 USD / 1 triệu token ra (bảng giá OpenAI);
 # một lượt hỏi có gọi công cụ ~5.000 token vào + 500 token ra ≈ 0,001 USD ≈ 30đ (tỷ giá ~26.000đ/USD). Dùng mô hình lớn hơn
 # (gpt-4o, đắt hơn ~17 lần) thì 300 lượt ≈ 150.000đ, tức 1/3 giá gói: vì vậy giữ mô hình rẻ và có hạn mức lượt.
 CHI_PHI_LUOT_AI = 30
+# Gói còn có HẠN MỨC TOKEN mỗi tháng (token_ai): một lượt hỏi có gọi công cụ tốn ~5.500 token, nên 300 lượt ≈ 2 triệu
+# token. Hết token là KHOÁ mọi tính năng AI tới đầu tháng sau, dù còn lượt — đây mới là thứ quyết định tiền trả OpenAI.
+# Giá ước tính: gpt-4o-mini ~0,15 USD vào + 0,60 USD ra cho 1 triệu token, trộn lại ~0,3 USD ≈ 8.000đ / 1 triệu token.
+CHI_PHI_TRIEU_TOKEN = 8_000
 TEN_TRANG_THAI_YC = {"cho_xac_nhan": "Chờ xác nhận tiền", "da_xac_nhan": "Đã kích hoạt", "tu_choi": "Bị từ chối", "huy": "Đã huỷ"}
 
 
@@ -148,15 +152,22 @@ def _thang(hn):
 
 
 def luot_ai(kho, khach, hn):
-    """{da_dung, gioi_han, con} của tháng này. gioi_han None = không giới hạn (gói Doanh nghiệp)."""
+    """Mức dùng AI tháng này: số lượt và số TOKEN (gioi_han None = không giới hạn, gói Doanh nghiệp theo hợp đồng)."""
     doc = kho.tim_mot("luot_ai", ma_kho=khach["ma_kho"], thang=_thang(hn)) or {}
-    da, gh = int(doc.get("so_luot", 0)), GOI[khach["goi"]]["luot_ai"]
-    return {"da_dung": da, "gioi_han": gh, "con": None if gh is None else max(0, gh - da)}
+    g = GOI[khach["goi"]]
+    da, gh = int(doc.get("so_luot", 0)), g["luot_ai"]
+    da_tk, gh_tk = int(doc.get("so_token", 0)), g.get("token_ai")
+    return {"da_dung": da, "gioi_han": gh, "con": None if gh is None else max(0, gh - da),
+            "token_da_dung": da_tk, "token_gioi_han": gh_tk, "token_con": None if gh_tk is None else max(0, gh_tk - da_tk)}
 
 
 def tieu_luot_ai(kho, khach, hn):
-    """Trừ một lượt AI. Hết lượt: ném LoiGoi (nơi gọi có câu mẫu thì bắt lỗi và dùng câu mẫu)."""
+    """Trừ một lượt AI. Hết lượt HOẶC hết token của gói: ném LoiGoi (nơi gọi có câu mẫu thì bắt lỗi và dùng câu mẫu)."""
     l = luot_ai(kho, khach, hn)
+    if l["token_con"] is not None and l["token_con"] <= 0:
+        raise LoiGoi(f"Kho đã dùng hết {l['token_gioi_han']:,} token AI của tháng này nên trợ lý AI tạm khoá; sang tháng sẽ có lại, "
+                     "hoặc nâng gói để có thêm. Các màn hình khác vẫn dùng bình thường, bản tin và tin nhắn dùng câu mẫu."
+                     .replace(",", "."))
     if l["con"] is not None and l["con"] <= 0:
         raise LoiGoi(f"Kho đã dùng hết {l['gioi_han']} lượt AI của tháng này; sang tháng sẽ có lại. Các màn hình vẫn dùng được, "
                      "bản tin và tin nhắn dùng câu mẫu.")
@@ -165,11 +176,57 @@ def tieu_luot_ai(kho, khach, hn):
         kho.them("luot_ai", dict(loc, so_luot=1))
 
 
+def _token_gon(n):
+    """Số token cho người thường đọc: 1.992.673 → "1,99 triệu"; 95.400 → "95 nghìn"; dưới 10.000 thì ghi đủ."""
+    n = int(n or 0)
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.2f}".replace(".", ",").rstrip("0").rstrip(",") + " triệu"
+    if n >= 10_000:
+        return f"{round(n / 1000)} nghìn"
+    return dv._so_gon(n)
+
+
+def muc_dung_ai(kho, khach, hn):
+    """Mức AI còn lại tháng này, viết sẵn thành CÂU cho người dùng (giao diện chỉ hiện, không tự tính).
+    muc: khong_co (gói không có AI) · du · sap_het (còn dưới 20 %) · het (khoá tới đầu tháng sau)."""
+    l = luot_ai(kho, khach, hn)
+    if not co_quyen(khach, "ai", hn):
+        return dict(l, muc="khong_co", cau="Gói hiện tại chưa có trợ lý AI.")
+    if l["gioi_han"] is None and l["token_gioi_han"] is None:
+        return dict(l, muc="du", cau="Gói Doanh nghiệp: không giới hạn trợ lý AI.")
+    con = []
+    if l["gioi_han"]:
+        con.append((l["con"] / l["gioi_han"], f"{dv._so_gon(l['con'])} lượt hỏi"))
+    if l["token_gioi_han"]:
+        con.append((l["token_con"] / l["token_gioi_han"], f"{_token_gon(l['token_con'])} token"))
+    it_nhat = min(x[0] for x in con) if con else 1.0
+    ds = " và ".join(x[1] for x in con)
+    if it_nhat <= 0:
+        sang_thang = (hn + pd.offsets.MonthBegin(1)).strftime("%d/%m")
+        return dict(l, muc="het", cau=f"Đã dùng hết mức AI của tháng này. Trợ lý mở lại ngày {sang_thang}; "
+                    "các màn hình khác vẫn dùng bình thường, bản tin và tin nhắn dùng câu mẫu.")
+    if it_nhat <= 0.2:
+        return dict(l, muc="sap_het", cau=f"Sắp hết mức AI tháng này: chỉ còn {ds}.")
+    return dict(l, muc="du", cau=f"Mức AI tháng này còn {ds}.")
+
+
+def ghi_token_ai(kho, khach, hn, so_token):
+    """Cộng số token THẬT vừa dùng vào mức dùng tháng này (gọi sau khi dịch vụ AI trả lời, kể cả khi lỗi giữa chừng)."""
+    so_token = int(so_token or 0)
+    if so_token <= 0:
+        return
+    loc = {"ma_kho": khach["ma_kho"], "thang": _thang(hn)}
+    doc = kho.tim_mot("luot_ai", **loc) or {}
+    if not kho.sua("luot_ai", loc, {"so_token": int(doc.get("so_token", 0)) + so_token}):
+        kho.them("luot_ai", dict(loc, so_luot=0, so_token=so_token))
+
+
 def thong_tin(khach, hn):
     """Gói của một khách, để giao diện biết hiện / khoá tính năng nào."""
     g, n = GOI[khach["goi"]], con_ngay(khach, hn)
     return {"ma": khach["goi"], "ten": g["ten"], "ngay_het_han": khach["ngay_het_han"], "con_ngay": n, "het_han": n < 0,
             "toi_da_mat_hang": g["toi_da_mat_hang"], "toi_da_chu_hang": g["toi_da_chu_hang"], "luot_ai_thang": g["luot_ai"],
+            "token_ai_thang": g.get("token_ai"),
             "tinh_nang": [] if n < 0 else list(g["tinh_nang"])}
 
 
@@ -354,6 +411,7 @@ def bao_cao_tong(kho, hn):
     mua_tu_dung_thu = {y["ma_kho"] for y in thu if y.get("loai") == "mua_moi"}
     luot = [dict(luot_ai(kho, k, hn), ma_kho=k["ma_kho"], ten=k["ten"], ten_goi=GOI[k["goi"]]["ten"]) for k in khach]
     tong_luot = sum(x["da_dung"] for x in luot)
+    tong_token = sum(x["token_da_dung"] for x in luot)
     return {
         "hom_nay": dv.chuoi_ngay(hn),
         "thu_nhap": {"mrr": mrr, "arr": mrr * 12, "thang_nay": theo_thang[-1]["so_tien"], "thang_truoc": theo_thang[-2]["so_tien"],
@@ -370,7 +428,10 @@ def bao_cao_tong(kho, hn):
                     "dung_thu_dang_chay": sum(k["goi"] == "dung_thu" and not het_han(k, hn) for k in khach),
                     "ty_le_chuyen_doi": (len(mua_tu_dung_thu) / (len(mua_tu_dung_thu) + len(het_dung_thu)))
                     if (mua_tu_dung_thu or het_dung_thu) else None},
-        "ai": {"tong_luot_thang": tong_luot, "chi_phi_uoc_tinh": tong_luot * CHI_PHI_LUOT_AI, "chi_phi_mot_luot": CHI_PHI_LUOT_AI,
+        "ai": {"tong_luot_thang": tong_luot, "tong_token_thang": tong_token,
+               # tiền trả OpenAI tính theo TOKEN thật; ước tính theo lượt chỉ để so sánh khi kho chưa dùng mô hình nào khác
+               "chi_phi_uoc_tinh": round(tong_token * CHI_PHI_TRIEU_TOKEN / 1_000_000) or tong_luot * CHI_PHI_LUOT_AI,
+               "chi_phi_trieu_token": CHI_PHI_TRIEU_TOKEN, "chi_phi_mot_luot": CHI_PHI_LUOT_AI,
                "theo_kho": sorted(luot, key=lambda x: -x["da_dung"])},
         "ngay_dung_thu": NGAY_DUNG_THU,
     }

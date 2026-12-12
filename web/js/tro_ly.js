@@ -14,12 +14,12 @@ const GOI_Y = {
   quan_tri: [["Khách nào sắp hết hạn?", "khach"], ["Có yêu cầu thanh toán nào chờ duyệt?", "thanh-toan"],
     ["Doanh thu gói tháng này bao nhiêu?", "khach"], ["Soạn tin nhắc gia hạn cho khách đã hết hạn", "khach"]],
 };
-let toi = null, lich_su = [], mo = false, dang_hoi = false;
+let toi = null, lich_su = [], mo = false, dang_hoi = false, han_muc = null;
 
 /** Gỡ trợ lý (trang công khai, đăng xuất). */
 export function go() {
   document.getElementById("tro_ly")?.remove();
-  toi = null; lich_su = []; mo = false;
+  toi = null; lich_su = []; mo = false; han_muc = null;
 }
 
 /** Gắn trợ lý cho tài khoản đang đăng nhập (giữ hội thoại khi chuyển màn hình). */
@@ -51,7 +51,7 @@ function ve() {
   const goi_y = GOI_Y[toi.vai_tro];
   if (!mo) {
     o.innerHTML = `<button class="nut-tro-ly" aria-expanded="false" aria-controls="khung_tro_ly">✦ Trợ lý AI</button>`;
-    o.querySelector("button").onclick = () => { mo = true; ve(); o.querySelector("textarea")?.focus(); };
+    o.querySelector("button").onclick = () => { mo = true; ve(); o.querySelector("textarea")?.focus(); lay_han_muc(); };
     return;
   }
   const de_xuat = [];
@@ -64,6 +64,7 @@ function ve() {
   o.innerHTML = `<section class="khung-tro-ly" id="khung_tro_ly" role="dialog" aria-label="Trợ lý AI">
     <div class="dau-tro-ly"><b>✦ Trợ lý ${toi.vai_tro === "quan_tri" ? "vận hành" : "kho"}</b><span class="gian"></span>
       ${lich_su.length ? `<button class="nut-x" data-moi title="Cuộc trò chuyện mới">↺</button>` : ""}<button class="nut-x" data-dong aria-label="Thu nhỏ">✕</button></div>
+    ${han_muc && han_muc.muc !== "khong_co" ? `<div class="muc-ai ${e(han_muc.muc)}">${e(han_muc.cau)}</div>` : ""}
     <div class="tin-nhan" aria-live="polite">${tin || `<div class="tin ai">Chào ${e(toi.ten)}! ${toi.vai_tro === "quan_tri"
       ? "Mình giúp theo dõi khách, hạn gói, yêu cầu thanh toán và soạn tin nhắc gia hạn."
       : "Mình trả lời về tình hình kho, gợi ý việc cần làm, soạn tin đặt hàng, và có thể <b>đề xuất</b> ghi số bán hay gộp đơn để bạn bấm xác nhận."}
@@ -85,6 +86,17 @@ function ve() {
   o.querySelectorAll("[data-bo]").forEach((b) => (b.onclick = () => { de_xuat[Number(b.dataset.bo)].trang_thai = "bo"; ve(); }));
 }
 
+window.addEventListener("muc-ai", (ev) => { han_muc = ev.detail; if (mo) ve(); });   // AI vừa dùng ở màn hình khác (sắp xếp file, bản tin…)
+
+/** Mức AI còn lại của tháng (chỉ người quản lý kho có gói; câu chữ do máy chủ viết sẵn). */
+async function lay_han_muc() {
+  if (!toi || toi.vai_tro !== "chu_kho") return;
+  try {
+    const r = await goi("/ai/trang-thai");
+    if (r.han_muc) { han_muc = r.han_muc; ve(); }
+  } catch { /* không lấy được thì thôi, không chặn hỏi đáp */ }
+}
+
 async function hoi(cau) {
   cau = String(cau || "").trim();
   if (!cau || dang_hoi) return;
@@ -95,6 +107,7 @@ async function hoi(cau) {
     const r = await goi(toi.vai_tro === "quan_tri" ? "/quan-tri/ai/chat" : "/ai/chat", { method: "POST", body: { cau_hoi: cau, lich_su: truoc } });
     lich_su.push(r.san_sang ? { role: "assistant", content: r.tra_loi, de_xuat: r.de_xuat || [] }
       : { role: "assistant", content: r.loi + " Bạn có thể mở thẳng màn hình:", loi: true });
+    if (r.han_muc) han_muc = r.han_muc;                 // lượt vừa hỏi đã trừ: hiện ngay mức còn lại
   } catch (x) {
     lich_su.push({ role: "assistant", content: x.message, loi: true });
   }

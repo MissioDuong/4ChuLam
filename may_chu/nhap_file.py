@@ -9,6 +9,8 @@ NHẬP FILE EXCEL THEO MẪU của Bánh Kẹo Chợ (V1.3).
   nhap(pv, ten_file, du_lieu, hn, ...)  đọc lại đúng file đó và ghi (chỉ khi không có lỗi nào).
   tom_tat_file / ap_ke_hoach / xem_ke_hoach   AI sắp xếp file lộn xộn: phần mẫu gửi AI; làm theo kế hoạch AI bằng code, ghi từng chỗ
                                         đổi kèm vị trí trong file gốc; người dùng bỏ chọn được chỗ ghép tên / bỏ dòng.
+  tep_tu_bang / kiem_bang / so_sanh_bang   bảng sửa trực tiếp: người dùng sửa bảng đã sắp xếp, máy chủ dựng lại file mẫu rồi
+                                        kiểm / nhập như mọi file mẫu; so với bảng AI để ghi nhật ký những ô người dùng sửa tay.
 
 Không lưu file giữa hai bước: bước nhập đọc lại file, nên kết quả ghi luôn khớp đúng bản xem trước của cùng file.
 File không theo mẫu (CSV / một sheet doanh số dạng dài hoặc rộng như trước) vẫn nhận, qua dich_vu.tai_len_doanh_so.
@@ -419,7 +421,7 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
                     d.canh_bao.append(f"Tên '{ten}' trong file được hiểu là '{gan['ten']}'. Sai thì sửa tên trong file rồi chọn lại.")
             else:
                 d.ten_la[ten] = d.ten_la.get(ten, 0) + 1
-                d.loi.append(dict(vt("mat_hang"), noi_dung=f"Mặt hàng '{ten}' chưa có trong app. Chọn ở bảng dưới xem đây là hàng nào, "
+                d.loi.append(dict(vt("mat_hang"), noi_dung=f"Mặt hàng '{ten}' chưa có trong app. Chọn mặt hàng đã có ứng với tên này, "
                                                            f"hoặc thêm một dòng ở sheet Mặt hàng."))
                 return None
         if not _rong(gt.get("chu_hang")):
@@ -496,6 +498,11 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
         d.loi.append({"sheet": "", "dong": "", "cot": "", "noi_dung": "File không có gì khác với dữ liệu đang có trong app: chưa có dòng Doanh số, "
                       "Tồn kho nào và các dòng Mặt hàng giữ nguyên." if co_dong else
                       "File không có dòng dữ liệu nào ở các sheet Doanh số, Mặt hàng, Tồn kho."})
+    # Doanh số từ file chỉ NỐI VÀO SỔ, không trừ tồn (khác hẳn ghi số bán cuối ngày): nói trước để không ai tưởng
+    # tồn kho đã tự khớp sau khi nhập.
+    if tom_ban:
+        d.canh_bao.append("Số bán nhập từ file chỉ ghi vào sổ, KHÔNG trừ tồn kho. Nếu đây là hàng vừa bán ra thì sau khi nhập "
+                          "hãy đếm lại tồn (nút \u0110ếm lại tồn kho) hoặc điền sheet Tồn kho.")
     xem = {"dang": "mau", "loi": d.loi, "canh_bao": d.canh_bao, "mat_hang_moi": mh_moi, "mat_hang_sua": mh_sua,
            "doanh_so": tom_ban, "ton_kho": tom_ton,
            # Tên app không hiểu (viết tắt, tên riêng của sạp): người dùng tự chỉ là mặt hàng nào ở bản xem trước
@@ -742,6 +749,8 @@ def kiem_ke_hoach(ke_hoach, sheets, pv):
         sach["dinh_dang_ngay"] = ke_hoach["dinh_dang_ngay"]
     if ke_hoach.get("dau_thap_phan") in (",", "."):
         sach["dau_thap_phan"] = ke_hoach["dau_thap_phan"]
+    co = {"mat_hang": {_ten(m["ten"]): m["ten"] for m in pv.tim("mat_hang")}, "chu_hang": {_ten(c["ten"]): c["ten"] for c in pv.tim("chu_hang")},
+          "ncc": {_ten(n["ten"]): n["ten"] for n in pv.tim("nha_cung_cap")}}
     for b in ke_hoach.get("bang") or []:
         if not isinstance(b, dict) or b.get("sheet") not in sheets or b.get("loai") not in LOAI_BANG or sheets[b["sheet"]] is None:
             bo.append(f"Bỏ một bảng AI đề xuất vì không có sheet '{(b or {}).get('sheet')}' hoặc loại bảng không hợp lệ.")
@@ -757,6 +766,14 @@ def kiem_ke_hoach(ke_hoach, sheets, pv):
             cot = {k: j for k, j in cot.items() if k == "ngay"}
         cot_mh = [j for j in (_so_cot(x) for x in b.get("cot_mat_hang") or []) if j is not None and j < df.shape[1] and j not in cot.values()] if rong else []
         can = {"doanh_so": ["ngay"] + ([] if rong else ["mat_hang", "so_luong"]), "mat_hang": ["ten"], "ton_kho": ["mat_hang", "so_luong"]}[b["loai"]]
+        for k in ("chu_hang", "ncc"):                                    # cột TÊN: xem giá trị thật có đúng là tên trong app không
+            if cot.get(k) is None:
+                continue
+            gt = [t for t in (str(v).strip() for v in df.iloc[dtd:, cot[k]].tolist()[:200]) if t and t.lower() != "nan"]
+            if gt and sum(1 for t in gt if _tim_ten(co[k], t)) * 2 < len(gt):
+                bo.append(f"Sheet '{b['sheet']}': bỏ cột AI hiểu là {TEN_NHOM_TEN[k]} (vd. '{gt[0][:30]}') vì phần lớn giá trị "
+                          f"không phải {TEN_NHOM_TEN[k]} nào trong app.")
+                cot.pop(k)                                               # mặt hàng đã cho biết chủ sạp rồi, bỏ cột này vẫn nhập được
         thieu = [k for k in can if k not in cot] + (["các cột mặt hàng"] if rong and not cot_mh else [])
         if thieu:
             bo.append(f"Sheet '{b['sheet']}': AI chưa chỉ ra cột {', '.join(thieu)} nên bỏ qua sheet này.")
@@ -769,8 +786,6 @@ def kiem_ke_hoach(ke_hoach, sheets, pv):
         sach["bang"].append({"sheet": b["sheet"], "loai": b["loai"], "dang": "rong" if rong else "dai", "dong_tieu_de": dtd, "cot": cot,
                              "cot_mat_hang": cot_mh, "dien_xuong": xuong,
                              "bo_dong_chua": [str(x)[:30] for x in (b.get("bo_dong_chua") or []) if str(x).strip()][:10]})
-    co = {"mat_hang": {_ten(m["ten"]): m["ten"] for m in pv.tim("mat_hang")}, "chu_hang": {_ten(c["ten"]): c["ten"] for c in pv.tim("chu_hang")},
-          "ncc": {_ten(n["ten"]): n["ten"] for n in pv.tim("nha_cung_cap")}}
     for loai, ghep in (ke_hoach.get("doi_ten") or {}).items():
         if loai not in co or not isinstance(ghep, dict):
             continue
@@ -792,29 +807,34 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
     bo_qua = set(bo_qua or ())
     doi, dem_ten, ra = [], {}, {loai: [] for loai in LOAI_BANG}
     dtp, kieu_ngay = kh["dau_thap_phan"], kh["dinh_dang_ngay"]
+    dau = {}                                   # ô của dòng đang làm mà code đã đổi: {khoá: {cu, moi, ly_do, ten_loai}} (bảng sửa trực tiếp tô vàng)
 
-    def them(loai_doi, id_, o_dau, cu, moi, ly_do, bo_duoc=False):
+    def them(loai_doi, id_, o_dau, cu, moi, ly_do, bo_duoc=False, khoa_o=None):
         doi.append({"id": id_, "loai": loai_doi, "ten_loai": TEN_LOAI_DOI[loai_doi], "o_dau": o_dau, "cu": cu, "moi": moi, "ly_do": ly_do,
                     "bo_duoc": bo_duoc, "dong_y": id_ not in bo_qua})
+        if khoa_o and id_ not in bo_qua:
+            dau[khoa_o] = {"cu": cu, "moi": moi, "ly_do": ly_do, "ten_loai": TEN_LOAI_DOI[loai_doi]}
 
-    def ten_moi(loai_ten, v, o_dau):
+    def ten_moi(loai_ten, v, o_dau, khoa_o=None):
         s = "" if _rong(v) else str(v).strip()
         dich = kh["doi_ten"][loai_ten].get(s)
         if dich:
             k = f"ten:{loai_ten}:{s}"
             dem_ten.setdefault(k, [loai_ten, s, dich, []])[3].append(o_dau)
             if k not in bo_qua:
+                if khoa_o:
+                    dau[khoa_o] = {"cu": s, "moi": dich, "ly_do": f"cùng một {TEN_NHOM_TEN[loai_ten]} đã có trong app", "ten_loai": TEN_LOAI_DOI["doi_ten"]}
                 return dich
         return s
 
-    def so(v, o_dau, id_):
+    def so(v, o_dau, id_, khoa_o=None):
         if _la_so(v):
             return float(v)
         x = _doc_so_ban(v, dtp)
         if x is None:
             return v                                               # để bước xem trước báo lỗi đúng chỗ
         if str(v).strip() != f"{x:g}":
-            them("doi_so", id_, o_dau, _o_chu(v), x, "bỏ chữ / dấu phân cách, giữ con số")
+            them("doi_so", id_, o_dau, _o_chu(v), x, "bỏ chữ / dấu phân cách, giữ con số", khoa_o=khoa_o)
         return x
 
     for b in kh["bang"]:
@@ -823,6 +843,7 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
         tieu_de = df.iloc[b["dong_tieu_de"] - 1].tolist() if b["dong_tieu_de"] else [None] * df.shape[1]
         for i in range(b["dong_tieu_de"], len(df)):
             so_dong, hang = i + 1, df.iloc[i].tolist()
+            dau = {}
             gt = {k: hang[j] for k, j in cot.items()}
             o_mh = {j: hang[j] for j in b["cot_mat_hang"]}
             if all(_rong(v) for v in list(gt.values()) + list(o_mh.values())):
@@ -839,7 +860,8 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
                 return f"{ten_sh} · dòng {so_dong} · cột {_chu_cot(cot[k])}"
             for k in b["dien_xuong"]:
                 if _rong(gt.get(k)) and not _rong(truoc.get(k)):
-                    them("dien_xuong", f"dx:{ten_sh}:{so_dong}:{k}", vt(k), "trống", _o_chu(truoc[k]), "ô gộp hoặc để trống: lấy giá trị của dòng trên")
+                    them("dien_xuong", f"dx:{ten_sh}:{so_dong}:{k}", vt(k), "trống", _o_chu(truoc[k]), "ô gộp hoặc để trống: lấy giá trị của dòng trên",
+                         khoa_o=k)
                     gt[k] = truoc[k]
                 elif not _rong(gt.get(k)):
                     truoc[k] = gt[k]
@@ -850,25 +872,28 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
                 if k in KHOA_NGAY:
                     ng, da_doi = _doc_ngay_ban(v, kieu_ngay)
                     if ng is not None and da_doi:
-                        them("doi_ngay", f"ng:{ten_sh}:{so_dong}:{k}", vt(k), _o_chu(v), ng.strftime("%d/%m/%Y"), "đọc theo cách viết ngày của file")
+                        them("doi_ngay", f"ng:{ten_sh}:{so_dong}:{k}", vt(k), _o_chu(v), ng.strftime("%d/%m/%Y"), "đọc theo cách viết ngày của file",
+                             khoa_o=k)
                     sach[k] = v if ng is None else ng
                 elif k in KHOA_SO:
-                    sach[k] = so(v, vt(k), f"so:{ten_sh}:{so_dong}:{k}")
+                    sach[k] = so(v, vt(k), f"so:{ten_sh}:{so_dong}:{k}", k)
                 elif k in KHOA_TEN:
-                    sach[k] = ten_moi(KHOA_TEN[k], v, vt(k))
+                    sach[k] = ten_moi(KHOA_TEN[k], v, vt(k), k)
                 elif k == "ma_vach":
                     sach[k] = dv.chuan_ma_vach(v)
                 else:
                     sach[k] = v
             if b["dang"] == "rong":
+                dau_chung = dau
                 for j, v in o_mh.items():
                     if _rong(v):
                         continue
+                    dau = dict(dau_chung)                          # mỗi ô của bảng ngang thành một dòng riêng, có dấu riêng
                     o_dau = f"{ten_sh} · dòng {so_dong} · cột {_chu_cot(j)}"
-                    ra["doanh_so"].append((dict(sach, mat_hang=ten_moi("mat_hang", tieu_de[j], f"{ten_sh} · dòng {b['dong_tieu_de']} · cột {_chu_cot(j)}"),
-                                                so_luong=so(v, o_dau, f"so:{ten_sh}:{so_dong}:{j}")), o_dau))
+                    mh = ten_moi("mat_hang", tieu_de[j], f"{ten_sh} · dòng {b['dong_tieu_de']} · cột {_chu_cot(j)}", "mat_hang")
+                    ra["doanh_so"].append((dict(sach, mat_hang=mh, so_luong=so(v, o_dau, f"so:{ten_sh}:{so_dong}:{j}", "so_luong")), o_dau, dau))
             else:
-                ra[loai].append((sach, f"{ten_sh} · dòng {so_dong}"))
+                ra[loai].append((sach, f"{ten_sh} · dòng {so_dong}", dau))
             if sum(len(x) for x in ra.values()) > SO_DONG_TOI_DA:
                 raise dv.LoiNhap(f"File có quá {SO_DONG_TOI_DA} dòng dữ liệu. Hãy chia nhỏ file.")
     for k, (loai_ten, tu, den, cac) in dem_ten.items():
@@ -880,8 +905,9 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
     for loai in LOAI_BANG:
         ws = wb.create_sheet(TEN_SHEET[loai])
         ws.append([nhan for _, nhan, *_ in COT[loai]])
-        for n, (sach, nguon) in enumerate(ra[loai], 2):
+        for n, (sach, nguon, _) in enumerate(ra[loai], 2):
             ws.append([sach.get(k).to_pydatetime() if isinstance(sach.get(k), pd.Timestamp) else sach.get(k) for k, *_ in COT[loai]])
+            _o_cong_thuc_la_chu(ws)
             tra_vt[(TEN_SHEET[loai], n)] = nguon
     f = io.BytesIO()
     wb.save(f)
@@ -889,19 +915,165 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
         ghi_chu.append("AI không nhận ra bảng dữ liệu nào trong file.")
     elif not any(ra.values()):
         ghi_chu.append("Không lấy được dòng dữ liệu nào theo kế hoạch này.")
-    return f.getvalue(), doi, ghi_chu, tra_vt, kh
+    bang = {loai: [{"id": f"{loai}:{n}", "nguon": nguon, "o": {k: _gia_tri_bang(sach.get(k)) for k, *_ in COT[loai]}, "ai": d}
+                   for n, (sach, nguon, d) in enumerate(ra[loai])] for loai in LOAI_BANG}
+    return f.getvalue(), doi, ghi_chu, tra_vt, kh, bang
 
 
 def xem_ke_hoach(pv, ten_file, du_lieu, ke_hoach, hn, bo_qua=()):
     """Bản xem trước của file sau khi sắp xếp: các chỗ đổi + bản xem trước như file mẫu (lỗi chỉ về vị trí trong file gốc).
     Trả về (kết quả, file mẫu mới dạng bytes). Kế hoạch trả về đúng như nhận vào để giao diện gửi lại khi người dùng bỏ chọn."""
-    tep, doi, ghi_chu, tra_vt, kh = ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua)
+    tep, doi, ghi_chu, tra_vt, kh, bang = ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua)
     xem = xem_truoc(pv, "file_da_sap_xep.xlsx", tep, hn)
-    for x in xem["loi"]:
-        if (x.get("sheet"), x.get("dong")) in tra_vt:
-            x["nguon"] = tra_vt[(x["sheet"], x["dong"])]
+    _gan_o_loi(xem, bang)
     dem = {}
     for d in doi:
         dem[d["ten_loai"]] = dem.get(d["ten_loai"], 0) + 1
     return {"ke_hoach": ke_hoach, "ghi_chu_ai": kh["ghi_chu"], "ghi_chu": ghi_chu, "thay_doi": doi[:400], "so_thay_doi": len(doi),
-            "dem_thay_doi": dem, "xem": xem}, tep
+            "dem_thay_doi": dem, "xem": xem, "bang": bang, "cot_bang": cot_bang(), "danh_sach": danh_sach_ten(pv)}, tep
+
+
+# ----------------------------------------------------------------------------- bảng sửa trực tiếp (V1.3)
+# Sau khi AI sắp xếp, người dùng sửa thẳng trên bảng theo mẫu (ba bảng Doanh số / Mặt hàng / Tồn kho). Từ lúc đó BẢNG là bản chính:
+# máy chủ dựng lại file mẫu từ bảng rồi kiểm bằng đúng xem_truoc / nhap như file người dùng tự điền, nên không có đường tắt nào
+# bỏ qua bước kiểm. Mỗi dòng giữ "nguon" (vị trí trong file gốc) để đối chiếu; "ai" là các ô code đã đổi theo kế hoạch của AI.
+SO_BANG = KHOA_SO | {"ul_it", "ul_thuong", "ul_nhieu"}
+KIEU_O = {**{k: "so" for k in SO_BANG}, **{k: "ngay" for k in KHOA_NGAY}, "chu_hang": "chu_hang", "ncc": "ncc", "mat_hang": "mat_hang"}
+KY_TU_O_TOI_DA = 200
+
+
+def cot_bang():
+    """Cột của từng bảng cho giao diện: khoá, tiêu đề như file mẫu, kiểu ô (số, ngày, chọn tên…)."""
+    return {loai: [{"khoa": k, "nhan": nhan, "kieu": KIEU_O.get(k, "chu")} for k, nhan, *_ in COT[loai]] for loai in LOAI_BANG}
+
+
+def danh_sach_ten(pv):
+    """Tên đã có trong app, làm gợi ý cho các ô Chủ hàng / Nhà cung cấp / Mặt hàng."""
+    return {"chu_hang": sorted(c["ten"] for c in pv.tim("chu_hang")), "ncc": sorted(n["ten"] for n in pv.tim("nha_cung_cap")),
+            "mat_hang": sorted(m["ten"] for m in pv.tim("mat_hang"))}
+
+
+def _gia_tri_bang(v):
+    """Giá trị một ô của file đã sắp xếp → giá trị JSON hiện trong bảng (ngày viết dd/mm/yyyy)."""
+    if _rong(v):
+        return None
+    if isinstance(v, (pd.Timestamp, datetime, date)):
+        return pd.Timestamp(v).strftime("%d/%m/%Y")
+    if _la_so(v):
+        x = float(v)
+        return int(x) if x.is_integer() and abs(x) < 1e15 else x
+    return str(v).strip()
+
+
+def _o_cong_thuc_la_chu(ws):
+    """Ô chữ bắt đầu bằng '=' của dòng vừa ghi: giữ là chữ, không để Excel hiểu thành công thức."""
+    for c in ws[ws.max_row]:
+        if isinstance(c.value, str) and c.value.startswith("="):
+            c.data_type = "s"
+
+
+def _o_bang(k, v):
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        if not np.isfinite(v):
+            raise dv.LoiNhap("Bảng có ô số không hợp lệ.")
+        return v
+    if not isinstance(v, str):
+        raise dv.LoiNhap("Bảng dữ liệu không đúng dạng. Hãy bấm lại 'Nhờ AI sắp xếp file'.")
+    s = v.strip()[:KY_TU_O_TOI_DA]
+    if not s:
+        return None
+    if k in SO_BANG:
+        x = _doc_so_ban(s, ",")                                    # người dùng gõ theo kiểu Việt: 1.200 = một nghìn hai trăm, 6,5 = sáu rưỡi
+        return s if x is None else x
+    return s
+
+
+def tep_tu_bang(bang):
+    """Bảng người dùng gửi lên → file mẫu .xlsx. Trả về (bytes, {loại: [id dòng theo thứ tự]}). Chỉ nhận đúng các cột của mẫu."""
+    from openpyxl import Workbook
+    if not isinstance(bang, dict):
+        raise dv.LoiNhap("Thiếu bảng dữ liệu. Hãy bấm lại 'Nhờ AI sắp xếp file'.")
+    wb, ids, tong = Workbook(), {}, 0
+    wb.remove(wb.active)
+    for loai in LOAI_BANG:
+        ds = bang.get(loai) or []
+        if not isinstance(ds, list):
+            raise dv.LoiNhap("Bảng dữ liệu không đúng dạng. Hãy bấm lại 'Nhờ AI sắp xếp file'.")
+        tong += len(ds)
+        if tong > SO_DONG_TOI_DA:
+            raise dv.LoiNhap(f"Bảng có quá {SO_DONG_TOI_DA} dòng. Hãy chia nhỏ file.")
+        ws, ids[loai] = wb.create_sheet(TEN_SHEET[loai]), []
+        ws.append([nhan for _, nhan, *_ in COT[loai]])
+        for d in ds:
+            if not isinstance(d, dict) or not isinstance(d.get("o"), dict):
+                raise dv.LoiNhap("Bảng dữ liệu không đúng dạng. Hãy bấm lại 'Nhờ AI sắp xếp file'.")
+            hang = [_o_bang(k, d["o"].get(k)) for k, *_ in COT[loai]]
+            if all(v is None for v in hang):
+                continue                                           # dòng trống: bỏ, để số dòng của file khớp danh sách id
+            ws.append(hang)
+            _o_cong_thuc_la_chu(ws)
+            ids[loai].append({"id": str(d.get("id") or "")[:40], "nguon": str(d.get("nguon") or "")[:120]})
+    f = io.BytesIO()
+    wb.save(f)
+    return f.getvalue(), ids
+
+
+def _gan_o_loi(xem, bang):
+    """Lỗi của file dựng từ bảng (sheet mẫu · dòng · cột chữ cái) → ô trong bảng: thêm id dòng, khoá cột, vị trí trong file gốc."""
+    loai_cua = {TEN_SHEET[loai]: loai for loai in LOAI_BANG}
+    for x in xem["loi"]:
+        loai = loai_cua.get(x.get("sheet"))
+        if not loai or not isinstance(x.get("dong"), int):
+            continue
+        ds, i = bang.get(loai) or [], x["dong"] - 2
+        if not 0 <= i < len(ds):
+            continue
+        x["id"], x["bang"] = ds[i]["id"], loai
+        if ds[i].get("nguon"):
+            x["nguon"] = ds[i]["nguon"]
+        j = _so_cot(x.get("cot"))
+        if j is not None and j < len(COT[loai]):
+            x["khoa"] = COT[loai][j][0]
+    ton = bang.get("ton_kho") or []
+
+    def vi_tri_ton(m):                                             # cảnh báo lô quá hạn: chỉ về file gốc, không về file dựng lại
+        i = int(m.group(1)) - 2
+        return f"{ton[i].get('nguon') or 'Dòng thêm tay'} (Tồn kho):" if 0 <= i < len(ton) else m.group(0)
+    xem["canh_bao"] = [re.sub(r"^Dòng (\d+) sheet Tồn kho:", vi_tri_ton, c) for c in xem["canh_bao"]]
+
+
+def kiem_bang(pv, bang, hn):
+    """Bản xem trước của bảng người dùng đã sửa. KHÔNG ghi gì."""
+    tep, ids = tep_tu_bang(bang)
+    xem = xem_truoc(pv, "file_da_sap_xep.xlsx", tep, hn)
+    _gan_o_loi(xem, ids)
+    return xem
+
+
+def _chuan_o(v):
+    s = "" if v is None else str(v).strip()
+    try:
+        return f"{float(s.replace(',', '.')):g}" if s else ""
+    except ValueError:
+        return s
+
+
+def so_sanh_bang(goc, moi):
+    """Những gì người dùng sửa tay so với bảng code dựng theo kế hoạch AI (để ghi nhật ký): ô sửa, số dòng bỏ, số dòng thêm."""
+    sua, bo, them = [], 0, 0
+    for loai in LOAI_BANG:
+        cu, nhan, con = {d["id"]: d for d in goc.get(loai, [])}, {k: n for k, n, *_ in COT[loai]}, set()
+        for d in (moi.get(loai) or []) if isinstance(moi, dict) else []:
+            c = cu.get(str(d.get("id") or "")) if isinstance(d, dict) else None
+            if not c:
+                them += 1
+                continue
+            con.add(c["id"])
+            o = d.get("o") if isinstance(d.get("o"), dict) else {}
+            for k in nhan:
+                if _chuan_o(c["o"].get(k)) != _chuan_o(o.get(k)):
+                    sua.append({"o_dau": f"{c['nguon']} · {nhan[k].rstrip(' *')}", "cu": c["o"].get(k), "moi": o.get(k)})
+        bo += len(set(cu) - con)
+    return {"sua": sua, "so_o_sua": len(sua), "so_dong_bo": bo, "so_dong_them": them}

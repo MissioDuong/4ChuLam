@@ -22,7 +22,7 @@ Bắt đầu với bánh kẹo ở chợ truyền thống (mùa Tết, Trung thu
 | **Chưa kiểm chứng (nói thẳng)** | Dữ liệu và kết quả trên là **mô phỏng**, chưa chạy ở kho thật; tham số (giá, hạn dùng, chi phí) là giả định. AI sắp xếp file mới thử với OpenAI thật trên 2 file mẫu tự tạo (đọc đúng cả hai sau khi sửa). Giá gói là giả thuyết cần khảo sát |
 
 Đặc tả sản phẩm: **[tai_lieu/DAC_TA_V1.1.md](tai_lieu/DAC_TA_V1.1.md)** · Thuật toán, kết quả và lịch sử: **[tai_lieu/DU_AN.md](tai_lieu/DU_AN.md)** ·
-Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
+Tài liệu từng tính năng: **[tai_lieu/tinh_nang/](tai_lieu/tinh_nang/README.md)** · Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
 
 > Dữ liệu mẫu là **mô phỏng**; giá, hạn dùng và doanh số chỉ để minh hoạ. Mọi con số hiệu quả phải đo lại bằng dữ liệu thật.
 
@@ -31,7 +31,7 @@ Hướng dẫn cho người sửa code: **[AGENTS.md](AGENTS.md)**
 ```bash
 pip install -r requirements.txt
 python -m uvicorn may_chu.ung_dung:app --port 8600     # ứng dụng web: http://localhost:8600
-python -m pytest tests -q                               # 132 bài kiểm thử
+python -m pytest tests -q                               # 153 bài kiểm thử
 python -m nghien_cuu.pipeline --so-lan 1 --out <thư_mục_tạm>   # chạy thử phần mô phỏng nghiên cứu
 ```
 
@@ -92,7 +92,8 @@ Tình trạng kho, Khuyến nghị, cột "Việc cần làm" của Tình trạn
 **Nhập file Excel (V1.3):** Nhập liệu › Nhập file Excel › **Tải file mẫu** (riêng cho từng kho: sheet Doanh số, Mặt hàng điền sẵn hàng đang có,
 Tồn kho, ô chọn chủ hàng / nhà cung cấp). Tải lên thì app **xem trước** mọi thứ sẽ ghi, lỗi ghi rõ sheet · dòng · cột; bấm Nhập mới ghi.
 File lộn xộn (dòng tiêu đề lệch, ô gộp, "12 gói", dòng tổng, tên viết tắt) thì bấm **Nhờ AI sắp xếp file**: AI chỉ chỉ ra cấu trúc, app
-đổi bằng code và liệt kê từng chỗ đổi kèm vị trí; người dùng bỏ chọn chỗ không đồng ý rồi mới nhập hoặc tải file đã sắp xếp về.
+đổi bằng code và liệt kê từng chỗ đổi kèm vị trí; kết quả hiện thành bảng sửa trực tiếp (ô đỏ có lỗi, ô vàng AI đổi, ô xanh bạn sửa),
+người dùng sửa ngay trên bảng, kiểm tra lại rồi mới nhập hoặc tải bảng về.
 
 Kho tự đăng ký phải được admin **duyệt** mới dùng được (dùng thử 30 ngày tính từ ngày duyệt). Mọi thao tác ghi dữ liệu vào **nhật ký chỉ ghi thêm** (ai, làm gì, lúc mấy giờ); người quản lý kho xem cả kho, chủ hàng xem phần hàng của mình. Chuông thông báo riêng cho chủ kho, chủ sạp và admin, tô màu theo nguồn (vàng hệ thống, xanh dương chủ sạp, tím chủ kho, xanh lá admin, cam nhà cung cấp); chủ sạp gửi được yêu cầu cho kho; admin xem toàn bộ hoạt động của mọi kho. Mỗi ngày 21h app **kiểm tra** dữ liệu tìm điểm bất thường và gửi admin kèm báo cáo doanh số ngày (đổi giờ bằng `SMARTSTOCK_GIO_KIEM_TRA`, tắt bằng `SMARTSTOCK_KIEM_TRA_TU_DONG=0`).
 
@@ -149,7 +150,7 @@ flowchart TD
 | `tro_ly_ai/` | `ket_noi.py` (khoá API, kết nối) · `tro_ly_web.py` (trợ lý có công cụ) · `giai_thich.py` (giải thích bằng lời) · `sap_xep_file.py` (AI đọc cấu trúc file lộn xộn) |
 | `tests/` | pytest: lõi tính toán, máy chủ (vai trò, cách ly dữ liệu, đơn hàng, gói, phê duyệt, nhật ký, kiểm tra, thông báo, trợ lý AI giả) |
 | `nghien_cuu/` | `pipeline.py` (mô phỏng so sánh chính sách, độ nhạy, hình) và `output/` (kết quả chính thức cho bài thi): `python -m nghien_cuu.pipeline` |
-| `tai_lieu/` | Đặc tả V1.1, hồ sơ thuật toán, tài liệu khoa học |
+| `tai_lieu/` | Đặc tả V1.1, hồ sơ thuật toán, tài liệu khoa học, `tinh_nang/` (mỗi tính năng một file .md) |
 
 ## Giới hạn hiện tại
 

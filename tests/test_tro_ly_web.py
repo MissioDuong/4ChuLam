@@ -139,7 +139,9 @@ def test_api_ban_tin_chat_va_soan_tin(kho, monkeypatch):
 
         client = ClientKichBan(["Bản tin AI: đặt pía hôm nay."])
         monkeypatch.setattr(tlw, "client_mac_dinh", lambda: (client, "gia"))
-        assert c.get("/api/ban-tin", headers=lan).json() == {"van_ban": "Bản tin AI: đặt pía hôm nay.", "nguon": "ai", "ngay": "2026-11-24"}
+        bt = c.get("/api/ban-tin", headers=lan).json()
+        assert {k: bt[k] for k in ("van_ban", "nguon", "ngay")} == {"van_ban": "Bản tin AI: đặt pía hôm nay.", "nguon": "ai", "ngay": "2026-11-24"}
+        assert bt["han_muc"]["muc"] in ("du", "sap_het") and bt["han_muc"]["cau"]                # mức AI còn lại hiện ngay dưới bản tin
         assert c.get("/api/ban-tin", headers=lan).json()["nguon"] == "ai"            # lấy bản đã lưu, không gọi AI lần hai
         assert client.kich_ban == [] and len(client.da_gui) == 1
     finally:

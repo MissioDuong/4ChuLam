@@ -121,7 +121,7 @@ def _kho_banh_keo(kho, hn):
     # Lịch sử trả tiền (mô phỏng): hết dùng thử → mua 1 tháng → gia hạn 3 tháng → gia hạn 6 tháng
     _da_tra(pv, hn, [("DEMOBT01", "nang_cao", 1, -130, "mua_moi"), ("DEMOBT02", "nang_cao", 3, -100, "gia_han"),
                      ("DEMOBT03", "nang_cao", 6, -12, "gia_han")])
-    kho.them("luot_ai", {"ma_kho": pv.ma_kho, "thang": dv.chuoi_ngay(hn)[:7], "so_luot": 37})
+    kho.them("luot_ai", {"ma_kho": pv.ma_kho, "thang": dv.chuoi_ngay(hn)[:7], "so_luot": 37, "so_token": 212_000})
     _nhat_ky_mau(kho, pv, hn, ma_theo_ten)
 
 
@@ -267,7 +267,7 @@ def gan_ma_vach_mau(kho, ma_kho="kho-ben-thanh"):
 
 
 def vi_du_cho_duyet(kho, hn=None, ma_kho="kho-ben-thanh"):
-    """Lần chạy đầu: gộp đơn nháp và gửi chủ sạp duyệt, để demo có sẵn một đề xuất chờ anh Hùng / chị Mai trả lời."""
+    """Lần chạy đầu và --lam-lai: gộp đơn nháp và gửi chủ sạp duyệt, để demo có sẵn một đề xuất chờ anh Hùng / chị Mai trả lời."""
     pv, hn = PhamVi(kho, ma_kho), hn or dv.hom_nay()
     cua_kho = {t.get("ma_chu_hang") for t in kho.tim("tai_khoan", ma_kho=ma_kho, vai_tro="chu_kho")}
     dv.tao_don_nhap(pv, hn, cua_kho)
@@ -288,9 +288,11 @@ def nap_neu_trong(kho):
 
 
 def lam_lai(kho):
+    """Xoá hết rồi nạp lại như lần chạy đầu (kể cả đề xuất mẫu đang chờ chủ sạp duyệt)."""
     for b in BANG:
         kho.xoa(b)
     nap(kho)
+    vi_du_cho_duyet(kho)
 
 
 if __name__ == "__main__":

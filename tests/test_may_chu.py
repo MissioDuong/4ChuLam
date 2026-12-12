@@ -96,6 +96,13 @@ def test_chi_tiet_what_if_va_mo_phong(c, lan):
     cao = c.get(f"/api/mat-hang/{ma}/chi-tiet?csl=0.99", headers=lan).json()["ket_qua"]
     assert cao["ss"] > d["ket_qua"]["ss"] and cao["rop"] > d["ket_qua"]["rop"]
 
+    # Sổ bán vài trăm ngày mà biểu đồ chỉ vẽ đoạn cuối → người dùng tưởng nhập hụt. Tóm tắt phải nói đúng cả sổ,
+    # và lịch sử gửi về phải đủ dài để giao diện cho xem 1 năm / tất cả (xem `dich_vu.NGAY_BIEU_DO`).
+    sb, ls = d["so_ban"], d["bieu_do"]["lich_su"]
+    assert sb["so_ngay"] == len(ls) and sb["so_ngay"] > 60, sb
+    assert (sb["tu"], sb["den"]) == (ls[0]["ngay"], ls[-1]["ngay"])
+    assert abs(sb["tong"] - sum(r["ban"] for r in ls)) < 1e-6 and sb["tong"] > 0
+
 
 def test_ghi_so_ban_tru_ton_theo_chenh_lech(c, lan):
     dong = next(x for x in c.get("/api/so-ban", headers=lan).json()["dong"] if x["ten"].startswith("Bánh pía"))
@@ -200,7 +207,9 @@ class _TinNhan:
 
 def test_ai_trang_thai_khi_chua_co_khoa_va_tra_ma_vach(c, lan, monkeypatch):
     monkeypatch.setattr(gt.tl, "doc_cau_hinh", lambda: (None, "gia"))
-    assert c.get("/api/ai/trang-thai", headers=lan).json() == {"san_sang": False, "mo_hinh": None, "co_trong_goi": True}
+    ts = c.get("/api/ai/trang-thai", headers=lan).json()
+    assert (ts["san_sang"], ts["mo_hinh"], ts["co_trong_goi"]) == (False, None, True)
+    assert ts["han_muc"]["muc"] in ("du", "sap_het", "het") and ts["han_muc"]["cau"]      # mức AI hiện ngay ở bảng trợ lý
     assert c.post("/api/nhan-dien", headers=lan, json={"anh_b64": "AAAA"}).status_code in (404, 405)     # đã bỏ chụp ảnh
     mh = c.get("/api/danh-muc", headers=lan).json()["mat_hang"][0]
     assert c.put(f"/api/mat-hang/{mh['ma']}", headers=lan, json={"ma_vach": "8934563138165"}).status_code == 200
@@ -217,3 +226,61 @@ def test_ham_sach_va_ngay(c):
     assert dv.sach({"a": float("nan"), "b": dv.doc_ngay("2026-01-05")}) == {"a": None, "b": "2026-01-05"}
     with pytest.raises(dv.LoiNhap):
         dv.doc_ngay("hôm qua")
+
+
+def test_hang_qua_han_khong_duoc_tinh_la_hang_ban_duoc(c, lan):
+    """Lô đã quá hạn nằm trong sổ nhưng không bán được: không tính vào tồn, không được dùng để nói 'chưa cần đặt',
+    và ghi số bán không trừ vào nó (trừ vào đó là app tự ghi nhận đã bán hàng hỏng)."""
+    import pandas as pd
+
+    pv, hn = PhamVi(ung_dung._kho, "kho-ben-thanh"), pd.Timestamp(HOM_NAY)
+    mh = pv.tim("mat_hang")[0]
+    pv.xoa("lo_hang", ma_mat_hang=mh["ma"])
+    pv.them("lo_hang", {"ma": "lo-qh", "ma_mat_hang": mh["ma"], "so_luong": 500,
+                        "han_su_dung": dv.chuoi_ngay(hn - pd.Timedelta(days=10)), "ngay_nhap": "2026-10-01"})
+    pv.them("lo_hang", {"ma": "lo-tot", "ma_mat_hang": mh["ma"], "so_luong": 10,
+                        "han_su_dung": dv.chuoi_ngay(hn + pd.Timedelta(days=60)), "ngay_nhap": "2026-11-01"})
+
+    r = next(x for x in dv.tong_quan(pv, hn)["mat_hang"] if x["ma"] == mh["ma"])
+    assert r["ton_kho"] == 10 and r["ton_qua_han"] == 500        # 500 gói hỏng không phải là hàng bán được
+    assert r["nen_dat"] is True and r["mau"] == "do"
+    assert any("quá hạn" in c for c in r["canh_bao"])
+
+    dv.ghi_so_ban(pv, dv.chuoi_ngay(hn), [{"ma": mh["ma"], "so_luong": 4}], hn)
+    con = {b["ma"]: b["so_luong"] for b in dv.lo_cua(pv, mh["ma"])}
+    assert con["lo-qh"] == 500 and con["lo-tot"] == 6           # chỉ trừ lô còn hạn
+
+
+def test_het_token_ai_thi_khoa_moi_tinh_nang_ai(c, lan, monkeypatch):
+    """Hạn mức AI của gói tính theo TOKEN thật: hết token là khoá trợ lý, giải thích, bản tin AI (dù còn lượt),
+    và token của mỗi lượt được cộng đúng vào tháng đó."""
+    from may_chu import goi_dich_vu as gdv
+    from tro_ly_ai import giai_thich as gt_, ket_noi
+
+    monkeypatch.setattr(gt_, "trang_thai", lambda: (True, "gia"))         # coi như đã có khoá AI
+    k = ung_dung._kho.tim_mot("khach", ma_kho="kho-ben-thanh")
+    hn = dv.hom_nay()
+    gh = gdv.GOI[k["goi"]]["token_ai"]
+    dau = gdv.luot_ai(ung_dung._kho, k, hn)
+    assert gh and dau["token_gioi_han"] == gh and dau["token_con"] == gh - dau["token_da_dung"]
+
+    ket_noi.dat_lai_token()                                               # một lượt tiêu 1.234 token
+    ket_noi.ghi_token(type("R", (), {"usage": type("U", (), {"total_tokens": 1234})()})())
+    gdv.ghi_token_ai(ung_dung._kho, k, hn, ket_noi.token_da_dung())
+    assert gdv.luot_ai(ung_dung._kho, k, hn)["token_da_dung"] == dau["token_da_dung"] + 1234
+
+    hm = c.get("/api/ai/trang-thai", headers=lan).json()["han_muc"]       # người dùng thấy mức còn lại ngay ở bảng trợ lý
+    assert hm["muc"] == "du" and "lượt hỏi" in hm["cau"] and "token" in hm["cau"]
+
+    gdv.ghi_token_ai(ung_dung._kho, k, hn, gh)                            # dùng hết hạn mức
+    assert gdv.luot_ai(ung_dung._kho, k, hn)["token_con"] == 0
+    r = c.post("/api/ai/chat", headers=lan, json={"cau_hoi": "hôm nay cần làm gì?"}).json()
+    assert r["san_sang"] is False and "token" in r["loi"]
+    assert r["han_muc"]["muc"] == "het" and "mở lại ngày" in r["han_muc"]["cau"]
+    assert c.get("/api/ai/trang-thai", headers=lan).json()["han_muc"]["muc"] == "het"
+    mh = c.get("/api/danh-muc", headers=lan).json()["mat_hang"][0]
+    r = c.post("/api/ai/giai-thich", headers=lan, json={"ma": mh["ma"]})
+    assert r.status_code == 403 and "token" in r.json()["loi"]
+    bt = c.get("/api/ban-tin", headers=lan).json()
+    assert bt["nguon"] == "mau" and "token" in bt.get("loi", "")          # bản tin vẫn ra, bằng câu mẫu
+    assert c.get("/api/tong-quan", headers=lan).status_code == 200        # các màn hình khác không bị ảnh hưởng

@@ -1,7 +1,7 @@
 // TRANG CHI TIẾT một mặt hàng (#/mat-hang/<mã>): 3 câu trả lời, rủi ro nói bằng lời, chọn "mức yên tâm" (CSL what-if),
 // biểu đồ, và mục "Xem chi tiết" (công thức với số thật, bảng sai số dự báo, số ngày hàng về, lô hàng).
 // Là trang riêng (không phải ngăn kéo) để đọc thoải mái trên màn hình rộng và gửi được liên kết.
-import { goi, e, so, tien, pt, ngay, thu, the_ba_cau, co, tt } from "./nen_tang.js";
+import { goi, e, so, tien, pt, ngay, thu, the_ba_cau, co, tt, o_muc_ai, lam_moi_muc_ai } from "./nen_tang.js";
 import { bieu_do_ban, bieu_do_ton } from "./bieu_do.js";
 import { nut_xu_ly, gan_xu_ly } from "./xu_ly.js";
 
@@ -10,6 +10,7 @@ const NGUON_LT = {
   co_ve_mac_dinh: (n) => `Mới có ${n} lần giao (dưới 5): trung bình được trộn với số bạn nhập; độ dao động vẫn dùng số bạn nhập vì ${n} lần là quá ít để tin.`,
   so_do: (n) => `Đo từ ${n} lần giao thực tế đã ghi.`,
 };
+const KHOANG = [[60, "60 ngày"], [365, "1 năm"], [0, "Tất cả"]];   // 0 = cả sổ bán máy chủ gửi về
 const TEN_RANG_BUOC = { eoq: "lượng đặt tối ưu chi phí (EOQ)", han_dung: "trần hạn dùng", ngan_sach: "trần ngân sách" };
 
 function cong_thuc(k, tp) {
@@ -44,14 +45,17 @@ export async function ve_trang_mat_hang(el, ma) {
   const quay_lai = tt.quay_lai || (duoc_sua ? "#/hang" : "#/hang-cua-toi");
   el.innerHTML = `<p><a class="quay-lai" href="${e(quay_lai)}">← Quay lại</a></p><div id="ct_than"><p class="phu">Đang tính…</p></div>`;
   const ngan = el.querySelector("#ct_than");
-  let csl = null;
+  let csl = null, khoang = 60;                                     // biểu đồ mở ra ở 60 ngày cuối cho dễ nhìn
 
   async function ve() {
     let d;
     try { d = await goi(`/mat-hang/${ma}/chi-tiet${csl ? "?csl=" + csl : ""}`); } catch (x) { ngan.innerHTML = `<div class="bao loi">${e(x.message)}</div>`; return; }
     const k = d.ket_qua, mh = d.mat_hang, dv = mh.don_vi;
     document.title = `${mh.ten} · Bánh Kẹo Chợ`;
-    const dau = `<h1>${e(mh.ten)}</h1><p class="phu">${e(k.ten_chu_hang || "")}${k.ten_ncc ? " · nhập từ " + e(k.ten_ncc) : ""}</p>`;
+    // Sổ bán có thể vài trăm ngày mà biểu đồ chỉ vẽ đoạn cuối: nói ngay ở đầu trang là trong sổ đang có bao nhiêu
+    const sb = d.so_ban;
+    const dau = `<h1>${e(mh.ten)}</h1><p class="phu">${e(k.ten_chu_hang || "")}${k.ten_ncc ? " · nhập từ " + e(k.ten_ncc) : ""}</p>
+      ${sb ? `<p class="phu">Sổ bán: <b>${so(sb.so_ngay)} ngày</b> · ${ngay(sb.tu)} → ${ngay(sb.den)} · đã bán tổng cộng <b>${so(sb.tong)} ${e(mh.don_vi)}</b></p>` : ""}`;
     if (!k.co_du_lieu) { ngan.innerHTML = dau + the_ba_cau(k); return; }
     const khac = csl && Math.abs(csl - mh.muc_phuc_vu) > 1e-9;
     const xu_ly = nut_xu_ly(k, 6);
@@ -73,7 +77,9 @@ export async function ve_trang_mat_hang(el, ma) {
         ${duoc_sua ? `<button class="nut nho" id="luu_csl">Dùng mức ${pt(csl)} cho mặt hàng này</button>` : ""}</div>` : ""}
 
       <h2>Đã bán và dự báo</h2>
-      <div class="the">${bieu_do_ban(d.bieu_do.lich_su, d.bieu_do.du_bao)}
+      <div class="the">
+        <div class="hang-nut" style="margin-bottom:.6rem">${KHOANG.map(([n, ten]) => `<button class="nut phu2 nho" data-khoang="${n}">${ten}</button>`).join("")}</div>
+        <div id="bd_ban"></div>
         <p class="phu">Cách dự báo đang dùng: <b>${e(d.du_bao.ten_mo_hinh)}</b>. ${e(d.du_bao.ghi_chu || "")}</p></div>
       <h2>Tồn kho dự kiến nếu không đặt thêm</h2>
       <div class="the">${bieu_do_ton(d.bieu_do.ton, k.rop, k.ss)}</div>
@@ -102,15 +108,26 @@ export async function ve_trang_mat_hang(el, ma) {
         ${d.dang_ve.map((v) => `<p>Đang về: ${so(v.so_luong)} ${e(dv)}, dự kiến ${v.sau_ngay === 0 ? "hôm nay" : "sau " + v.sau_ngay + " ngày"}.</p>`).join("")}</details>
       ${co("ai") ? `<details><summary>Nhờ AI giải thích bằng lời</summary>
         <p class="phu">AI chỉ diễn đạt lại các con số app đã tính, không tự tính. Nội dung được gửi tới dịch vụ AI bên ngoài.</p>
-        <button class="nut phu2 nho" id="ai_gt">Giải thích khuyến nghị này</button><div id="ai_kq" style="white-space:pre-wrap;margin:.6rem 0"></div></details>` : ""}`;
+        <button class="nut phu2 nho" id="ai_gt">Giải thích khuyến nghị này</button>${o_muc_ai()}<div id="ai_kq" style="white-space:pre-wrap;margin:.6rem 0"></div></details>` : ""}`;
 
     gan_xu_ly(ngan, [k], ve);
+    // Đổi khoảng xem biểu đồ: cắt tại chỗ, không gọi lại máy chủ (cả sổ đã có sẵn trong d.bieu_do.lich_su)
+    const ve_bd = () => {
+      const ls = d.bieu_do.lich_su, n = ls.length;
+      const lay = khoang && khoang < n ? ls.slice(n - khoang) : ls;
+      ngan.querySelector("#bd_ban").innerHTML = bieu_do_ban(lay, d.bieu_do.du_bao)
+        + (khoang && khoang < n ? `<p class="phu">Đang xem ${so(lay.length)} ngày cuối trong ${so(n)} ngày của sổ bán.</p>` : "");
+      ngan.querySelectorAll("[data-khoang]").forEach((b) => b.classList.toggle("chon", Number(b.dataset.khoang) === khoang));
+    };
+    ngan.querySelectorAll("[data-khoang]").forEach((b) => (b.onclick = () => { khoang = Number(b.dataset.khoang); ve_bd(); }));
+    ve_bd();
     ngan.querySelectorAll("[data-csl]").forEach((b) => (b.onclick = () => { csl = Number(b.dataset.csl); ve(); }));
     const luu = ngan.querySelector("#luu_csl");
     if (luu) luu.onclick = async () => {
       if (await thu(() => goi(`/mat-hang/${ma}`, { method: "PUT", body: { muc_phuc_vu: csl } }), "Đã lưu mức yên tâm mới") !== undefined) { csl = null; await ve(); }
     };
     const ai_gt = ngan.querySelector("#ai_gt");
+    if (ai_gt) lam_moi_muc_ai();
     if (ai_gt) ai_gt.onclick = async (ev) => {
       const o = ngan.querySelector("#ai_kq");
       ev.target.disabled = true; o.textContent = "Đang hỏi AI…";

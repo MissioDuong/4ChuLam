@@ -3,7 +3,7 @@
 //     ve_dang_ky (người quản lý kho tự đăng ký → gói Dùng thử), ve_dang_ky_moi (chủ hàng đăng ký bằng mã mời), ve_bang_gia
 //   Trang trong app: ve_goi (người quản lý kho: gói hiện tại, mua / gia hạn bằng chuyển khoản), ve_tai_khoan (đổi mật khẩu)
 //   ve_cho_duyet: kho chưa được admin duyệt / bị từ chối / bị khoá: chỉ thấy lời báo, thông báo và nút đăng xuất
-import { tt, goi, dat_token, e, tien, ngay, thu, bao, doc_bieu_mau } from "./nen_tang.js";
+import { tt, goi, dat_token, e, so, tien, ngay, thu, bao, doc_bieu_mau } from "./nen_tang.js";
 import { logo, TEN_APP } from "./bieu_tuong.js";
 const LOGO_DAU = () => `<span class="logo">${logo(32, { nhan: TEN_APP })}</span>`;
 
@@ -162,7 +162,7 @@ function the_goi(g, tinh_nang, { nut = "" } = {}) {
     <ul class="ds-tn">${Object.entries(tinh_nang).map(([ma, ten]) => `<li class="${g.tinh_nang.includes(ma) ? "co" : "khong"}">${e(ten.split(":")[0])}</li>`).join("")}
       <li class="co">${g.toi_da_chu_hang ? `Tối đa <b>${g.toi_da_chu_hang} chủ hàng</b> gửi hàng cùng lúc` : "Không giới hạn chủ hàng, nhiều kho"}</li>
       <li class="co">${g.toi_da_mat_hang ? `Tối đa ${g.toi_da_mat_hang} mặt hàng` : "Không giới hạn mặt hàng"}</li>
-      ${g.luot_ai ? `<li class="co">${g.luot_ai} lượt AI mỗi tháng</li>` : ""}</ul>${nut}</div>`;
+      ${g.luot_ai ? `<li class="co">${g.luot_ai} lượt AI mỗi tháng${g.token_ai ? ` (${Math.round(g.token_ai / 1000)} nghìn token)` : ""}</li>` : ""}</ul>${nut}</div>`;
 }
 
 function cong_tac_chu_ky() {
@@ -211,6 +211,7 @@ export async function ve_goi(el) {
     <div class="the"><div class="dau-the"><div><h3>Gói ${e(g.ten)}</h3><p>Hết hạn ngày <b>${ngay(g.ngay_het_han)}</b> · ${g.het_han ? "đã quá " + -g.con_ngay + " ngày" : "còn " + g.con_ngay + " ngày"}</p></div>${tinh_trang}</div>
       <p>Chủ hàng đang gửi: <b>${g.so_chu_hang}${g.toi_da_chu_hang ? " / " + g.toi_da_chu_hang : ""}</b>${g.toi_da_mat_hang ? ` · tối đa ${g.toi_da_mat_hang} mặt hàng` : ""}
         · Lượt AI tháng này: <b>${g.luot_ai.gioi_han === 0 ? "gói không có AI" : g.luot_ai.da_dung + (g.luot_ai.gioi_han == null ? "" : " / " + g.luot_ai.gioi_han)}</b></p>
+      ${g.luot_ai.token_gioi_han ? `<p class="phu">Token AI tháng này: <b>${so(g.luot_ai.token_da_dung)} / ${so(g.luot_ai.token_gioi_han)}</b>${g.luot_ai.token_con === 0 ? " — đã hết, trợ lý AI tạm khoá tới đầu tháng sau (các màn hình khác vẫn dùng bình thường)" : ` · còn ${so(g.luot_ai.token_con)}`}</p>` : ""}
       ${g.het_han ? `<div class="bao loi">Gói đã hết hạn: bạn vẫn xem được mọi số liệu nhưng chưa ghi số bán, sửa danh mục hay đặt đơn được. Gia hạn bên dưới để dùng tiếp.</div>` : ""}</div>
     ${cho ? `<h2>Yêu cầu đang chờ xác nhận</h2>${the_chuyen_khoan(cho, ck)}` : ""}
     <h2>${g.ma === "dung_thu" || g.het_han ? "Chọn gói" : "Gia hạn hoặc nâng cấp"}</h2>

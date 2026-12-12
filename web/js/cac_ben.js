@@ -5,7 +5,7 @@
 //   ve_thanh_toan    admin: yêu cầu mua gói chờ xác nhận tiền về, liên hệ gói Doanh nghiệp
 //   mo_tin           ngăn kéo hiện tin nhắn soạn sẵn (dùng chung với màn hình Đơn hàng)
 //   ve_nha_cung_cap  cổng nhà cung cấp qua liên kết: xác nhận đơn và ngày giao, không cần tài khoản
-import { goi, e, so, tien, ngay, ngay_ngan, thu, bao, mo_ngan, the_ba_cau, tt, nay, rung } from "./nen_tang.js";
+import { goi, e, so, tien, ngay, ngay_ngan, thu, bao, mo_ngan, the_ba_cau, tt, nay, rung, o_muc_ai } from "./nen_tang.js";
 import { logo, TEN_APP } from "./bieu_tuong.js";
 import { gan_chi_tiet } from "./chi_tiet.js";
 import { o_quet, gan_quet, hoi_chon } from "./ma_vach.js";
@@ -20,7 +20,7 @@ function ve_de_xuat(ds) {
   return `<section id="de_xuat" class="${cho ? "can-lam" : ""}"><h2 style="margin-top:.2rem">${cho ? `Kho đề xuất nhập hàng · chờ bạn duyệt (${cho})` : "Đề xuất nhập hàng đã trả lời"}</h2>
     <p class="phu">Bạn quyết định: đồng ý (chỉnh số nếu muốn) hoặc không đặt. Kho chỉ đặt dòng bạn đồng ý, đổi ý được tới khi kho đặt hàng.</p>
     <div class="luoi c2">${ds.map((x) => `<div class="the the-de-xuat ${x.duyet === "cho_duyet" ? "" : "xong"}" data-dx="${e(x.ma_don)}|${e(x.ma_mat_hang)}">
-      <div class="dau-the"><div><h3>${e(x.ten)}</h3><small>nhập từ ${e(x.ten_ncc)}</small></div><span class="nhan-mau ${MAU_DX[x.duyet]}">${e(x.ten_duyet)}</span></div>
+      <div class="dau-the"><div><h3>${e(x.ten)}</h3><small>nhập từ ${e(x.ten_ncc)}${x.mua_kem ? " · mua kèm chuyến này" : ""}</small></div><span class="nhan-mau ${MAU_DX[x.duyet]}">${e(x.ten_duyet)}</span></div>
       <p>Kho đề xuất <b>${so(x.so_luong_de_xuat ?? x.so_luong)} ${e(x.don_vi || "")}</b>${x.dat_muon_nhat ? `, cần đặt chậm nhất <b class="${x.tre ? "chu-do" : ""}">${ngay(x.dat_muon_nhat)}</b>` : ""}.</p>
       ${x.ly_do ? `<p class="phu">Vì sao: ${e(x.ly_do)}</p>` : ""}
       ${x.lan_truoc_khong_dat && x.duyet === "cho_duyet" ? `<p class="phu">Lần trước (${ngay_ngan(x.lan_truoc_khong_dat.ngay)}) bạn không đặt mặt hàng này${x.lan_truoc_khong_dat.ly_do ? `: “${e(x.lan_truoc_khong_dat.ly_do)}”` : ""}. Kho đề xuất lại vì hàng vẫn tới mức cần nhập.</p>` : ""}
@@ -194,6 +194,7 @@ export async function ve_quan_tri(el) {
 export function mo_tin(r) {
   const ngan = mo_ngan(`<h2 style="margin-top:0">Tin nhắn soạn sẵn</h2>
     <p class="phu">${r.nguon === "ai" ? "AI viết từ số liệu của app. Đọc lại trước khi gửi." : "Câu mẫu của app" + (r.loi ? ` (AI chưa dùng được: ${e(r.loi)})` : "") + "."} Bạn sửa được trực tiếp trong ô.</p>
+    ${r.han_muc ? o_muc_ai() : ""}
     <textarea rows="9" style="width:100%">${e(r.van_ban)}</textarea>
     <div class="hang-nut" style="margin-top:.7rem"><button class="nut" id="chep_tin">Chép tin nhắn</button></div>`);
   ngan.querySelector("#chep_tin").onclick = () => chep(ngan.querySelector("textarea").value);

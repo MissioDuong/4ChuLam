@@ -8,7 +8,6 @@ Ai xem được:
   người quản lý kho: mọi dòng của kho mình · chủ hàng: chỉ dòng dính tới hàng của mình · admin: mọi kho (để kiểm tra).
 """
 import time
-from datetime import datetime
 
 from . import dich_vu as dv
 
@@ -47,8 +46,7 @@ def nguoi(tk):
 
 
 def luc(hn):
-    """Thời điểm ghi: ngày của app (có thể bị đặt cố định khi chạy thử) + giờ thật."""
-    return f"{dv.chuoi_ngay(hn)}T{datetime.now():%H:%M:%S}"
+    return dv.luc_nay(hn)
 
 
 def ghi(kho, ma_kho, ai, hanh_dong, mo_ta, hn, luc_ghi=None, **them):

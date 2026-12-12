@@ -20,9 +20,30 @@ export async function goi(duong, { method = "GET", body, tu_ai = false } = {}) {
     const loi = new Error(d.loi || d.detail || "Có lỗi xảy ra. Hãy thử lại.");
     loi.ma = r.status;
     loi.can_nang_cap = Boolean(d.can_nang_cap);
+    if (loi.can_nang_cap && duong !== "/ai/trang-thai") lam_moi_muc_ai();   // hết lượt / hết token giữa chừng: hiện mức mới
     throw loi;
   }
+  if (d && d.han_muc) bao_muc_ai(d.han_muc);
   return d;
+}
+
+/** MỨC AI CÒN LẠI THÁNG NÀY, hiện ngay chỗ người dùng bấm AI (sắp xếp file, bản tin, soạn tin, giải thích, bảng trợ lý).
+ *  Câu chữ và mức (du / sap_het / het) do máy chủ viết (goi_dich_vu.muc_dung_ai); mọi câu trả lời API có "han_muc" đều
+ *  cập nhật mọi ô [data-muc-ai] đang mở và báo sự kiện "muc-ai" cho bảng trợ lý. */
+let muc_ai = null;
+export const o_muc_ai = () => `<div data-muc-ai class="muc-ai o-the ${muc_ai ? muc_ai.muc : ""}" ${muc_ai && muc_ai.muc !== "khong_co" ? "" : "hidden"}>${muc_ai ? e(muc_ai.cau) : ""}</div>`;
+export function bao_muc_ai(hm) {
+  muc_ai = hm;
+  document.querySelectorAll("[data-muc-ai]").forEach((o) => {
+    o.className = `muc-ai o-the ${hm.muc}`;
+    o.textContent = hm.cau;
+    o.hidden = hm.muc === "khong_co";
+  });
+  window.dispatchEvent(new CustomEvent("muc-ai", { detail: hm }));
+}
+export function lam_moi_muc_ai() {
+  if (!tt.toi || tt.toi.vai_tro !== "chu_kho") return;
+  goi("/ai/trang-thai").catch(() => {});                                // không lấy được thì thôi, không chặn việc đang làm
 }
 
 /** Tải một file từ máy chủ (kèm token) và lưu về máy, ví dụ file Excel mẫu. body: gửi POST kèm dữ liệu. */
@@ -57,6 +78,7 @@ function bao_ban_moi(ban) {
 
 export function dat_token(token) {
   tt.token = token;
+  muc_ai = null;                                                      // đổi tài khoản: mức AI của kho cũ không còn đúng
   if (token) sessionStorage.setItem("ss_token", token); else sessionStorage.removeItem("ss_token");
 }
 

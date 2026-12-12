@@ -144,3 +144,13 @@ def test_admin_thay_toan_bo_hoat_dong_theo_mau(c):
     assert d["dem"]["chu_kho"] > 0 and d["dem"]["chu_hang"] >= 1 and d["dem"]["he_thong"] >= 1
     assert {x["nguon"] for x in c.get("/api/quan-tri/hoat-dong?nguon=chu_hang", headers=qt).json()["hoat_dong"]} == {"chu_hang"}
     assert c.get("/api/quan-tri/hoat-dong", headers=vao(c, "lan@smartstock.demo")).status_code == 403
+
+
+def test_gia_ban_duoi_von_khong_lo_gia_cho_admin():
+    k = KhoTep()
+    hn = pd.Timestamp(HN)
+    du_lieu_mau.nap(k, hn)
+    m = k.tim("mat_hang", ma_kho="kho-ben-thanh")[0]
+    k.sua("mat_hang", {"ma_kho": "kho-ben-thanh", "ma": m["ma"]}, {"gia_von": 98765, "gia_ban": 43210})
+    p = next(x for x in kt.quet(k, hn) if x["loai"] == "gia_ban_duoi_von" and x["doi_tuong"] == m["ten"])
+    assert not any(so in str(p) for so in ("98.765", "98765", "43.210", "43210"))       # admin đọc câu này: không có giá

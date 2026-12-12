@@ -1,11 +1,12 @@
 // MÀN HÌNH CỦA CHỦ KHO (người dùng chính), theo đúng thứ tự công việc:
 //   ① ve_nhap  ② ve_kho  ③ ve_hang  ④ ve_khuyen_nghi  ⑤ ve_don   (ô quét mã vạch ở ③ và ở Nhập liệu: ma_vach.js)
-import { goi, e, so, tien, ngay, ngay_ngan, nhan_mau, bao, thu, mo_ngan, dong_ngan, the_ba_cau, the_viec, doc_bieu_mau, tt, co, khoa_goi, chu_ai, tai_ve, doc_tep_b64 } from "./nen_tang.js";
+import { goi, e, so, tien, ngay, ngay_ngan, nhan_mau, bao, thu, mo_ngan, dong_ngan, the_ba_cau, the_viec, doc_bieu_mau, tt, co, khoa_goi, chu_ai, tai_ve, doc_tep_b64, o_muc_ai, lam_moi_muc_ai } from "./nen_tang.js";
 import { gan_chi_tiet } from "./chi_tiet.js";
 import { mo_tin } from "./cac_ben.js";
 import { o_quet, gan_quet, hoi_chon } from "./ma_vach.js";
 import { nut_xu_ly, gan_xu_ly } from "./xu_ly.js";
 import { bt } from "./bieu_tuong.js";
+import { mo_bang_sua } from "./bang_sua.js";
 
 const nut_ct = (m) => (m.co_du_lieu ? `<button class="nut phu2 nho" data-ct="${e(m.ma)}">Xem chi tiết và chọn mức yên tâm</button>` : "");
 const dau_trang = (ten, mo_ta, ben_phai = "") => `<div class="dau-man"><div><h1>${ten}</h1><p class="phu">${mo_ta}</p></div>${ben_phai}</div>`;
@@ -89,7 +90,7 @@ export async function ve_kho(el) {
   try {
     const bt_ = await goi("/ban-tin");
     el.querySelector("#ban_tin").innerHTML = `<div class="dau-the"><h3>Bản tin hôm nay</h3><small>${bt_.nguon === "ai" ? "✦ AI viết từ số liệu của app" : "Tự động từ số liệu của app"}</small></div>
-      <div class="van-ban">${chu_ai(bt_.van_ban)}</div>`;
+      <div class="van-ban">${chu_ai(bt_.van_ban)}</div>${bt_.han_muc ? o_muc_ai() : ""}`;
   } catch { el.querySelector("#ban_tin")?.remove(); }
 }
 
@@ -171,6 +172,7 @@ export async function ve_don(el) {
     + (x.duyet === "dong_y" && x.so_luong_de_xuat != null && Math.abs(x.so_luong - x.so_luong_de_xuat) > 1e-9 ? `<br><small>đề xuất ${so(x.so_luong_de_xuat)}, chủ sạp sửa</small>` : "")
     + (x.duyet === "khong_dat" && x.ly_do_chu_hang ? `<br><small>“${e(x.ly_do_chu_hang)}”</small>` : "")
     + (x.lan_truoc_khong_dat && x.duyet !== "khong_dat" ? `<br><small class="chu-do">Chủ sạp đã không đặt ngày ${ngay_ngan(x.lan_truoc_khong_dat.ngay)}${x.lan_truoc_khong_dat.ly_do ? `: “${e(x.lan_truoc_khong_dat.ly_do)}”` : ""}</small>` : "")
+    + (x.mua_kem ? `<br><small class="phu">mua kèm</small>` : "")
     + (x.ghi_thay ? `<br><small>kho ghi thay</small>` : "") + (x.ma_yeu_cau ? `<br><small>chủ sạp yêu cầu</small>` : "")
     + (x.duyet === "cho_duyet" && !x.co_tai_khoan ? `<br><small>chủ sạp chưa có tài khoản: gọi điện rồi ghi thay</small>` : "");
   const nut_ghi_thay = (x) => (["cho_duyet", "dong_y", "khong_dat"].includes(x.duyet)
@@ -382,39 +384,90 @@ export function ve_xem_truoc(x, cho_ghep = false) {
     ${x.canh_bao.map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}${phan.join("")}`;
 }
 
-/** Kết quả AI sắp xếp file: các chỗ đổi (bỏ chọn được ghép tên / bỏ dòng), xem trước, tải file hoặc nhập. Chưa ghi gì cho tới khi bấm Nhập. */
+/** Dưới bảng sửa trực tiếp: còn lỗi thì liệt kê (bấm để tới ô đó); hết lỗi thì là bản xem trước những gì sẽ ghi. */
+function ve_tom_bang(xem) {
+  if (!xem.loi.length) return ve_xem_truoc(xem);
+  const o_loi = xem.loi.filter((x) => x.id), chung = xem.loi.filter((x) => !x.id);
+  return `<div class="bao loi"><b>Bảng còn ${so(xem.loi.length)} lỗi nên chưa nhập được.</b> Sửa ngay trong bảng (ô đỏ) rồi bấm <b>Kiểm tra lại</b>.</div>
+    ${chung.map((x) => `<div class="bao loi">${vi_tri(x) ? vi_tri(x) + ": " : ""}${e(x.noi_dung)}</div>`).join("")}
+    ${o_loi.length ? `<details class="the" style="margin-top:.6rem"><summary>Danh sách lỗi (${so(o_loi.length)})</summary>
+      ${o_bang(["Trong file gốc", "Lỗi", ""], o_loi.slice(0, 200).map((x, i) => `<tr><td>${e(x.nguon || "Dòng thêm tay")}</td><td>${e(x.noi_dung)}</td>
+        <td><button class="nut phu2 nho" data-di="${i}">Sửa ô này</button></td></tr>`))}
+      ${o_loi.length > 200 ? `<p class="phu">… và ${so(o_loi.length - 200)} lỗi khác.</p>` : ""}</details>` : ""}`;
+}
+
+/** Kết quả AI sắp xếp file: các chỗ AI đổi (bỏ chọn được ghép tên / bỏ dòng) + BẢNG SỬA TRỰC TIẾP (bang_sua.js).
+ * Từ lúc người dùng sửa một ô, bảng là bản chính: khoá lựa chọn của AI, phải Kiểm tra lại trước khi nhập. Chưa ghi gì cho tới khi bấm Nhập. */
 function ve_ai(o, r, than, ten_file, xong) {
   const bo_qua = new Set(r.thay_doi.filter((t) => !t.dong_y).map((t) => t.id));
   const goi_ke_hoach = () => ({ ...than, ke_hoach: r.ke_hoach, bo_qua: [...bo_qua] });
+  let xem = r.xem, can_kiem = false;
   o.innerHTML = `<h3 style="margin-top:1rem">AI đề xuất cách sắp xếp</h3>
     ${r.ghi_chu_ai ? `<div class="bao tin">✦ ${e(r.ghi_chu_ai)}</div>` : ""}${r.ghi_chu.map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}
-    <p><b>${so(r.so_thay_doi)} chỗ sẽ đổi</b>${Object.entries(r.dem_thay_doi).map(([k, n]) => ` · ${e(k)}: ${so(n)}`).join("")}. Chưa có gì được ghi.
-      Bỏ chọn những chỗ ghép tên hoặc bỏ dòng mà bạn không đồng ý; các chỗ còn lại chỉ đổi cách viết, không đổi giá trị.</p>
-    ${r.thay_doi.length ? `<div class="cuon" style="max-height:24rem"><table class="bang-cho-doi" aria-label="Các chỗ sẽ đổi, vị trí theo file gốc; ô đánh dấu là đồng ý">
-      ${r.thay_doi.map((t) => `<tr><td>${t.bo_duoc ? `<input type="checkbox" data-id="${e(t.id)}" ${bo_qua.has(t.id) ? "" : "checked"} aria-label="Đồng ý: ${e(t.ten_loai)} ${e(t.cu)}">` : `<span title="Chỉ đổi cách viết">✓</span>`}</td>
-        <td><b>${e(t.ten_loai)}</b> · ${e(t.o_dau)}<br>${e(t.cu)} → <b>${e(t.moi)}</b><br><small class="phu">${e(t.ly_do)}</small></td></tr>`).join("")}</table></div>
-      ${r.so_thay_doi > r.thay_doi.length ? `<p class="phu">Chỉ hiện ${r.thay_doi.length} chỗ đầu; tải file đã sắp xếp để xem hết.</p>` : ""}` : ""}
-    <div class="hang-nut" style="margin-top:.6rem"><button class="nut phu2 nho" id="ap_lai" hidden>Áp dụng lựa chọn</button></div>
-    <h3>Kết quả sau khi sắp xếp</h3>${ve_xem_truoc(r.xem)}
-    <div class="hang-nut" style="margin-top:1rem">${r.xem.co_the_nhap ? `<button class="nut" id="nhap_ai">Nhập vào app</button>` : ""}
-      <button class="nut phu2" id="tai_ai">Tải file đã sắp xếp (.xlsx)</button></div>`;
-  o.querySelectorAll("[data-id]").forEach((c) => (c.onchange = () => {
-    if (c.checked) bo_qua.delete(c.dataset.id); else bo_qua.add(c.dataset.id);
-    o.querySelector("#ap_lai").hidden = false;
-    const n = o.querySelector("#nhap_ai");
-    if (n) n.disabled = true;                                        // phải xem lại kết quả trước khi nhập
+    <details class="the" style="margin-top:.6rem"><summary><b>${so(r.so_thay_doi)} chỗ AI đổi</b>${Object.entries(r.dem_thay_doi).map(([k, n]) => ` · ${e(k)}: ${so(n)}`).join("")}.
+      Bấm để xem danh sách, bỏ chọn chỗ ghép tên hoặc bỏ dòng mà bạn không đồng ý.</summary>
+      <p class="phu" id="khoa_doi" hidden>Bạn đã sửa bảng nên không đổi lựa chọn của AI ở đây được nữa. Muốn đổi thì bấm <b>Bắt đầu lại từ đề xuất AI</b>.</p>
+      ${r.thay_doi.length ? `<div class="cuon" style="max-height:24rem"><table class="bang-cho-doi" aria-label="Các chỗ sẽ đổi, vị trí theo file gốc; ô đánh dấu là đồng ý">
+        ${r.thay_doi.map((t) => `<tr><td>${t.bo_duoc ? `<input type="checkbox" data-doi="${e(t.id)}" ${bo_qua.has(t.id) ? "" : "checked"} aria-label="Đồng ý: ${e(t.ten_loai)} ${e(t.cu)}">` : `<span title="Chỉ đổi cách viết">✓</span>`}</td>
+          <td><b>${e(t.ten_loai)}</b> · ${e(t.o_dau)}<br>${e(t.cu)} → <b>${e(t.moi)}</b><br><small class="phu">${e(t.ly_do)}</small></td></tr>`).join("")}</table></div>
+        ${r.so_thay_doi > r.thay_doi.length ? `<p class="phu">Chỉ hiện ${r.thay_doi.length} chỗ đầu; các ô AI đổi được tô vàng trong bảng.</p>` : ""}` : `<p class="phu">AI không đổi ô nào.</p>`}
+      <div class="hang-nut" style="margin-top:.6rem"><button class="nut phu2 nho" id="ap_lai" hidden>Áp dụng lựa chọn</button></div></details>
+    <h3 style="margin-top:1rem">Bảng sau khi sắp xếp: sửa trực tiếp</h3>
+    <p class="phu">Chưa có gì được ghi. Sửa thẳng vào ô (chọn chủ hàng, nhà cung cấp, mặt hàng trong danh sách gợi ý), bỏ dòng không cần, thêm dòng còn thiếu.
+      Sửa xong bấm <b>Kiểm tra lại</b>; hết lỗi mới nhập được. Ô bạn sửa tay được ghi vào nhật ký.</p>
+    <div id="bs"></div>
+    <div class="hang-nut" style="margin-top:1rem"><button class="nut" id="kiem_lai" hidden>Kiểm tra lại</button>
+      <button class="nut" id="nhap_ai">Nhập vào app</button><button class="nut phu2" id="tai_ai">Tải bảng về (.xlsx)</button>
+      <button class="nut phu2" id="lam_lai" hidden>Bắt đầu lại từ đề xuất AI</button></div>
+    <div id="tom_bang"></div>`;
+  const nut = (id) => o.querySelector("#" + id);
+  const bs = mo_bang_sua(o.querySelector("#bs"), { bang: r.bang, cot: r.cot_bang, danh_sach: r.danh_sach, xem }, () => {
+    if (can_kiem) return;
+    can_kiem = true;                                                 // bảng đã khác lần kiểm: phải kiểm lại trước khi nhập
+    nut("kiem_lai").hidden = false; nut("lam_lai").hidden = false; nut("khoa_doi").hidden = false; nut("ap_lai").hidden = true;
+    o.querySelectorAll("[data-doi]").forEach((c) => (c.disabled = true));
+    dat_nut_nhap();
+  });
+  const dat_nut_nhap = () => {
+    const n = nut("nhap_ai");
+    n.disabled = can_kiem || !xem.co_the_nhap;
+    n.title = can_kiem ? "Bấm Kiểm tra lại trước" : xem.co_the_nhap ? "" : "Bảng còn lỗi";
+  };
+  const ve_tom = () => {
+    const t = nut("tom_bang");
+    t.innerHTML = ve_tom_bang(xem);
+    const o_loi = xem.loi.filter((x) => x.id);
+    t.querySelectorAll("[data-di]").forEach((b) => (b.onclick = () => bs.di_toi(o_loi[b.dataset.di].id, o_loi[b.dataset.di].khoa)));
+    dat_nut_nhap();
+  };
+  ve_tom();
+  o.querySelectorAll("[data-doi]").forEach((c) => (c.onchange = () => {
+    if (c.checked) bo_qua.delete(c.dataset.doi); else bo_qua.add(c.dataset.doi);
+    nut("ap_lai").hidden = false;
+    nut("nhap_ai").disabled = true;                                  // phải xem lại kết quả trước khi nhập
   }));
-  o.querySelector("#ap_lai").onclick = async () => {
+  nut("ap_lai").onclick = async () => {
     const moi = await thu(() => goi("/nhap-file/ke-hoach", { method: "POST", body: goi_ke_hoach() }));
     if (moi) ve_ai(o, moi, than, ten_file, xong);
   };
-  o.querySelector("#tai_ai").onclick = () => thu(() => tai_ve("/nhap-file/ke-hoach/tai", "banh-keo-cho-file-da-sap-xep.xlsx", goi_ke_hoach()), "Đã tải file đã sắp xếp");
-  const nhap = o.querySelector("#nhap_ai");
-  if (nhap) nhap.onclick = async () => {
-    nhap.disabled = true;
-    const kq = await thu(() => goi("/nhap-file/ke-hoach/nhap", { method: "POST", body: goi_ke_hoach() }));
-    if (!kq) { nhap.disabled = false; return; }
-    o.innerHTML = `<div class="bao tin" style="margin-top:1rem"><b>Đã nhập ${e(ten_file)} (AI sắp xếp, bạn đã duyệt):</b> ${kq.mat_hang_moi.length} mặt hàng mới,
+  nut("kiem_lai").onclick = async () => {
+    const moi = await thu(() => goi("/nhap-file/bang/kiem", { method: "POST", body: { bang: bs.lay_bang() } }));
+    if (!moi) return;
+    xem = moi;
+    can_kiem = false;
+    nut("kiem_lai").hidden = true;
+    bs.dat_xem(xem);
+    ve_tom();
+    bao(xem.loi.length ? `Còn ${xem.loi.length} lỗi` : "Hết lỗi, có thể nhập");
+  };
+  nut("lam_lai").onclick = () => { if (window.confirm("Bỏ mọi chỗ bạn đã sửa trong bảng, quay về bảng AI sắp xếp?")) ve_ai(o, r, than, ten_file, xong); };
+  nut("tai_ai").onclick = () => thu(() => tai_ve("/nhap-file/bang/tai", "banh-keo-cho-file-da-sap-xep.xlsx", { bang: bs.lay_bang() }), "Đã tải bảng");
+  nut("nhap_ai").onclick = async () => {
+    const n = nut("nhap_ai");
+    n.disabled = true;
+    const kq = await thu(() => goi("/nhap-file/bang/nhap", { method: "POST", body: { ...goi_ke_hoach(), bang: bs.lay_bang() } }));
+    if (!kq) { dat_nut_nhap(); return; }
+    o.innerHTML = `<div class="bao tin" style="margin-top:1rem"><b>Đã nhập ${e(ten_file)} (AI sắp xếp, bạn đã duyệt${bs.da_sua() ? " và sửa" : ""}):</b> ${kq.mat_hang_moi.length} mặt hàng mới,
       ${so(kq.so_mat_hang_sua || 0)} mặt hàng sửa, ${so(kq.so_ngay)} ngày số bán, ${so(kq.so_lo || 0)} lô. Các chỗ đổi được lưu ở <a href="#/lich-su">Lịch sử giao dịch</a>.</div>
       ${(kq.canh_bao || []).map((c) => `<div class="bao canh">${e(c)}</div>`).join("")}`;
     xong();
@@ -460,16 +513,22 @@ async function tab_tep(o) {
         <div class="the" style="margin-top:1rem"><h3>File chưa theo mẫu hoặc còn lỗi?</h3>
           ${co("ai") ? `<p>AI đọc phần đầu file, đoán cột nào là ngày, mặt hàng, số lượng, dòng nào là dòng tổng, tên nào trùng với hàng đã có.
             App làm theo bằng công thức và <b>liệt kê từng chỗ sẽ đổi</b> kèm vị trí. Bạn bỏ chọn chỗ không đồng ý, rồi mới nhập hoặc tải file đã sắp xếp về.</p>
-            <p class="phu">Chỉ phần đầu file (khoảng 25 dòng) và các tên hay gặp được gửi tới dịch vụ AI bên ngoài. Tính 1 lượt AI.</p>
+            <p class="phu">Chỉ phần đầu file (khoảng 25 dòng) và các tên hay gặp được gửi tới dịch vụ AI bên ngoài. Tính 1 lượt AI và số token thật đã dùng.</p>
+            ${o_muc_ai()}
             <button class="nut phu2" id="ai_sap_xep">✦ Nhờ AI sắp xếp file</button>` : khoa_goi("AI sắp xếp file lộn xộn về đúng mẫu")}
           <div id="kq_ai"></div></div>`;
       const nut_ai = kq.querySelector("#ai_sap_xep");
+      if (nut_ai) lam_moi_muc_ai();                                  // hiện mức AI còn lại ngay cạnh nút
       if (nut_ai) nut_ai.onclick = async () => {
         nut_ai.disabled = true;
         kq.querySelector("#kq_ai").innerHTML = `<p class="phu">AI đang đọc file…</p>`;
         try {
           const r = await goi("/nhap-file/ai-sap-xep", { method: "POST", body: than });
           if (r.loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao canh">${e(r.loi)}</div>`; return; }
+          if (!r.bang) {                                             // giao diện mới, máy chủ còn chạy bản cũ (chưa khởi động lại)
+            kq.querySelector("#kq_ai").innerHTML = `<div class="bao loi">Máy chủ đang chạy bản cũ nên chưa có bảng sửa trực tiếp. Hãy khởi động lại máy chủ rồi chọn lại file.</div>`;
+            return;
+          }
           ve_ai(kq.querySelector("#kq_ai"), r, than, f.name, () => { chon.value = ""; });
         } catch (loi) { kq.querySelector("#kq_ai").innerHTML = `<div class="bao loi">${e(loi.message)}</div>`; } finally { nut_ai.disabled = false; }
       };

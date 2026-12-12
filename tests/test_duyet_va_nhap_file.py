@@ -46,10 +46,11 @@ def test_chu_sap_duyet_hang_cua_minh_kho_chi_dat_dong_da_dong_y(c):
     assert cua_hung["duyet"] == "chua_gui" and cua_kho["duyet"] == "kho" and cua_hung["co_tai_khoan"]
     assert c.get("/api/de-xuat-dat", headers=hung).json() == []                         # kho chưa gửi thì chủ sạp chưa thấy
 
+    cho_gui = [x for x in don["dong"] if x["duyet"] == "chua_gui"]                      # gồm cả dòng "mua kèm" của chủ sạp khác
     r = c.post("/api/don-hang/gui-duyet", headers=lan, json={}).json()
-    assert r["so_chu_hang"] == 1 and r["so_dong"] == 1 and r["chua_co_tai_khoan"] == []
+    assert r["so_dong"] == len(cho_gui) and r["so_chu_hang"] == len({x["ma_chu_hang"] for x in cho_gui}) and r["chua_co_tai_khoan"] == []
     assert c.post("/api/don-hang/gui-duyet", headers=lan, json={}).status_code == 400       # không còn gì để gửi
-    assert c.post("/api/don-hang/gui-duyet", headers=lan, json={"nhac": True}).json()["so_dong"] == 1
+    assert c.post("/api/don-hang/gui-duyet", headers=lan, json={"nhac": True}).json()["so_dong"] == len(cho_gui)
     r = c.get("/api/thong-bao", headers=hung)
     chuong = r.json()["thong_bao"]
     tb = next(t for t in chuong if "chờ bạn duyệt" in t["tieu_de"])
@@ -60,7 +61,7 @@ def test_chu_sap_duyet_hang_cua_minh_kho_chi_dat_dong_da_dong_y(c):
 
     dx = c.get("/api/de-xuat-dat", headers=hung).json()
     assert [x["ma_mat_hang"] for x in dx] == [cua_hung["ma_mat_hang"]] and dx[0]["duyet"] == "cho_duyet"
-    assert c.get("/api/de-xuat-dat", headers=mai).json() == []                          # chị Mai không thấy hàng anh Hùng
+    assert all(x["ma_chu_hang"] == "ch-mai" for x in c.get("/api/de-xuat-dat", headers=mai).json())   # chị Mai không thấy hàng anh Hùng
     tra = {"ma_don": don["ma"], "ma_mat_hang": cua_hung["ma_mat_hang"], "quyet_dinh": "dong_y", "so_luong": 100}
     assert c.post("/api/de-xuat-dat/tra-loi", headers=mai, json=tra).status_code == 400    # không duyệt hộ người khác
     assert c.post("/api/de-xuat-dat/tra-loi", headers=lan, json=tra).status_code == 403    # kho dùng "ghi thay", không dùng cổng này
@@ -77,8 +78,10 @@ def test_chu_sap_duyet_hang_cua_minh_kho_chi_dat_dong_da_dong_y(c):
     assert giu["duyet"] == "dong_y" and giu["so_luong"] == 100
 
     don = next(d for d in _nhap(c, lan) if any(x["ma_mat_hang"] == cua_hung["ma_mat_hang"] for x in d["dong"]))
+    dat_duoc = {x["ma_mat_hang"] for x in don["dong"] if x["duyet"] in ("kho", "dong_y")}   # dòng chủ sạp chưa trả lời ở lại
     dat = c.post(f"/api/don-hang/{don['ma']}/dat", headers=lan).json()
-    assert dat["trang_thai"] == "da_dat" and {x["ma_mat_hang"] for x in dat["dong"]} == {cua_hung["ma_mat_hang"], cua_kho["ma_mat_hang"]}
+    assert dat["trang_thai"] == "da_dat" and {x["ma_mat_hang"] for x in dat["dong"]} == dat_duoc
+    assert {cua_hung["ma_mat_hang"], cua_kho["ma_mat_hang"]} <= dat_duoc
     assert next(x for x in dat["dong"] if x["ma_mat_hang"] == cua_hung["ma_mat_hang"])["so_luong"] == 100
     lich = c.get(f"/api/lich-su?tu={HN}&nhom=don", headers=hung).json()["dong"]
     assert {"gui_duyet", "tra_loi_de_xuat", "dat_don"} <= {x["hanh_dong"] for x in lich}
@@ -89,11 +92,12 @@ def test_dong_chua_duyet_o_lai_dong_khong_dat_bi_bo_va_kho_ghi_thay(c):
     c.post("/api/don-hang/tao-nhap", headers=lan)
     don = _nhap(c, lan)[0]
     cua_hung = next(x for x in don["dong"] if x["ma_chu_hang"] == "ch-hung")
-    # chưa gửi: chỉ đặt hàng của kho, dòng của anh Hùng ở lại thành đơn nháp mới
+    cho = [x["ma_mat_hang"] for x in don["dong"] if x["duyet"] == "chua_gui"]
+    # chưa gửi: chỉ đặt hàng của kho, dòng của chủ sạp ở lại thành đơn nháp mới
     dat = c.post(f"/api/don-hang/{don['ma']}/dat", headers=lan).json()
-    assert dat["so_dong_cho"] == 1 and all(x["ma_chu_hang"] == "ch-lan" for x in dat["dong"])
+    assert dat["so_dong_cho"] == len(cho) and all(x["ma_chu_hang"] == "ch-lan" for x in dat["dong"])
     con = _nhap(c, lan)
-    assert len(con) == 1 and [x["ma_mat_hang"] for x in con[0]["dong"]] == [cua_hung["ma_mat_hang"]]
+    assert len(con) == 1 and sorted(x["ma_mat_hang"] for x in con[0]["dong"]) == sorted(cho)
     r = c.post(f"/api/don-hang/{con[0]['ma']}/dat", headers=lan)
     assert r.status_code == 400 and "chủ sạp đồng ý" in r.json()["loi"]                  # không còn dòng nào đặt được
 
@@ -407,3 +411,66 @@ def test_nguoi_dung_tu_chi_ten_viet_tat_la_mat_hang_nao(c):
     # Tên không có trong danh mục thì bỏ qua, không tạo mặt hàng ma
     x = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb, ghep_ten={"banh TT": "Hàng không có thật"}).json()
     assert x["ten_la"] == [{"ten": "banh TT", "so_dong": 3}]
+
+
+def test_don_nhap_keo_theo_hang_sap_toi_muc_dat_cua_cung_nha_cung_cap(c):
+    """'Mua kèm' (can-order của nghiên cứu): nhà cung cấp nào đã phải đi một chuyến thì đơn nháp kéo thêm mặt hàng
+    sắp chạm mức báo đặt hàng CỦA CHÍNH nhà cung cấp đó; nhà cung cấp không có chuyến thì không bị kéo vào."""
+    from may_chu import dich_vu as dv
+    from may_chu.kho_du_lieu import PhamVi
+
+    pv, hn = PhamVi(ung_dung._kho, "kho-ben-thanh"), pd.Timestamp(HN)
+    tq = {r["ma"]: r for r in dv.tong_quan(pv, hn)["mat_hang"]}
+    dv.tao_don_nhap(pv, hn)
+    dong = {x["ma_mat_hang"]: x for d in pv.tim("don_hang", trang_thai="nhap") for x in d["dong"]}
+    ncc_co_chuyen = {tq[m]["ma_ncc"] for m, x in dong.items() if not x.get("mua_kem")}
+
+    kem = [m for m, x in dong.items() if x.get("mua_kem")]
+    assert kem, "phải có ít nhất một dòng mua kèm trong dữ liệu mẫu"
+    for m in kem:
+        assert not tq[m]["nen_dat"] and tq[m]["nen_mua_kem"]             # chưa tới mức đặt, nhưng sắp tới
+        assert tq[m]["ma_ncc"] in ncc_co_chuyen                          # chỉ đi nhờ chuyến đã có
+        assert dong[m]["so_luong"] == tq[m]["so_luong_mua_kem"] > 0
+        assert "Mua kèm chuyến này" in dong[m]["ly_do"]
+    # mặt hàng của nhà cung cấp KHÔNG có chuyến nào thì không được kéo vào
+    for m, r in tq.items():
+        if r["co_du_lieu"] and r["ma_ncc"] not in ncc_co_chuyen:
+            assert m not in dong
+
+
+def test_nhan_yeu_cau_khong_xoa_cau_khong_dat_cua_chu_sap(c):
+    """Chủ sạp gửi yêu cầu nhập thêm rồi ĐỔI Ý, trả lời "không đặt" cho dòng đang chờ. Kho bấm Nhận đặt yêu cầu cũ đó sau:
+    dòng không được tự thành "Chủ sạp đồng ý" (kho sẽ đặt hàng chủ sạp vừa từ chối), mà quay lại chờ chủ sạp chốt."""
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    pia = next(m for m in c.get("/api/tong-quan", headers=hung).json()["mat_hang"] if m["ten"].startswith("Bánh pía"))
+    yc = [c.post("/api/yeu-cau-chu-hang", headers=hung,
+                 json={"loai": "nhap_them", "ma_mat_hang": pia["ma"], "so_luong": 50 + i, "noi_dung": f"lần {i}"}).json()["ma"]
+          for i in (1, 2)]
+    assert c.post(f"/api/yeu-cau/{yc[0]}/nhan", headers=lan, json={}).json()["trang_thai"] == "da_nhan"
+    dong = next(y for d in _nhap(c, lan) for y in d["dong"] if y["ma_mat_hang"] == pia["ma"])
+    assert dong["duyet"] == "dong_y"                                                   # chính chủ sạp xin nhập: coi như đồng ý
+
+    r = c.post("/api/de-xuat-dat/tra-loi", headers=hung,
+               json={"ma_don": dong["ma_don"] if "ma_don" in dong else next(d["ma"] for d in _nhap(c, lan) for y in d["dong"]
+                                                                            if y["ma_mat_hang"] == pia["ma"]),
+                     "ma_mat_hang": pia["ma"], "quyet_dinh": "khong_dat", "ly_do": "sạp còn hàng"})
+    assert r.status_code == 200 and r.json()["duyet"] == "khong_dat"
+
+    x = c.post(f"/api/yeu-cau/{yc[1]}/nhan", headers=lan, json={}).json()               # kho xử lý nốt yêu cầu CŨ
+    assert x["hoi_lai_chu_sap"] is True
+    dong = next(y for d in _nhap(c, lan) for y in d["dong"] if y["ma_mat_hang"] == pia["ma"])
+    assert dong["duyet"] == "cho_duyet" and "không đặt" in dong["ly_do"]                # không tự coi là đồng ý
+    assert [y["ten_duyet"] for y in c.get("/api/de-xuat-dat", headers=hung).json() if y["ma_mat_hang"] == pia["ma"]] == ["Chờ chủ sạp duyệt"]
+    assert any("hỏi lại" in t["tieu_de"].lower() for t in c.get("/api/thong-bao", headers=hung).json()["thong_bao"])
+    ma_don = next(d["ma"] for d in _nhap(c, lan) for y in d["dong"] if y["ma_mat_hang"] == pia["ma"])
+    r = c.post(f"/api/don-hang/{ma_don}/dat", headers=lan)                              # kho bấm Đặt: dòng chưa chốt không được đặt
+    assert pia["ma"] not in [y["ma_mat_hang"] for y in (r.json().get("dong") or [])]
+    if r.status_code == 400:
+        assert "chủ sạp đồng ý" in r.json()["loi"]                                      # cả đơn chỉ có dòng này: báo rõ vì sao chưa đặt được
+
+
+def test_lam_lai_tao_lai_de_xuat_cho_chu_sap_duyet():
+    k = KhoTep()
+    du_lieu_mau.lam_lai(k)
+    dong = [x for d in k.tim("don_hang", ma_kho="kho-ben-thanh") for x in d.get("dong", [])]
+    assert any(x.get("duyet") == "cho_duyet" for x in dong)                              # như lần chạy đầu

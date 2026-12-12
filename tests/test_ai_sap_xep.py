@@ -215,3 +215,77 @@ def test_ke_hoach_ai_that_tra_nguoc_chieu_van_doc_duoc(c):
     assert r["ghi_chu"] == [] and r["xem"]["co_the_nhap"], r["xem"]["loi"]
     assert {b["ten"]: b["tong"] for b in r["xem"]["doanh_so"]} == {"Kẹo lạc / kẹo mè xửng": 12, KEO: 1200}       # 1.200 là một nghìn hai trăm
     assert any(t["cu"] == "Lan" and t["moi"] == "Sạp cô Lan (chủ kho)" for t in r["thay_doi"])
+
+
+def test_bang_sua_truc_tiep_sau_khi_ai_sap_xep(c, monkeypatch):
+    """Bảng đã sắp xếp hiện cho người dùng sửa từng ô: lỗi chỉ về đúng ô, ô AI đổi có dấu cũ → mới, sửa xong kiểm lại bằng đúng luật
+    của file mẫu, nhập thì nhật ký ghi rõ ô nào người dùng sửa tay."""
+    lan = vao(c)
+    monkeypatch.setattr(sxf, "lap_ke_hoach", lambda tom: {"san_sang": True, "ke_hoach": KE_HOACH})
+    tep = _file_lon_xon()
+    r = c.post("/api/nhap-file/ai-sap-xep", headers=lan, json=_than(tep)).json()
+    ten = next(t for t in r["thay_doi"] if t["loai"] == "doi_ten" and t["cu"] == "Keo dua BT")
+    x = c.post("/api/nhap-file/ke-hoach", headers=lan, json=_than(tep, ke_hoach=r["ke_hoach"], bo_qua=[ten["id"]])).json()
+    assert [cot["khoa"] for cot in x["cot_bang"]["doanh_so"]][:4] == ["ngay", "chu_hang", "mat_hang", "so_luong"]
+    assert KEO in x["danh_sach"]["mat_hang"] and x["danh_sach"]["chu_hang"]
+    ds = {d["nguon"]: d for d in x["bang"]["doanh_so"]}
+    assert set(ds) == {"So xuat T11 · dòng 4", "So xuat T11 · dòng 5", "So xuat T11 · dòng 6", "Bang ngay · dòng 2 · cột B", "Bang ngay · dòng 2 · cột C"}
+    d5 = ds["So xuat T11 · dòng 5"]                                                      # ô gộp lấy ngày dòng trên, "1.200" đọc thành 1200
+    assert d5["o"]["ngay"] == "20/11/2026" and d5["ai"]["ngay"]["ten_loai"] == "Lấy ô dòng trên"
+    assert d5["o"]["so_luong"] == 1200 and d5["ai"]["so_luong"]["cu"] == "1.200" and d5["ai"]["mat_hang"]["moi"] == PIA
+    assert "mat_hang" not in ds["So xuat T11 · dòng 4"]["ai"]                            # ghép tên bị bỏ chọn: không có dấu AI
+    loi = [e for e in x["xem"]["loi"] if e.get("id") == ds["So xuat T11 · dòng 4"]["id"]]
+    assert loi and loi[0]["khoa"] == "mat_hang" and loi[0]["bang"] == "doanh_so"        # lỗi chỉ về đúng ô của bảng
+
+    # người dùng sửa tay: chọn đúng mặt hàng cho các ô 'Keo dua BT', đổi một số lượng, bỏ một dòng, thêm một dòng
+    bang = x["bang"]
+    for d in bang["doanh_so"]:
+        if d["o"]["mat_hang"] == "Keo dua BT":
+            d["o"]["mat_hang"] = KEO
+    ds["So xuat T11 · dòng 6"]["o"]["so_luong"] = "8"
+    bang["doanh_so"] = [d for d in bang["doanh_so"] if d["nguon"] != "Bang ngay · dòng 2 · cột C"]
+    bang["doanh_so"].append({"id": "them:1", "nguon": "", "o": {"ngay": "23/11/2026", "mat_hang": PIA, "so_luong": "2,5"}})
+    k = c.post("/api/nhap-file/bang/kiem", headers=lan, json={"bang": bang}).json()
+    assert k["co_the_nhap"], k["loi"]
+    tong = {b["ten"]: b["tong"] for b in k["doanh_so"]}
+    assert tong[KEO] == 12 + 8 + 3 and tong[PIA] == 1200 + 2.5                          # '2,5' theo kiểu Việt: hai phẩy năm
+
+    # bảng sai dạng, ô ghi công thức: không nhận / giữ là chữ
+    assert c.post("/api/nhap-file/bang/kiem", headers=lan, json={"bang": {"doanh_so": "x"}}).status_code == 400
+    tai = c.post("/api/nhap-file/bang/tai", headers=lan, json={"bang": {"ton_kho": [{"id": "a", "o": {"mat_hang": "=1+1", "so_luong": 3}}]}})
+    from openpyxl import load_workbook
+    o = load_workbook(io.BytesIO(tai.content))["Tồn kho"]["B2"]
+    assert tai.status_code == 200 and o.value == "=1+1" and o.data_type == "s"
+
+    loi_nhap = c.post("/api/nhap-file/bang/nhap", headers=lan, json=_than(tep, ke_hoach=r["ke_hoach"], bo_qua=[ten["id"]], bang=x["bang"] | {"doanh_so": [
+        {"id": "z", "o": {"ngay": "20/11/2026", "mat_hang": "Không có", "so_luong": 1}}]}))
+    assert loi_nhap.status_code == 400                                                   # còn lỗi: không ghi gì
+    kq = c.post("/api/nhap-file/bang/nhap", headers=lan, json=_than(tep, ke_hoach=r["ke_hoach"], bo_qua=[ten["id"]], bang=bang)).json()
+    assert kq["so_ngay"] >= 3 and set(kq["mat_hang_cap_nhat"]) == {KEO, PIA}
+    nk = next(x for x in c.get(f"/api/lich-su?tu={HN}", headers=lan).json()["dong"] if x["hanh_dong"] == "tai_file")
+    assert "sửa tay" in nk["mo_ta"] and "bỏ 1 dòng" in nk["mo_ta"] and "thêm 1 dòng" in nk["mo_ta"]
+    sua = {s["o_dau"]: s for s in nk["chi_tiet"]["sua_tay"]}
+    assert sua["So xuat T11 · dòng 6 · Số lượng xuất / bán"]["moi"] == "8" and sua["So xuat T11 · dòng 4 · Mặt hàng"]["moi"] == KEO
+
+
+def test_ai_sap_xep_tinh_luot_va_token_that_roi_bao_muc_con_lai(c, monkeypatch):
+    """AI sắp xếp file tính 1 lượt + số token thật của lần gọi, và trả về câu mức AI còn lại để giao diện hiện ngay cạnh nút.
+    Các chỗ AI khác (bản tin) cũng trả mức còn lại."""
+    from types import SimpleNamespace
+
+    from tro_ly_ai import ket_noi
+    lan = vao(c)
+    truoc = c.get("/api/ai/trang-thai", headers=lan).json()["han_muc"]
+
+    def gia(tom):
+        ket_noi.ghi_token(SimpleNamespace(usage=SimpleNamespace(total_tokens=4321)))    # như một lần gọi OpenAI thật
+        return {"san_sang": True, "ke_hoach": KE_HOACH}
+    monkeypatch.setattr(sxf, "lap_ke_hoach", gia)
+    r = c.post("/api/nhap-file/ai-sap-xep", headers=lan, json=_than(_file_lon_xon())).json()
+    hm = r["han_muc"]
+    assert hm["da_dung"] == truoc["da_dung"] + 1 and hm["token_da_dung"] == truoc["token_da_dung"] + 4321
+    assert hm["muc"] in ("du", "sap_het") and "token" in hm["cau"]
+
+    monkeypatch.setattr(ung_dung.tlw, "viet_lai", lambda yeu_cau, so_lieu, mau: {"van_ban": "Bản tin AI", "nguon": "ai"})
+    bt = c.get("/api/ban-tin", headers=lan).json()
+    assert bt["han_muc"]["da_dung"] == hm["da_dung"] + 1

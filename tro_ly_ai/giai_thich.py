@@ -29,6 +29,7 @@ def giai_thich(so_lieu, client=None, mo_hinh=None):
                 {"role": "user", "content": "Viết tối đa 6 gạch đầu dòng: điều đáng chú ý nhất, vì sao, việc nên làm cụ thể. Số liệu (hệ thống tính):\n"
                                             + json.dumps(so_lieu, ensure_ascii=False, default=str)}]
         r = client.chat.completions.create(model=mo_hinh, messages=msgs, max_completion_tokens=700)
+        tl.ghi_token(r)
         return {"san_sang": True, "van_ban": (r.choices[0].message.content or "").strip()}
     except Exception as e:                                   # noqa: BLE001
         return {"san_sang": True, "loi": tl.loi_than_thien(e)}

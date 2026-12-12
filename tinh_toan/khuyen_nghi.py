@@ -178,7 +178,10 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
     hom_nay = pd.Timestamp(hom_nay or pd.Timestamp.today()).normalize()
     at = an_toan(d, v, tp, csl)
     L, ss, rop = at["L"], at["ss"], at["rop"]
-    ton_kho = float(sum(sl for sl, _ in lo))
+    # Lô đã quá hạn (con <= 0) KHÔNG bán được: để ngoài vị thế, nếu không app sẽ nói "chưa cần đặt" trong khi
+    # kho chỉ còn hàng hỏng (du_phong_ton cũng loại chúng ngay ở ngày 0, hai chỗ phải tính giống nhau).
+    ton_kho = float(sum(sl for sl, con in lo if con > 0))
+    ton_qua_han = float(sum(sl for sl, con in lo if con <= 0))
     hang_ve = float(sum(sl for _, sl in dang_ve))
     kha_dung = ton_kho + hang_ve - float(giu_cho)
     ld = luong_dat(d, tp, alpha, ngan_sach)
@@ -207,10 +210,24 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
     else:
         mau, tinh_trang = "xanh", "Còn đủ hàng"
 
+    # "MUA KÈM" (can-order của nghiên cứu, nhieu_mat_hang.dat_hang_gop): chuyến hàng tới nhà cung cấp này đằng nào
+    # cũng đi, nên kéo theo mặt hàng CHƯA chạm mức báo đặt hàng nhưng sắp chạm trong HE_SO_CAN_ORDER·T* ngày tới —
+    # đỡ một lần chi phí đặt hàng. Ngưỡng tính như nghiên cứu: rop + nhu cầu từ ngày L tới L + HE_SO_CAN_ORDER·T*.
+    d_tb = float(np.mean(d[:min(len(d), 30)]))
+    T_sao = int(max(1, round(ld["q"] / max(d_tb, 1e-9))))
+    den = min(len(d), L + math.ceil(nm.HE_SO_CAN_ORDER * T_sao))
+    muc_mua_kem = rop + float(np.sum(d[min(L, den):den]))
+    nen_mua_kem = bool(not nen_dat and kha_dung <= muc_mua_kem)
+    qc = max(1, int(tp.get("quy_cach") or 1))
+    muc_tieu = float(np.sum(d[:min(len(d), L + T_sao)])) + ss          # đủ bán tới hết một chu kỳ nữa
+    sl_kem = max(qc, int(math.floor(max(0.0, muc_tieu - kha_dung) / qc)) * qc) if nen_mua_kem else 0
+    sl_kem = min(sl_kem, ld["q"])                                      # không vượt lượng đặt tối đa (trần hạn dùng, vốn)
+
     do_lech7 = np.sqrt(v[:7])
     return {
+        "muc_mua_kem": float(muc_mua_kem), "nen_mua_kem": nen_mua_kem, "so_luong_mua_kem": int(sl_kem),
         "mau": mau, "tinh_trang": tinh_trang, "nen_dat": bool(nen_dat),
-        "ton_kho": ton_kho, "hang_dang_ve": hang_ve, "giu_cho": float(giu_cho), "kha_dung": kha_dung,
+        "ton_kho": ton_kho, "ton_qua_han": ton_qua_han, "hang_dang_ve": hang_ve, "giu_cho": float(giu_cho), "kha_dung": kha_dung,
         "ss": ss, "rop": rop, "z": at["z"], "csl": at["csl"], "L": L, "mu_L": at["mu_L"], "sigma_L": at["sigma_L"],
         "phan_bo_lt": at["phan_bo_lt"],
         "chi_phi_giu_ss_nam": at["chi_phi_giu_ss_nam"],

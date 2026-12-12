@@ -47,8 +47,9 @@ def _kho(kho, k, hn):
                         "nhưng vẫn còn trong sổ tồn.", "Kiểm lại kệ: huỷ hoặc trả hàng, rồi sửa số lượng lô về 0.", m["ten"], m.get("ma_chu_hang")))
     for m in mat_hang.values():                                          # giá bán thấp hơn giá vốn
         if float(m.get("gia_ban") or 0) and float(m["gia_ban"]) < float(m.get("gia_von") or 0):
-            ra.append(P("canh_bao", "gia_ban_duoi_von", f"{m['ten']}: giá bán {dv._so_gon(m['gia_ban'])} đ thấp hơn giá vốn {dv._so_gon(m['gia_von'])} đ.",
-                        "Kiểm tra có gõ nhầm giá không.", m["ten"]))
+            # Không ghi con số: câu này admin đọc được, mà admin không bao giờ được thấy giá vốn / giá bán của kho
+            ra.append(P("canh_bao", "gia_ban_duoi_von", f"{m['ten']}: giá bán đang thấp hơn giá vốn.",
+                        "Kho mở mặt hàng này kiểm tra có gõ nhầm giá không.", m["ten"]))
     for x in nk:                                                         # từ nhật ký hôm qua và hôm nay
         ct, gio = x.get("chi_tiet") or {}, int(x["luc"][11:13])
         if x["hanh_dong"] == "xuat_ban" and ct.get("tang", 0) > ct.get("ton_truoc", 0) + 1e-9 and ct.get("tru_ton", True):

@@ -14,6 +14,7 @@ Bản Streamlit cũ (`app.py`, `giao_dien/`) đã bỏ ở V1.2; nếu cần xem
 | Cách làm việc, quy tắc, sửa gì ở đâu | file này |
 | Đặc tả sản phẩm, mô hình kinh doanh | [tai_lieu/DAC_TA_V1.1.md](tai_lieu/DAC_TA_V1.1.md) |
 | Thuật toán, tham số, kết quả số, lịch sử chỉnh sửa | [tai_lieu/DU_AN.md](tai_lieu/DU_AN.md) |
+| Từng tính năng: làm gì, API, dữ liệu, code, test, chỗ sửa | [tai_lieu/tinh_nang/](tai_lieu/tinh_nang/README.md) (23 file, mục lục ở README.md) |
 | Cơ sở khoa học (tài liệu tham khảo) | [tai_lieu/NGHIEN_CUU_HANG_THUC_PHAM.md](tai_lieu/NGHIEN_CUU_HANG_THUC_PHAM.md) |
 | Cách chạy cho người dùng | [README.md](README.md) |
 
@@ -28,7 +29,7 @@ Chạy: `python -m uvicorn may_chu.ung_dung:app --port 8600`.
 ```mermaid
 flowchart TD
   subgraph WEB["web/ (trình duyệt)"]
-    UD["js/ung_dung.js<br/>định tuyến, MENU theo vai trò + gói"] --> CKJ["js/chu_kho.js<br/>6 màn hình người quản lý kho"]
+    UD["js/ung_dung.js<br/>định tuyến, MENU theo vai trò + gói"] --> CKJ["js/chu_kho.js<br/>5 màn hình người quản lý kho"]
     UD --> TK["js/tai_khoan.js<br/>đăng nhập, đăng ký, mã mời, bảng giá, gói dịch vụ"]
     UD --> TLJ["js/tro_ly.js<br/>trợ lý AI nổi, thẻ đề xuất"]
     UD --> CB["js/cac_ben.js<br/>chủ hàng, admin, nhà cung cấp"]
@@ -36,6 +37,7 @@ flowchart TD
     UD --> LSJ["js/lich_su.js + js/chuong.js<br/>lịch sử giao dịch, chuông thông báo"]
     UD --> HD["js/huong_dan.js + huong_dan_noi_dung.js<br/>hướng dẫn từng tính năng cho mọi vai trò"]
     CKJ --> CT["js/chi_tiet.js + js/bieu_do.js"]
+    CKJ --> BS["js/bang_sua.js<br/>bảng sửa trực tiếp sau khi AI sắp xếp file"]
     CB --> CT
     CKJ --> NT["js/nen_tang.js: goi() API, định dạng, thẻ 3 câu"]
   end
@@ -94,6 +96,7 @@ stateDiagram-v2
   nhap --> nhap: gui_duyet / chủ sạp trả lời / kho ghi thay (từng dòng)
   nhap --> da_dat: dat_don (chỉ dòng của kho + dòng chủ sạp đồng ý; dòng chưa trả lời sang đơn nháp mới)
   da_dat --> ncc_xac_nhan: ncc_xac_nhan (qua liên kết, báo ngày giao)
+  ncc_xac_nhan --> ncc_xac_nhan: xác nhận lại (đổi ngày giao)
   da_dat --> da_ve: nhan_don
   ncc_xac_nhan --> da_ve: nhan_don (tạo lô, ghi ngày về → lead time)
   nhap --> [*]: huy_don
@@ -117,6 +120,8 @@ stateDiagram-v2
 | Logo, tên app "EOQ Bánh Kẹo Chợ", màn hình chào (một lần mỗi phiên, bấm là tắt), logo khi đang tải | `web/js/bieu_tuong.js` (`logo(cỡ, { kieu: "ve" \| "cho" })`, `TEN_APP`) · bản tĩnh `web/logo.svg` (favicon, README) · `man_chao`, `DANG_TAI` trong `ung_dung.js` |
 | Chuyển động: thời lượng, đường cong, nút bấm, thông báo, ngăn kéo, chuyển màn hình, khung chờ; tắt khi máy bật giảm chuyển động | `web/kieu.css` (biến `--nhanh`, `--vua`, `--cham`, `--de-*`; mục "CHUYỂN ĐỘNG") · `bao`, `nay`, `rung`, vòng quay trên nút trong `thu()` (`web/js/nen_tang.js`) |
 | Công thức SS / ROP / Q* / ngày đặt muộn nhất, what-if CSL, đo CSL thực tế | `tinh_toan/khuyen_nghi.py` |
+| Hàng quá hạn không được tính là hàng bán được (tồn khả dụng, FEFO khi ghi số bán) | `khuyen_nghi.tinh` (`ton_kho`, `ton_qua_han`) · `dich_vu._tru_ton`, `tinh_mat_hang` |
+| "Mua kèm" (can-order): kéo hàng sắp tới mức đặt của cùng nhà cung cấp vào đơn nháp | `khuyen_nghi.tinh` (`muc_mua_kem`, `nen_mua_kem`, `so_luong_mua_kem`) · `dich_vu.tao_don_nhap` · nhãn ở `chu_kho.js`, `cac_ben.js` |
 | Mô hình dự báo, so sánh WAPE, phương sai | `tinh_toan/du_bao_ai.py` |
 | Thêm ngành, ngày sự kiện, tham số mặc định | `tinh_toan/nganh.py` (`GOI`) |
 | Ước lượng số ngày hàng về từ đơn đã nhận | `khuyen_nghi.uoc_luong_lead_time` · `dich_vu.lead_time_ncc` |
@@ -126,6 +131,8 @@ stateDiagram-v2
 | Trang đăng nhập / đăng ký / bảng giá / gói dịch vụ / đổi mật khẩu | `web/js/tai_khoan.js` |
 | Giá, tính năng của từng gói, giới hạn mặt hàng / chủ hàng, lượt AI, ngày dùng thử | `may_chu/goi_dich_vu.py` (`GOI`, `TINH_NANG`, `NGAY_DUNG_THU`, `CHI_PHI_LUOT_AI`) |
 | Cách đếm "chủ hàng đang gửi", kiểm giới hạn khi thêm / sửa mặt hàng | `goi_dich_vu.py` (`chu_hang_dang_gui`, `kiem_them_mat_hang`) |
+| Câu "mức AI còn lại tháng này" hiện ngay chỗ dùng AI (bảng trợ lý, AI sắp xếp file, bản tin, soạn tin, giải thích; xám / cam / đỏ) | `goi_dich_vu.muc_dung_ai` (viết sẵn câu + `muc`) · mọi đường dẫn AI của kho trả `han_muc` (`ung_dung._han_muc`) · `web/js/nen_tang.js` (`goi` tự báo, `o_muc_ai`, `bao_muc_ai`, `lam_moi_muc_ai`, sự kiện `muc-ai`) · `web/js/tro_ly.js` (`lay_han_muc`) · `.muc-ai` trong `kieu.css` |
+| Hạn mức TOKEN AI theo gói (hết token là khoá AI), đếm token thật | `goi_dich_vu.py` (`GOI[...]["token_ai"]`, `luot_ai`, `ghi_token_ai`, `CHI_PHI_TRIEU_TOKEN`) · `ket_noi.py` (`dat_lai_token`, `ghi_token`, `token_da_dung`) · `ung_dung._ghi_token_ai` |
 | Đếm và chặn lượt AI | `goi_dich_vu.py` (`luot_ai`, `tieu_luot_ai`) · `ung_dung.py` (`_tieu_luot_ai`, gọi ở chat, giải thích, bản tin, soạn tin, AI sắp xếp file) |
 | Trang admin Tổng quan thu nhập, Dữ liệu kho & chủ hàng | `goi_dich_vu.py` (`bao_cao_tong`, `du_lieu_khach`) · `web/js/quan_tri.js` |
 | Duyệt / từ chối / khoá tài khoản bên mua, thông tin admin thấy | `may_chu/phe_duyet.py` · chặn kho chưa duyệt ở `ung_dung.tai_khoan` (`tai_khoan_tho` cho /toi, thông báo) · `quan_tri.js` (`ve_tai_khoan_kh`) · `tai_khoan.js` (`ve_cho_duyet`) |
@@ -133,7 +140,7 @@ stateDiagram-v2
 | Thông báo riêng từng vai trò (ai nhận gì), màu theo nguồn (vàng hệ thống, xanh dương chủ sạp, tím chủ kho, xanh lá admin, cam nhà cung cấp) | `may_chu/thong_bao.py` (`gui`, `gui_chu_hang`, `hoat_dong`) · nơi gửi: `ung_dung.py` (đăng ký, thanh toán, duyệt, nhập / xuất / kiểm kho / đơn → chủ sạp, yêu cầu chủ sạp → chủ kho), `kiem_tra.chay` · màu: `NGUON`, `nhan_nguon` trong `web/js/nen_tang.js`, lớp `.ng-*` trong `kieu.css` · chuông: `web/js/chuong.js` |
 | Luật kiểm tra cuối ngày (kể cả đề xuất quá ngày đặt chưa được duyệt, yêu cầu chủ sạp chưa trả lời), giờ chạy tự động | `may_chu/kiem_tra.py` (`_kho`, `_he_thong`, `bao_cao_ngay`) · việc đang chờ: `dich_vu.viec_dang_cho` · luồng chạy ở `ung_dung._kiem_tra_tu_dong` (`SMARTSTOCK_GIO_KIEM_TRA`, tắt bằng `SMARTSTOCK_KIEM_TRA_TU_DONG=0`) |
 | Đường dẫn nào cần tính năng gì của gói | `may_chu/ung_dung.py` (`ghi("…")`, `dung("…")`) · menu: cột thứ 5 của `MENU` trong `web/js/ung_dung.js` |
-| Thanh toán: yêu cầu mua gói, admin xác nhận, tài khoản nhận tiền | `goi_dich_vu.py` (`tao_yeu_cau`, `xac_nhan_thanh_toan`, `thong_tin_chuyen_khoan`) · `cac_ben.js` (`ve_thanh_toan`) |
+| Thanh toán: yêu cầu mua gói, admin xác nhận, tài khoản nhận tiền | `goi_dich_vu.py` (`tao_yeu_cau`, `xac_nhan_thanh_toan`, `thong_tin_chuyen_khoan`) · kho mua / gia hạn: `ve_goi` (`tai_khoan.js`) · admin xác nhận: `ve_thanh_toan` (`cac_ben.js`) |
 | Trợ lý AI: lời dặn, danh sách công cụ | `tro_ly_ai/tro_ly_web.py` (`HE_THONG_KHO`, `HE_THONG_QUAN_TRI`, `CONG_CU_KHO`, `CONG_CU_QUAN_TRI`) |
 | Trợ lý AI: công cụ làm gì, thẻ đề xuất gọi đường dẫn nào | `may_chu/cong_cu_ai.py` (`CongCuKho`, `CongCuQuanTri`) · danh sách được phép: `DUONG_DUOC_PHEP` trong `web/js/tro_ly.js` |
 | Câu mẫu khi không có AI: bản tin, tin đặt hàng, tin nhắc gia hạn | `may_chu/cong_cu_ai.py` (`ban_tin_mau`, `tin_dat_hang_mau`, `tin_nhac_gia_han_mau`) |
@@ -141,12 +148,16 @@ stateDiagram-v2
 | Dữ liệu mẫu, tài khoản mẫu + mật khẩu demo, nâng cấp dữ liệu cũ, mã vạch mẫu, đề xuất chờ duyệt mẫu (chỉ lần chạy đầu / `--lam-lai`) | `may_chu/du_lieu_mau.py` (`DINH_DANH_DEMO`, `MAT_KHAU_DEMO`, `nang_cap`, `MA_VACH_MAU`, `vi_du_cho_duyet`) |
 | File Excel mẫu (sheet, cột), đọc file theo mẫu, bản xem trước, luật ghi (doanh số nối vào sổ, tồn kho là số đếm lại) | `may_chu/nhap_file.py` (`TEN_SHEET`, `COT`, `tao_file_mau`, `xem_truoc`, `nhap`) · giao diện `tab_tep`, `ve_xem_truoc` trong `web/js/chu_kho.js` |
 | AI sắp xếp file lộn xộn: lời dặn AI; kiểm kế hoạch; đổi số / ngày / tên, bỏ dòng, ghi từng chỗ đổi | `tro_ly_ai/sap_xep_file.py` (`LOI_DAN`, `lap_ke_hoach`) · `may_chu/nhap_file.py` (`tom_tat_file`, `kiem_ke_hoach`, `ap_ke_hoach`, `xem_ke_hoach`) · `ve_ai` trong `chu_kho.js` |
+| Bảng sửa trực tiếp sau khi AI sắp xếp file (ô đỏ / vàng / xanh, bỏ / thêm dòng, kiểm lại, nhật ký ô sửa tay) | `web/js/bang_sua.js` (`mo_bang_sua`) · `ve_ai`, `ve_tom_bang` trong `chu_kho.js` · `nhap_file.py` (`tep_tu_bang`, `kiem_bang`, `_gan_o_loi`, `so_sanh_bang`) · `/api/nhap-file/bang/*` trong `ung_dung.py` |
+| Bỏ cột AI hiểu nhầm là Chủ hàng / Nhà cung cấp (vd. cột "Người lấy") khi sắp xếp file | `may_chu/nhap_file.py` (`kiem_ke_hoach`, vòng kiểm cột tên) |
 | Khớp tên mặt hàng viết thiếu dấu / thiếu phần trong ngoặc khi nhập file | `may_chu/nhap_file.py` (`_ten_long`, `_bang_ten_long`, `tim_mh`) |
 | Người dùng tự chỉ "tên lạ trong file là mặt hàng nào" ở bản xem trước | `nhap_file` (`_Doc.ghep_tay`, `ten_la`, `mat_hang_chon`) · `ung_dung._ghep_ten` · `web/js/chu_kho.js` (`o_ghep_ten`) |
 | Mã vạch: kiểm tra, trùng mã, tra cứu; ô quét (máy quét cầm tay, camera) | `may_chu/dich_vu.py` (`chuan_ma_vach`, `_ma_vach_hop_le`, `tim_ma_vach`) · `/api/ma-vach/{mã}` · `web/js/ma_vach.js` |
 | Chủ sạp duyệt đơn: trạng thái từng dòng, gửi duyệt, trả lời, ghi thay, đặt chỉ dòng đã đồng ý | `may_chu/dich_vu.py` (`TEN_DUYET`, `tao_don_nhap`, `gui_duyet`, `quyet_dinh_dong`, `de_xuat_cho_chu_hang`, `dat_don`) · `ung_dung.py` (`/api/don-hang/gui-duyet`, `/api/don-hang/{mã}/ghi-thay`, `/api/de-xuat-dat`) · `ve_don` (`chu_kho.js`), `ve_de_xuat` (`cac_ben.js`) |
+| Kho "Nhận đặt" một yêu cầu cũ khi chủ sạp đã trả lời không đặt → hỏi lại thay vì tự coi là đồng ý | `may_chu/dich_vu.py` (`nhan_yeu_cau`: `hoi_lai`, `luc_quyet_dinh` ghi ở `quyet_dinh_dong`) · `ung_dung.py` (`/api/yeu-cau/{mã}/nhan` báo chủ sạp) |
 | Yêu cầu của chủ sạp gửi kho và câu trả lời của kho (nhận đặt vào đơn nháp, không đặt, đã xử lý) | `may_chu/dich_vu.py` (`LOAI_YEU_CAU`, `ds_yeu_cau`, `nhan_yeu_cau`, `tra_loi_yeu_cau`) · `ung_dung.py` (`/api/yeu-cau-chu-hang`, `/api/yeu-cau`) · bảng `yeu_cau_chu_hang` · `ve_yeu_cau` (`chu_kho.js`) · bảng "Yêu cầu đã gửi" (`cac_ben.js`) |
 | Nút xử lý mặt hàng cần làm (ghi số bán thiếu, nhận hàng, đếm lại, thêm vào đơn nháp, báo hàng sắp hết hạn) | `may_chu/dich_vu.py` (`_viec_xu_ly`, `them_vao_don_nhap`, `lo_sap_het_han`) · `ung_dung.py` (`/api/don-hang/them-dong`, `/api/mat-hang/{mã}/bao-het-han`) · `web/js/xu_ly.js` |
+| Tóm tắt sổ bán, khoảng xem biểu đồ (60 ngày / 1 năm / tất cả) | `dich_vu.chi_tiet` (`so_ban`, `NGAY_BIEU_DO`) · `web/js/chi_tiet.js` (`KHOANG`, `ve_bd`) |
 | Trang chi tiết mặt hàng `#/mat-hang/<mã>` (trang không có trong menu) | `web/js/chi_tiet.js` (`ve_trang_mat_hang`, `gan_chi_tiet`) · `TRANG_AN` trong `web/js/ung_dung.js` |
 | Đưa app lên Hugging Face Spaces (điểm vào, phụ thuộc, header của Space) | `trien_khai_hf/app.py` · `trien_khai_hf/requirements.txt` · `trien_khai_hf/README_space.md` |
 | Trợ lý AI đề xuất sửa dữ liệu (bảng cũ → mới), gộp mặt hàng trùng | `may_chu/cong_cu_ai.py` (`de_xuat_sua_mat_hang`, `de_xuat_them_mat_hang`, `de_xuat_sua_so_ban`, `de_xuat_sua_lo`, `de_xuat_gop_mat_hang`) · `dich_vu.gop_mat_hang` · thẻ trong `web/js/tro_ly.js` |
@@ -175,6 +186,10 @@ stateDiagram-v2
   đặt hàng bỏ qua `duyet`; kho không sửa số của dòng đã gửi chủ sạp. Chủ sạp chỉ trả lời được dòng có `ma_chu_hang` của mình.
 - **AI sắp xếp file (V1.3)**: AI chỉ trả KẾ HOẠCH (cột, dòng tiêu đề, dòng bỏ, ghép tên tới tên ĐÃ CÓ). Mọi giá trị do `nhap_file.ap_ke_hoach`
   đổi bằng code và ghi vào danh sách chỗ đổi có vị trí; chỉ gửi phần mẫu của file cho AI; không ghi gì trước khi người dùng bấm Nhập.
+  Bảng người dùng sửa trực tiếp luôn được dựng lại thành file mẫu và kiểm bằng `xem_truoc` / `nhap` như mọi file (`tep_tu_bang`); đừng thêm đường ghi thẳng từ bảng.
+- **Chống prompt injection** (mô tả đầy đủ ở `tai_lieu/DU_AN.md` mục 8): chữ trong dữ liệu người dùng (ô Excel, tên mặt hàng, lời nhắn
+  chủ sạp) là DỮ LIỆU. Ba lớp chặn: AI không có quyền ghi (chỉ thẻ đề xuất / kế hoạch) · code kiểm rồi mới đổi · người dùng bấm xác nhận.
+  Thêm lời dặn ở `tro_ly_web._CHUNG` và `sap_xep_file.LOI_DAN`. Sửa phần AI thì giữ cả ba lớp và cập nhật mục 8.
 - **Trợ lý AI**: AI không tự ghi. Thẻ đề xuất sửa dữ liệu phải có `thay_doi` (Ở đâu · Mục · Cũ → Mới). Giao diện gửi kèm header
   `X-SmartStock-AI: 1` khi người dùng bấm Xác nhận trên thẻ, nhật ký tự ghi "theo đề xuất của trợ lý AI".
   Công cụ `de_xuat_*` chỉ trả thẻ; người dùng bấm Xác nhận thì giao diện gọi đường dẫn API thường
@@ -202,7 +217,7 @@ stateDiagram-v2
 ## 2. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng 1.4 (ứng dụng web) hoặc 3.2 (lõi tính toán, nghiên cứu); chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **135**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **153**).
 3. **Sửa** theo quy tắc ở mục 1.5 và 4. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần (test, trợ lý AI và
    giao diện gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: `tests/test_<module>.py`.
@@ -211,7 +226,7 @@ stateDiagram-v2
 7. **Đổi kết quả số của phần nghiên cứu** (thuật toán, tham số mặc định, hằng như `HE_SO_CAN_ORDER`): chạy
    `python -m nghien_cuu.pipeline` (ghi `nghien_cuu/output/`) rồi cập nhật bảng kết quả trong `tai_lieu/DU_AN.md`.
 8. **Cập nhật tài liệu**: thêm một dòng vào "Lịch sử chỉnh sửa" của `tai_lieu/DU_AN.md`; đổi file / thư mục thì sửa mục 1.4, 3 của
-   file này; đổi cách chạy hoặc màn hình thì sửa `README.md`; đổi số test thì sửa số ở bước 2 và trong `README.md`.
+   file này; đổi cách chạy hoặc màn hình thì sửa `README.md`; đổi một tính năng thì sửa file của nó trong `tai_lieu/tinh_nang/`; đổi số test thì sửa số ở bước 2 và trong `README.md`.
 9. **Commit / push chỉ khi người dùng yêu cầu** (mục 5).
 
 ### Checklist trước khi báo xong
@@ -241,6 +256,7 @@ aie_project/
 │                             test_duyet_va_nhap_file, test_ai_sap_xep; lõi (test_khuyen_nghi, test_loi, test_nhieu_mat_hang, test_giai_doan_2..5)
 ├── du_lieu_thu/           ← dữ liệu thử 8 mặt hàng cho tải lên VÀ cho test (không sửa tuỳ tiện)
 ├── tai_lieu/              ← DAC_TA_V1.1.md (đặc tả), DU_AN.md (hồ sơ dự án), NGHIEN_CUU_HANG_THUC_PHAM.md (tài liệu khoa học)
+│   └── tinh_nang/         │  mỗi tính năng một file .md (01–23) + README.md (mục lục)
 ├── trien_khai_hf/         ← ĐƯA LÊN HUGGING FACE SPACES: app.py (điểm vào), requirements.txt, README_space.md (YAML header)
 ├── du_lieu_cua_toi/       ← (KHÔNG có trong git) nơi lưu dự phòng dạng JSON khi MongoDB không chạy
 └── .streamlit/secrets.toml ← OPENAI_API_KEY (BÍ MẬT, không có trong git; tên thư mục giữ từ bản cũ để khoá đã đặt vẫn dùng được)
