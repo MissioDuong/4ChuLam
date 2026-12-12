@@ -21,7 +21,7 @@ tồn kho rồi tải lên. App đọc từng ô và cho xem trước sẽ tạo
 
 ## Cách hoạt động
 Không lưu file giữa hai bước: giao diện gửi lại nguyên file (base64) ở cả bước xem trước và bước nhập; bước nhập đọc lại file và
-lập lại kế hoạch, nên kết quả ghi luôn khớp bản xem trước của cùng file.
+lập lại kế hoạch, nên kết quả ghi luôn khớp bản xem trước của cùng file. Mọi luật có thể làm bước ghi dừng giữa chừng phải nằm ở bản xem trước: đổi chủ hàng / nhà cung cấp của mặt hàng còn trong đơn (`dich_vu.kiem_doi_chu_ncc`), tên cột không hợp lệ của file doanh số kiểu cũ (`_ke_hoach_cu`; `tai_len_doanh_so` cũng kiểm hết tên trước khi ghi cột nào).
 
 ```mermaid
 flowchart TD

@@ -673,3 +673,72 @@ def test_cac_cho_phi_logic_tim_duoc_khi_chay_thu_toan_bo(c):
 
     assert not any(dv._ean_sai_so_kiem(v) for v in dlm.MA_VACH_MAU.values())                     # mã mẫu không tự kích cảnh báo của app
     assert not dv._ean_sai_so_kiem(dv.LUAT_MAT_HANG["ma_vach"]["vi_du"])
+
+
+def test_ra_sau_dot_a_may_chu(c):
+    """Rà sâu V1.4 (đợt A): chủ sạp không nhận việc xử lý của kho (mang tên hàng của chủ sạp khác) · "cần nhập thêm" cộng vào số
+    chủ sạp đã đồng ý · file ghi đè một ngày đã ghi tay rồi ghi tay lại thì không trừ tồn lần hai · lỗi "còn trong đơn" và tên cột
+    sai của file hiện ở bản xem trước, bấm Nhập không ghi dở dang."""
+    from may_chu import dich_vu as dv
+    from may_chu.kho_du_lieu import PhamVi
+
+    lan, hung = vao(c, "lan@smartstock.demo"), vao(c, "hung@smartstock.demo")
+    pv = PhamVi(ung_dung._kho, "kho-ben-thanh")
+
+    # trừ tồn: ghi 10, file đè thành 4 (không đụng tồn), ghi tay lại 10 → tồn như sau lần ghi đầu
+    pia = next(m for m in pv.tim("mat_hang") if m["ten"].startswith("Bánh pía"))
+    ton = lambda: sum(b["so_luong"] for b in dv.lo_cua(pv, pia["ma"]) if b["han_su_dung"] > HN)   # noqa: E731
+    ghi = lambda sl: c.post("/api/so-ban", headers=lan, json={"ngay": HN, "dong": [{"ma": pia["ma"], "so_luong": sl}]})  # noqa: E731
+    dau = ton()
+    assert ghi(10).status_code == 200 and ton() == dau - 10
+    doc = dv._so_ban_doc(pv, pia["ma"])
+    doc["chuoi"][HN] = 4.0
+    dv._so_ban_ghi(pv, doc)
+    assert ghi(10).status_code == 200 and ton() == dau - 10
+    assert ghi(12).status_code == 200 and ton() == dau - 12                               # phần tăng thật thì vẫn trừ
+
+    # nhận đặt "nhập thêm" sau khi chủ sạp đã đồng ý đề xuất của app: cộng, không đè
+    c.post("/api/don-hang/tao-nhap", headers=lan)
+    c.post("/api/don-hang/gui-duyet", headers=lan, json={})
+    x = c.get("/api/de-xuat-dat", headers=hung).json()[0]
+    assert c.post("/api/de-xuat-dat/tra-loi", headers=hung, json={"ma_don": x["ma_don"], "ma_mat_hang": x["ma_mat_hang"], "quyet_dinh": "dong_y",
+                                                                   "so_luong": x["so_luong"]}).status_code == 200
+    qc = int(pv.tim_mot("mat_hang", ma=x["ma_mat_hang"]).get("quy_cach") or 1)
+    yc = c.post("/api/yeu-cau-chu-hang", headers=hung, json={"loai": "nhap_them", "ma_mat_hang": x["ma_mat_hang"], "so_luong": 2 * qc}).json()["ma"]
+    assert c.post(f"/api/yeu-cau/{yc}/nhan", headers=lan, json={}).status_code == 200
+    dong = next(y for d in _nhap(c, lan) for y in d["dong"] if y["ma_mat_hang"] == x["ma_mat_hang"])
+    assert dong["so_luong"] == x["so_luong"] + 2 * qc and dong["duyet"] == "dong_y" and dong["ma_yeu_cau"] == yc
+
+    # đơn tới hẹn về: kho có nút "nhận hàng" kèm hàng của cả đơn, chủ sạp không nhận gì
+    don = next(d for d in _nhap(c, lan) if any(y["ma_chu_hang"] == "ch-hung" and y["duyet"] == "dong_y" for y in d["dong"]))
+    assert c.post(f"/api/don-hang/{don['ma']}/dat", headers=lan).status_code == 200
+    pv.sua("don_hang", {"ma": don["ma"]}, {"ngay_giao_du_kien": HN})
+    viec = lambda h: [v for m in c.get("/api/tong-quan", headers=h).json()["mat_hang"] for v in m.get("viec_xu_ly") or []]   # noqa: E731
+    assert any(v["ma"] == "nhan_hang" for v in viec(lan)) and viec(hung) == []
+    ma = next(y["ma_mat_hang"] for y in don["dong"] if y["ma_chu_hang"] == "ch-hung")
+    assert c.get(f"/api/mat-hang/{ma}/chi-tiet", headers=hung).json()["ket_qua"]["viec_xu_ly"] == []
+    assert c.get(f"/api/mat-hang/{ma}/chi-tiet", headers=lan).json()["ket_qua"]["viec_xu_ly"]
+
+    # file mẫu đổi nhà cung cấp của mặt hàng đang trong đơn: lỗi ở bản xem trước, mặt hàng mới cùng file không bị tạo dở
+    dm = c.get("/api/danh-muc", headers=lan).json()
+    mh_don = next(m for m in dm["mat_hang"] if m["ma"] == ma)
+    ncc_khac = next(n["ten"] for n in dm["nha_cung_cap"] if n["ma"] != mh_don["ma_ncc"])
+    wb = load_workbook(io.BytesIO(c.get("/api/nhap-file/mau", headers=lan).content))
+    mh = wb["Mặt hàng"]
+    hang = next(i for i in range(2, mh.max_row + 1) if mh.cell(i, 1).value == mh_don["ten"])
+    mh.cell(hang, 4).value = ncc_khac
+    for j, v in enumerate(["Kẹo thử ghi dở", None, "Sạp chị Mai", ncc_khac, "gói", 15000, 22000, 120, 10, 2], 1):
+        mh.cell(mh.max_row + 1 if j == 1 else mh.max_row, j).value = v
+    xem = _gui_file(c, lan, "/api/nhap-file/xem-truoc", wb).json()
+    assert not xem["co_the_nhap"] and any("đang nằm trong đơn" in e["noi_dung"] for e in xem["loi"])
+    assert _gui_file(c, lan, "/api/nhap-file/nhap", wb).status_code == 400
+    assert not any(m["ten"] == "Kẹo thử ghi dở" for m in pv.tim("mat_hang"))
+
+    # file doanh số kiểu cũ có cột tên toàn số: lỗi ở bản xem trước, cột hợp lệ đứng trước không bị ghi
+    ngay = pd.date_range(end=HN, periods=80).strftime("%Y-%m-%d")
+    csv = pd.DataFrame({"ngay": ngay, "Keo moi tinh AAA": 3, "12345": 4}).to_csv(index=False).encode("utf-8")
+    than = {"ten_file": "cu.csv", "noi_dung_b64": base64.b64encode(csv).decode()}
+    xem = c.post("/api/nhap-file/xem-truoc", headers=lan, json=than).json()
+    assert not xem["co_the_nhap"] and "12345" in xem["loi"][0]["noi_dung"]
+    assert c.post("/api/nhap-file/nhap", headers=lan, json=than).status_code == 400
+    assert not any(m["ten"] == "Keo moi tinh AAA" for m in pv.tim("mat_hang"))

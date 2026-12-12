@@ -58,7 +58,7 @@ export const HUONG_DAN = {
           "Yêu cầu <b>cần nhập thêm</b>: sửa số nếu cần, bấm <b>Nhận đặt</b> (hàng vào đơn nháp, coi như chủ sạp đã đồng ý) hoặc <b>Không đặt</b>.",
           "Yêu cầu <b>số tồn chưa đúng</b> / <b>việc khác</b>: xử lý xong bấm <b>Đã xử lý</b>, không làm thì <b>Không làm</b>.",
           "Ghi lời nhắn ở ô <b>Nhắn chủ sạp</b> (ví dụ “đặt chuyến sáng mai”)."],
-        luu_y: "Mỗi câu trả lời được ghi vào nhật ký và báo chuông cho chủ sạp. Số nhận đặt phải chẵn kiện (chia hết cho quy cách của mặt hàng). Nhận hai yêu cầu của cùng một mặt hàng thì số lượng được cộng lại trong đơn nháp." },
+        luu_y: "Mỗi câu trả lời được ghi vào nhật ký và báo chuông cho chủ sạp. Số nhận đặt phải chẵn kiện (chia hết cho quy cách của mặt hàng). Nhận hai yêu cầu của cùng một mặt hàng, hoặc nhận thêm cho dòng chủ sạp đã đồng ý, thì số lượng được cộng lại trong đơn nháp." },
     ] },
     { nhom: "Đặt hàng", muc: [
       { ma: "tinh-trang-hang", ten: "Tình trạng hàng", ngan: "Tra cứu từng mặt hàng", man_hinh: ["hang"], mo: "hang",

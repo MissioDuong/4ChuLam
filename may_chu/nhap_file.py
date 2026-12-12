@@ -418,6 +418,7 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
             continue                                                # dòng điền sẵn không đổi gì: mặt hàng cũ trái luật mới không chặn cả file
         try:
             hop_le = dv._mat_hang_hop_le(pv, moi, cu)               # cùng luật với khi sửa trên màn hình
+            dv.kiem_doi_chu_ncc(pv, cu, hop_le)
         except dv.LoiNhap as e:
             d.loi.append(dict(vt(_COT_CUA_TRUONG.get(e.truong, e.truong if e.truong in _COT_MH else "ten")), noi_dung=str(e)))
             continue
@@ -579,6 +580,13 @@ def _ke_hoach_cu(pv, ten_file, du_lieu):
     if moi:
         canh_bao.append(f"File không theo mẫu nên {len(moi)} mặt hàng mới sẽ được tạo với giá, hạn dùng MẶC ĐỊNH và gán cho chủ hàng "
                         "đầu tiên. Dùng file mẫu (có sheet Mặt hàng) để ghi đúng chủ hàng và giá.")
+    loi_ten = []
+    ch, ncc = pv.tim("chu_hang"), pv.tim("nha_cung_cap")
+    for t in moi if ch and ncc else []:                              # cùng luật tên với lúc ghi (dv.tai_len_doanh_so), báo ngay ở bản xem trước
+        try:
+            dv._mat_hang_hop_le(pv, dv.mat_hang_tu_cot(t, ch, ncc), None)
+        except dv.LoiNhap as e:
+            loi_ten.append({"sheet": "", "dong": "", "cot": str(t), "noi_dung": f"Cột '{t}': {e}"})
     tom = []
     for t in rong.columns:
         s = rong[t].dropna()
@@ -587,7 +595,7 @@ def _ke_hoach_cu(pv, ten_file, du_lieu):
         tom.append({"ten": m["ten"] if m else t, "so_ngay": int(len(s)), "tu": dv.chuoi_ngay(s.index.min()), "den": dv.chuoi_ngay(s.index.max()),
                     "tong": float(s.sum()), "ghi_de": int(sum(1 for ng, x in s.items() if dv.chuoi_ngay(ng) in cu and abs(cu[dv.chuoi_ngay(ng)] - x) > 1e-9)),
                     "so_ngay_sau": len(set(cu) | {dv.chuoi_ngay(x) for x in s.index}), "het_hang": 0})
-    return {"dang": "doanh_so", "loi": [], "canh_bao": canh_bao, "ten_la": [], "mat_hang_chon": [], "doanh_so": tom, "ton_kho": [], "mat_hang_sua": [],
+    return {"dang": "doanh_so", "loi": loi_ten, "canh_bao": canh_bao, "ten_la": [], "mat_hang_chon": [], "doanh_so": tom, "ton_kho": [], "mat_hang_sua": [],
             "mat_hang_moi": [{"ten": t, "dong": "", "chu_hang": None, "ncc": None, "gia_von": None, "han_dung_ngay": None, "ma_vach": None} for t in moi]}
 
 

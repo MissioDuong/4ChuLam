@@ -44,7 +44,7 @@ stateDiagram-v2
   nhà cung cấp mặt hàng (thay dòng cũ cùng mặt hàng nếu có, hoặc tạo đơn nháp mới) với `duyet = "dong_y"` (chính chủ sạp xin nhập),
   `ma_yeu_cau`, `ly_do` "Chủ sạp yêu cầu nhập thêm…". Gói không có `don_hang`: chỉ ghi đã nhận, kho tự đặt ngoài app.
   Số nhận đặt phải chia hết cho quy cách ("… nhập theo kiện 10 đv: hãy nhận đặt số chia hết cho 10 (vd. 20)."). Dòng cũ cùng mặt hàng là
-  của một yêu cầu KHÁC đã nhận (`ma_yeu_cau`, đang `dong_y`) thì số lượng được CỘNG (không đè), mã yêu cầu cũ giữ ở `yeu_cau_gop`.
+  của một yêu cầu KHÁC đã nhận (`ma_yeu_cau`, đang `dong_y`) thì số lượng được CỘNG (không đè), mã yêu cầu cũ giữ ở `yeu_cau_gop`. Dòng chủ sạp đã đồng ý từ đề xuất của app cũng được cộng (đồng ý 400 rồi xin thêm 20 là 420). Chủ sạp không nhận `viec_xu_ly` ở `/api/tong-quan` và trang chi tiết (đó là việc của kho).
 - **Hỏi lại**: nếu dòng cũ của mặt hàng đang là `khong_dat` và chủ sạp trả lời "không đặt" SAU lúc gửi yêu cầu (so `luc_quyet_dinh` với `luc`),
   dòng mới vào ở `cho_duyet` thay vì `dong_y`, kết quả có `hoi_lai_chu_sap: true` và chủ sạp nhận chuông "Kho hỏi lại: đặt hay không đặt?".
 - **Trả lời khác** (`dich_vu.tra_loi_yeu_cau`): `tu_choi` hoặc `da_xu_ly`, ghi `ngay_xu_ly`, `tra_loi`.

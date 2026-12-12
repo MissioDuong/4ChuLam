@@ -479,7 +479,7 @@ def chi_tiet(ma: str, csl: float | None = None, tk=Depends(XEM_KHO)):
     luat = dv.LUAT_MAT_HANG["muc_phuc_vu"]
     if csl is not None and not luat["thap"] <= csl <= luat["cao"]:      # cùng khoảng với ô "Mức yên tâm" của mặt hàng
         raise dv.LoiNhap(f"Mức yên tâm phải từ {luat['thap'] * 100:g}% đến {luat['cao'] * 100:g}%.")
-    return dv.chi_tiet(p, ma, dv.hom_nay(), csl)
+    return dv.chi_tiet(p, ma, dv.hom_nay(), csl, chu_hang=bool(_chi_cua_toi(tk)))
 
 
 # ------------------------------------------------------------------ danh mục (người quản lý kho)

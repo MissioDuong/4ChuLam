@@ -20,14 +20,15 @@ function cong_thuc(k, tp) {
     `Độ dao động của phần đó (σ_L)               = ${so(k.sigma_L, 1)}`,
     `Mức báo đặt hàng  ROP: chỉ ${pt(1 - k.csl)} khả năng nhu cầu vượt mức này = ${so(k.rop, 1)}`,
     `Hàng dự phòng  SS = ROP − μ_L                = ${so(k.ss, 1)}`,
-    `Hàng khả dụng = tồn ${so(k.ton_kho)} + đang về ${so(k.hang_dang_ve)} − giữ chỗ ${so(k.giu_cho)} = ${so(k.kha_dung)}`,
+    `Hàng khả dụng = tồn ${so(k.ton_kho)}${k.ton_se_het_han >= 0.5 ? ` − sẽ hết hạn trước khi bán kịp ${so(k.ton_se_het_han)}` : ""} + đang về ${so(k.hang_dang_ve)} − giữ chỗ ${so(k.giu_cho)} = ${so(k.kha_dung)}`,
     `   → ${k.nen_dat ? "khả dụng ≤ ROP: NÊN ĐẶT" : "khả dụng > ROP: chưa cần đặt"}`,
     ``,
     `EOQ = √(2 × ${so(k.nhu_cau_nam)}/năm × ${so(tp.chi_phi_dat_hang)} đ ÷ ${so(tp.ty_le_giu_hang_nam * tp.gia_von)} đ) = ${so(k.eoq)}`,
     `Trần hạn dùng = lượng bán được trong ${k.so_ngay_tran} ngày   = ${so(k.tran_han_dung)}`,
     k.tran_ngan_sach != null ? `Trần ngân sách                               = ${so(k.tran_ngan_sach)}` : null,
     `Q* = số nhỏ nhất, làm tròn theo quy cách ${so(tp.quy_cach)}    = ${so(k.q)}   (đang chặn bởi: ${TEN_RANG_BUOC[k.rang_buoc]})`,
-    k.nen_dat ? `Số lượng đặt = ${k.so_don_vi_q} × Q*                       = ${so(k.so_luong_dat)}` : null,
+    k.nen_dat ? (k.dat_bi_chan ? `Số lượng đặt: cần ${k.so_don_vi_q} × Q* mới tới ROP, cắt về ${TEN_RANG_BUOC[k.dat_bi_chan]} = ${so(k.so_luong_dat)}`
+      : `Số lượng đặt = ${k.so_don_vi_q} × Q*                       = ${so(k.so_luong_dat)}`) : null,
   ];
   return dong.filter((x) => x != null).join("\n");
 }

@@ -188,10 +188,22 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
     ton_kho = float(sum(sl for sl, con in lo if con > 0))
     ton_qua_han = float(sum(sl for sl, con in lo if con <= 0))
     hang_ve = float(sum(sl for _, sl in dang_ve))
-    kha_dung = ton_kho + hang_ve - float(giu_cho)
+    # Phần của lô ĐANG CÓ sẽ hết hạn trước khi bán kịp cũng không phải hàng bán được: lô 100 còn 1 ngày hạn, bán 20 / ngày
+    # thì chỉ 20 là hàng thật. Tính cả 100 vào vị thế thì app nói "chưa cần đặt" trong khi mai kho hết sạch.
+    ton_se_het_han = float(du_phong_ton(d_con, tp["han_dung_ngay"], [b for b in lo if b[1] > 0], ())[2])
+    kha_dung = ton_kho - ton_se_het_han + hang_ve - float(giu_cho)
     ld = luong_dat(d, tp, alpha, ngan_sach)
     nen_dat = kha_dung <= rop
     n = int(math.floor((rop - kha_dung) / ld["q"])) + 1 if nen_dat else 0
+    # Trần hạn dùng / ngân sách chặn TỔNG lượng đặt chứ không riêng một lần Q*: mức báo đặt hàng cao hơn trần (hàng hạn ngắn,
+    # hàng về lâu) thì n·Q* vượt trần nhiều lần. Cắt về trần và báo `dat_bi_chan` để câu lý do nói thật là chưa đủ.
+    qc = max(1, int(tp.get("quy_cach") or 1))
+    tran = min(x for x in (ld["tran_han_dung"], ld["tran_ngan_sach"]) if x is not None)
+    tran = max(qc, int(math.floor(tran / qc)) * qc)
+    sl_dat, dat_bi_chan = n * ld["q"], None
+    if sl_dat > tran:
+        sl_dat = tran
+        dat_bi_chan = "ngan_sach" if ld["tran_ngan_sach"] is not None and ld["tran_ngan_sach"] <= ld["tran_han_dung"] else "han_dung"
     ton, thieu, het_han = du_phong_ton(d_con, tp["han_dung_ngay"], lo, dang_ve)
 
     duoi_ss = np.nonzero(ton <= ss + 1e-9)[0]
@@ -223,8 +235,7 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
     den = min(len(d), L + math.ceil(nm.HE_SO_CAN_ORDER * T_sao))
     muc_mua_kem = rop + float(np.sum(d[min(L, den):den]))
     nen_mua_kem = bool(not nen_dat and kha_dung <= muc_mua_kem)
-    qc = max(1, int(tp.get("quy_cach") or 1))
-    muc_tieu = float(np.sum(d[:min(len(d), L + T_sao)])) + ss          # đủ bán tới hết một chu kỳ nữa
+    muc_tieu =float(np.sum(d[:min(len(d), L + T_sao)])) + ss          # đủ bán tới hết một chu kỳ nữa
     sl_kem = max(qc, int(math.floor(max(0.0, muc_tieu - kha_dung) / qc)) * qc) if nen_mua_kem else 0
     sl_kem = min(sl_kem, ld["q"])                                      # không vượt lượng đặt tối đa (trần hạn dùng, vốn)
 
@@ -236,7 +247,8 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
         "ss": ss, "rop": rop, "z": at["z"], "csl": at["csl"], "L": L, "mu_L": at["mu_L"], "sigma_L": at["sigma_L"],
         "phan_bo_lt": at["phan_bo_lt"],
         "chi_phi_giu_ss_nam": at["chi_phi_giu_ss_nam"],
-        "q": ld["q"], "so_don_vi_q": n, "so_luong_dat": n * ld["q"], "tien_dat": n * ld["q"] * float(tp["gia_von"]),
+        "ton_se_het_han": ton_se_het_han, "dat_bi_chan": dat_bi_chan,
+        "q": ld["q"], "so_don_vi_q": n, "so_luong_dat": sl_dat, "tien_dat": sl_dat * float(tp["gia_von"]),
         "rang_buoc": ld["rang_buoc"], "eoq": ld["eoq"], "tran_han_dung": ld["tran_han_dung"],
         "tran_ngan_sach": ld["tran_ngan_sach"], "so_ngay_tran": ld["so_ngay_tran"], "nhu_cau_nam": ld["nhu_cau_nam"],
         "ngay_dat_muon_nhat": ngay_muon_nhat, "so_ngay_du_ban": so_ngay_du_ban, "so_ngay_toi_muc_bao": cham,

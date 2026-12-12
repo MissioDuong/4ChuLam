@@ -168,3 +168,19 @@ def test_ghi_so_ban_hom_nay_khong_lam_con_du_ban_tut_them_mot_ngay():
     assert toi["ngay_dat_muon_nhat"] == sang["ngay_dat_muon_nhat"]
     assert (toi["rop"], toi["ss"], toi["q"]) == (toi_sai["rop"], toi_sai["ss"], toi_sai["q"])
     assert kn.tinh(d, v, TP, [(90, 60)], hom_nay="2026-01-10", da_ban_hom_nay=999)["so_ngay_du_ban"] == toi["so_ngay_du_ban"]   # bán hơn dự báo: còn 0, không âm
+
+
+def test_lo_sap_het_han_khong_tinh_la_hang_co_san_va_tran_chan_tong_luong_dat():
+    """Rà sâu V1.4 (đợt A). Lô 100 còn 1 ngày hạn, bán 10 / ngày: chỉ 10 là hàng bán được, phải báo đặt chứ không phải
+    "còn đủ hàng". Trần ngân sách / hạn dùng chặn TỔNG lượng đặt, không riêng một lần Q*."""
+    k = kn.tinh(D, V, TP, [(100, 1)], hom_nay="2026-01-10")
+    assert k["ton_kho"] == 100 and k["ton_se_het_han"] == 90 and k["kha_dung"] == 10 and k["nen_dat"] and k["mau"] != "xanh"
+    k = kn.tinh(D, V, TP, [(100, 60)], hom_nay="2026-01-10")                       # lô còn hạn dài: không đổi gì
+    assert k["ton_se_het_han"] == 0 and k["kha_dung"] == 100 and not k["nen_dat"]
+
+    k = kn.tinh(D, V, TP, [], ngan_sach=50000, hom_nay="2026-01-10")               # 50.000 đ / 10.000 đ = 5 đơn vị
+    assert k["q"] == 5 and k["so_don_vi_q"] > 1 and k["so_luong_dat"] == 5 and k["tien_dat"] == 50000 and k["dat_bi_chan"] == "ngan_sach"
+    k = kn.tinh(D, V, dict(TP, han_dung_ngay=3), [], hom_nay="2026-01-10")         # trần hạn dùng = 2 ngày bán = 20
+    assert k["so_luong_dat"] == 20 == k["tran_han_dung"] and k["dat_bi_chan"] == "han_dung"
+    k = kn.tinh(D, V, TP, [], hom_nay="2026-01-10")                                # không trần nào chặn: vẫn n × Q*
+    assert k["dat_bi_chan"] is None and k["so_luong_dat"] == k["so_don_vi_q"] * k["q"]

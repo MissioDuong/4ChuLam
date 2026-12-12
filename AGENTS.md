@@ -119,14 +119,14 @@ stateDiagram-v2
 | Màu, cỡ chữ, bố cục; hai chế độ giao diện: "gọn" (kho, admin) và "ấm" (chủ sạp, nhà cung cấp, trang công khai, `html[data-gd="am"]`) | `web/kieu.css` (biến ở `:root` và `html[data-gd="am"]`) · chọn chế độ: `dat_giao_dien` trong `web/js/ung_dung.js` |
 | Khung app: thanh bên (≥ 900 px), thanh dưới đáy điện thoại (`TAB_DD`, tên ngắn `TEN_NGAN`, nút "Thêm"), biểu tượng nét SVG thay emoji | `web/js/ung_dung.js` · `web/js/bieu_tuong.js` (`bt(tên)`) |
 | Logo, tên app "EOQ Bánh Kẹo Chợ", màn hình chào (một lần mỗi phiên, bấm là tắt), logo khi đang tải | `web/js/bieu_tuong.js` (`logo(cỡ, { kieu: "ve" \| "cho" })`, `TEN_APP`) · bản tĩnh `web/logo.svg` (favicon, README) · `man_chao`, `DANG_TAI` trong `ung_dung.js` |
-| Chuyển động: thời lượng, đường cong, nút bấm, thông báo, ngăn kéo, chuyển màn hình, khung chờ; tắt khi máy bật giảm chuyển động | `web/kieu.css` (biến `--nhanh`, `--vua`, `--cham`, `--de-*`; mục "CHUYỂN ĐỘNG") · `bao`, `nay`, `rung`, vòng quay trên nút trong `thu()` (`web/js/nen_tang.js`) |
-| Công thức SS / ROP / Q* / ngày đặt muộn nhất, what-if CSL, đo CSL thực tế | `tinh_toan/khuyen_nghi.py` |
-| Hàng quá hạn không được tính là hàng bán được (tồn khả dụng, FEFO khi ghi số bán) | `khuyen_nghi.tinh` (`ton_kho`, `ton_qua_han`) · `dich_vu._tru_ton`, `tinh_mat_hang` |
+| Chuyển động: thời lượng, đường cong, nút bấm, thông báo, ngăn kéo, chuyển màn hình, khung chờ; tắt khi máy bật giảm chuyển động | `web/kieu.css` (biến `--nhanh`, `--vua`, `--cham`, `--de-*`; mục "CHUYỂN ĐỘNG") · `bao`, `nay`, `rung`, vòng quay trên nút và chặn bấm hai lần trong `thu()` (`web/js/nen_tang.js`) |
+| Công thức SS / ROP / Q* / ngày đặt muộn nhất, what-if CSL, đo CSL thực tế; trần hạn dùng / ngân sách chặn tổng lượng đặt (`dat_bi_chan`) | `tinh_toan/khuyen_nghi.py` |
+| Hàng quá hạn, và phần của lô sẽ hết hạn trước khi bán kịp, không được tính là hàng bán được (tồn khả dụng, FEFO khi ghi số bán) | `khuyen_nghi.tinh` (`ton_kho`, `ton_qua_han`, `ton_se_het_han`) · `dich_vu._tru_ton`, `tinh_mat_hang` |
 | "Đã N ngày chưa ghi số bán" (ngày đánh dấu hết hàng vẫn là ngày đã ghi); lô quá hạn không vào tin "bán trước" và không tính hao hụt khi loại ra | `dich_vu.chuoi_ban` (`y.attrs["ghi_cuoi"]`), `tinh_mat_hang`, `lo_sap_het_han` · `kiem_tra._kho` (luật `hao_hut`, `chi_tiet.han_su_dung` của nhật ký `sua_lo`) |
 | Sửa số bán đã ghi: trừ thêm phần tăng, trả phần giảm về đúng lô đã lấy (dấu vết trừ lô `doanh_so.tru`, nhớ 45 ngày) | `dich_vu.ghi_so_ban`, `_tru_ton`, `_tra_ton`, `_dau_vet`, `NGAY_NHO_TRU` · gộp mặt hàng giữ dấu vết: `gop_mat_hang` |
 | Chặn gõ nhầm số và ngày: trần một ô số lượng, sổ bán ghi tay lùi tối đa bao nhiêu ngày, lô có hạn đã qua / quá xa, ghi bán nhiều hơn tồn thì báo | `dich_vu.SO_LUONG_TOI_DA`, `NGAY_GHI_LUI`, `them_lo`, `ghi_so_ban` · `ung_dung.ghi_so_ban` (`vuot_ton`) · file: `nhap_file._so_o`, sheet Tồn kho trong `xem_truoc` |
 | "Còn đủ bán N ngày" sau khi đã ghi số bán hôm nay (trừ phần đã bán khỏi nhu cầu còn lại của hôm nay) | `khuyen_nghi.tinh` (`da_ban_hom_nay`) · `dich_vu.chuoi_ban` (`y.attrs["ban_hom_nay"]`) |
-| Không đổi chủ hàng / nhà cung cấp của mặt hàng còn trong đơn; cảnh báo giữ chỗ nhiều hơn hàng có | `dich_vu.luu_mat_hang`, `canh_bao_mat_hang` |
+| Không đổi chủ hàng / nhà cung cấp của mặt hàng còn trong đơn (cả khi sửa qua file: lỗi hiện ở bản xem trước); cảnh báo giữ chỗ nhiều hơn hàng có | `dich_vu.kiem_doi_chu_ncc` (gọi ở `luu_mat_hang` và `nhap_file` bản xem trước), `canh_bao_mat_hang` |
 | Chặn chủ hàng / nhà cung cấp trùng tên (file Excel và trợ lý AI tìm theo tên) | `dich_vu._ten_chua_dung` (gọi ở `luu_chu_hang`, `luu_nha_cung_cap`) |
 | Chặn xoá thứ còn được dùng: mặt hàng / nhà cung cấp còn trong đơn nháp, đơn đang về; chủ hàng còn mặt hàng hoặc đã có tài khoản; mã mời của chủ hàng đã xoá | `dich_vu.xoa_mat_hang`, `xoa_nha_cung_cap`, `xoa_chu_hang`, `_don_chua_xong` · `xac_thuc.xem_ma_moi` · dữ liệu cũ đã hỏng: `dat_don`, `nhan_don` (`khong_nhap`), `bao_khong_nhap` trong `web/js/xu_ly.js` |
 | "Mua kèm" (can-order): kéo hàng sắp tới mức đặt của cùng nhà cung cấp vào đơn nháp | `khuyen_nghi.tinh` (`muc_mua_kem`, `nen_mua_kem`, `so_luong_mua_kem`) · `dich_vu.tao_don_nhap` · nhãn ở `chu_kho.js`, `cac_ben.js` |
@@ -237,7 +237,7 @@ stateDiagram-v2
 ## 2. Workflow mỗi lần chỉnh sửa (làm đúng thứ tự)
 
 1. **Xác định chỗ sửa**: tra bảng 1.4 (ứng dụng web) hoặc 3.2 (lõi tính toán, nghiên cứu); chỉ mở file liên quan.
-2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **211**).
+2. **Chạy test làm mốc**: `python -m pytest tests -q`, ghi lại số test đang qua (hiện tại: **213**).
 3. **Sửa** theo quy tắc ở mục 1.5 và 4. Thay đổi nhỏ, đúng tầng; không đổi tên hàm công khai nếu không cần (test, trợ lý AI và
    giao diện gọi theo tên).
 4. **Thêm / cập nhật test** cho hành vi mới: `tests/test_<module>.py`.

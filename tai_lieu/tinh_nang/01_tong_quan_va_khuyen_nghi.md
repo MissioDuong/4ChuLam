@@ -44,7 +44,8 @@ Var cho 150 ngày (`SO_NGAY_DU_BAO`), xem [02](02_du_bao_nhu_cau.md).
 - Chi phí giữ dự phòng mỗi năm = SS × H, H = tỷ lệ giữ hàng năm × giá vốn.
 
 **Có nên đặt**: hàng khả dụng I = tồn còn hạn + hàng đang về − hàng khách đặt giữ (`giu_cho`); `nen_dat` khi I ≤ ROP.
-Lô đã quá hạn không tính vào tồn (`ton_qua_han` trả riêng).
+Lô đã quá hạn không tính vào tồn (`ton_qua_han` trả riêng). Phần của lô đang có sẽ hết hạn trước khi bán kịp theo dự báo (`ton_se_het_han`) cũng bị trừ khỏi hàng khả dụng: lô 100 còn 1 ngày hạn, bán 20 / ngày thì chỉ 20 là hàng thật.
+Tổng lượng đặt (n × Q*) không vượt trần hạn dùng / trần ngân sách; khi bị cắt, `dat_bi_chan` = `han_dung` | `ngan_sach` và câu lý do nói rõ lượng này chưa đủ tới mức báo đặt hàng.
 
 **Lượng đặt Q\*** (`luong_dat`): Q* = min(EOQ, trần hạn dùng, trần ngân sách), làm tròn **xuống** theo quy cách, tối thiểu một quy cách.
 - EOQ = √(2·D·S / H), D = 365/30 × tổng d̂ của 30 ngày tới.

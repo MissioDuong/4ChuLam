@@ -61,9 +61,9 @@ function gan_chinh_so(el) {
       keo.value = v;
       o.querySelector("[data-tien-sl]").textContent = `Ước tính ${tien(v * Number(o.dataset.gia))}`;
       const canh = v === 0 ? "Số 0 nghĩa là không nhập: bấm <b>Không đặt</b> thay vì Đồng ý."
-        : toi_thieu != null && v < toi_thieu ? `Ít hơn ${so(toi_thieu)} ${o.dataset.dv}: dễ hết hàng trước khi kịp nhập đợt sau.`
-        : tran != null && tran > 0 && v > tran ? `Nhiều hơn ${so(tran)} ${o.dataset.dv}: phần dư có thể hết hạn trước khi bán kịp.`
-        : v % buoc ? `Hàng đóng theo ${so(buoc)} ${o.dataset.dv} một kiện: nên chọn số chia hết cho ${so(buoc)}.` : "";
+        : toi_thieu != null && v < toi_thieu ? `Ít hơn ${so(toi_thieu)} ${e(o.dataset.dv)}: dễ hết hàng trước khi kịp nhập đợt sau.`
+        : tran != null && tran > 0 && v > tran ? `Nhiều hơn ${so(tran)} ${e(o.dataset.dv)}: phần dư có thể hết hạn trước khi bán kịp.`
+        : v % buoc ? `Hàng đóng theo ${so(buoc)} ${e(o.dataset.dv)} một kiện: nên chọn số chia hết cho ${so(buoc)}.` : "";
       o.querySelector("[data-canh-sl]").innerHTML = canh ? `<div class="bao canh">${canh}</div>` : "";
     };
     o_so.oninput = () => cap_nhat(o_so.value);

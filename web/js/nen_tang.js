@@ -145,10 +145,19 @@ document.addEventListener("click", (ev) => {
   const b = ev.target.closest?.("button");
   if (b) { nut_vua_bam = b; luc_bam = Date.now(); }
 }, true);
+document.addEventListener("submit", (ev) => {                          // gửi biểu mẫu bằng Enter: coi nút gửi của biểu mẫu là nút vừa bấm
+  const b = ev.submitter || ev.target.querySelector?.("button[type=submit], button:not([type])");
+  if (b) { nut_vua_bam = b; luc_bam = Date.now(); }
+}, true);
 
 /** Chạy một việc bất đồng bộ; lỗi thì hiện thông báo tiếng Việt thay vì im lặng. */
 export async function thu(viec, thanh_cong) {
   const nut = Date.now() - luc_bam < 400 ? nut_vua_bam : null;
+  // Bấm lần hai khi lần một chưa xong: bỏ qua, nếu không "Thêm lô" thành hai lô, "Gia hạn" cộng gấp đôi. Cùng một lần bấm
+  // (cùng luc_bam) gọi thu() nhiều lần thì vẫn chạy.
+  if (nut?.dataset.dangGui && nut.dataset.dangGui !== String(luc_bam)) return undefined;
+  const giu = nut && !nut.dataset.dangGui;
+  if (giu) nut.dataset.dangGui = String(luc_bam);
   const hen = nut && setTimeout(() => { nut.classList.add("dang-gui"); nut.setAttribute("aria-busy", "true"); }, 300);
   try {
     const kq = await viec();
@@ -159,6 +168,7 @@ export async function thu(viec, thanh_cong) {
     return undefined;
   } finally {
     if (nut) { clearTimeout(hen); nut.classList.remove("dang-gui"); nut.removeAttribute("aria-busy"); }
+    if (giu) delete nut.dataset.dangGui;
   }
 }
 
