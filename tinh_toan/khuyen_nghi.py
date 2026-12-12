@@ -108,7 +108,7 @@ def an_toan(d_hat, var, tp, csl=None):
     z = _CHUAN.inv_cdf(min(max(csl, 0.5), 0.999))
     pb = phan_bo_lead_time(tp["lead_time_ngay"], tp["do_lech_lead_time"])
     rop, mu, sigma = nguong_dat(d_hat, var, 0, pb, csl)
-    ss = rop - mu
+    ss = max(0.0, rop - mu)        # nhu cầu lệch phải: ở mức yên tâm gần 50 % trung vị nhỏ hơn trung bình, hàng dự phòng không thể âm
     H = float(tp["ty_le_giu_hang_nam"]) * float(tp["gia_von"])
     return {"csl": csl, "z": z, "L": L, "mu_L": mu, "sigma_L": sigma, "ss": ss, "rop": rop, "H": H,
             "chi_phi_giu_ss_nam": ss * H, "phan_bo_lt": [[k, x] for k, x in pb]}
@@ -121,7 +121,7 @@ def chinh_sach(d_hat, var, tp, so_ngay):
     ss, rop = np.zeros(so_ngay), np.zeros(so_ngay)
     for j in range(so_ngay):
         r, mu, _ = nguong_dat(d_hat, var, j, pb, tp["muc_phuc_vu"])
-        rop[j], ss[j] = r, r - mu
+        rop[j], ss[j] = r, max(0.0, r - mu)
     return {"ss": ss, "rop": rop, "q": loi.q_theo_ngay(d_hat, tp, so_ngay), "L": _L(tp)}
 
 
@@ -172,9 +172,14 @@ def du_phong_ton(d_hat, han_dung, lo, dang_ve):
     return ton, thieu, het_han
 
 
-def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, alpha=ALPHA_MAC_DINH, hom_nay=None):
-    """Khuyến nghị cho một mặt hàng. lo = [(số lượng, số ngày còn hạn)]; dang_ve = [(số ngày nữa về, số lượng)]."""
+def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, alpha=ALPHA_MAC_DINH, hom_nay=None, da_ban_hom_nay=0.0):
+    """Khuyến nghị cho một mặt hàng. lo = [(số lượng, số ngày còn hạn)]; dang_ve = [(số ngày nữa về, số lượng)].
+    da_ban_hom_nay: số bán HÔM NAY đã ghi (và đã trừ tồn). Ngày 0 của dự báo là hôm nay, nên phần còn bán hôm nay chỉ là
+    dự báo trừ số đã bán; nếu không, ghi số bán cuối ngày xong "còn đủ bán" tụt thêm một ngày vì hôm nay bị trừ hai lần.
+    Mức báo đặt hàng, hàng dự phòng, lượng đặt KHÔNG đổi theo tham số này."""
     d, v = np.asarray(d_hat, float), np.asarray(var, float)
+    d_con = d.copy()                                                    # nhu cầu còn lại, dùng cho mọi phép dự phóng từ tồn hiện tại
+    d_con[0] = max(0.0, d[0] - float(da_ban_hom_nay or 0.0))
     hom_nay = pd.Timestamp(hom_nay or pd.Timestamp.today()).normalize()
     at = an_toan(d, v, tp, csl)
     L, ss, rop = at["L"], at["ss"], at["rop"]
@@ -187,17 +192,17 @@ def tinh(d_hat, var, tp, lo, dang_ve=(), giu_cho=0.0, csl=None, ngan_sach=None, 
     ld = luong_dat(d, tp, alpha, ngan_sach)
     nen_dat = kha_dung <= rop
     n = int(math.floor((rop - kha_dung) / ld["q"])) + 1 if nen_dat else 0
-    ton, thieu, het_han = du_phong_ton(d, tp["han_dung_ngay"], lo, dang_ve)
+    ton, thieu, het_han = du_phong_ton(d_con, tp["han_dung_ngay"], lo, dang_ve)
 
     duoi_ss = np.nonzero(ton <= ss + 1e-9)[0]
     t_ss = int(duoi_ss[0]) if len(duoi_ss) else None
     ngay_muon_nhat = hom_nay + pd.Timedelta(days=max(0, t_ss - L)) if t_ss is not None else None
     het = np.nonzero(thieu > 1e-9)[0]
     so_ngay_du_ban = int(het[0]) if len(het) else None                  # None: đủ bán hết khung dự báo
-    cham = loi.ngay_cham_diem_dat(d, np.full(len(d), rop), kha_dung)     # ngày vị thế chạm mức báo đặt hàng
+    cham = loi.ngay_cham_diem_dat(d_con, np.full(len(d), rop), kha_dung)  # ngày vị thế chạm mức báo đặt hàng
 
     # Nếu hôm nay không đặt: đơn sớm nhất đặt ngày mai, về sau L+1 ngày. Xác suất nhu cầu vượt hàng khả dụng.
-    mu1 = float(np.sum(d[:L + 1]))
+    mu1 = float(np.sum(d_con[:L + 1]))
     sig1 = math.sqrt(float(np.sum(v[:L + 1])) + (mu1 / (L + 1)) ** 2 * float(tp["do_lech_lead_time"]) ** 2)
     p_het = 1.0 - NormalDist().cdf((kha_dung - mu1) / max(sig1, 1e-9))
 

@@ -114,12 +114,19 @@ def test_ghi_so_ban_tru_ton_theo_chenh_lech(c, lan):
     def ton():
         return next(x for x in c.get("/api/so-ban", headers=lan).json()["dong"] if x["ma"] == dong["ma"])["ton_kho"]
 
-    assert ghi(30).json() == {"so_dong": 1} and ton() == 36
+    assert ghi(30).json() == {"so_dong": 1, "vuot_ton": []} and ton() == 36
     lo = [b for b in c.get("/api/lo-hang", headers=lan).json() if b["ma_mat_hang"] == dong["ma"]]
     assert [b["so_luong"] for b in lo] == [36]                                             # lô gần hết hạn (26) bị trừ hết trước
     assert ghi(20).status_code == 200 and ton() == 46                                      # ghi lại: chỉ trả phần chênh
     assert ghi(-1).status_code == 400
     assert c.post("/api/so-ban", headers=lan, json={"ngay": "2030-01-01", "dong": []}).status_code == 400
+    r = ghi(500).json()                                                                    # ghi nhiều hơn tồn: vẫn ghi, nhưng nói ngay
+    assert r["vuot_ton"] == [{"ten": dong["ten"], "don_vi": "hộp", "ban": 500.0, "ton": 46.0}] and ton() == 0
+    assert ghi(20).status_code == 200 and ton() == 46                                      # sửa lại: trả đúng phần đã thật sự trừ
+    assert ghi(5_000_000).status_code == 400                                               # gõ thừa nhiều số 0
+    cu = c.post("/api/so-ban", headers=lan, json={"ngay": "2025-11-25", "dong": [{"ma": dong["ma"], "so_luong": 3}]})
+    assert cu.status_code == 400 and "Kiểm tra lại năm" in cu.json()["loi"]                # gõ nhầm năm: không trừ tồn hôm nay cho ngày năm ngoái
+    assert c.post("/api/so-ban", headers=lan, json={"ngay": "2025-11-25", "tru_ton": False, "dong": [{"ma": dong["ma"], "so_luong": 3}]}).status_code == 200
 
 
 def test_mat_hang_kiem_tra_va_bao_loi_tieng_viet(c, lan):
@@ -128,7 +135,9 @@ def test_mat_hang_kiem_tra_va_bao_loi_tieng_viet(c, lan):
     r = c.post("/api/mat-hang", headers=lan, json=dict(goc, gia_von=-1))
     assert r.status_code == 400 and "Giá vốn" in r.json()["loi"]
     assert c.post("/api/mat-hang", headers=lan, json=dict(goc, uoc_luong=[9, 5, 1])).status_code == 400
-    ma = c.post("/api/mat-hang", headers=lan, json=dict(goc, uoc_luong=[2, 5, 9])).json()["ma"]
+    r = c.post("/api/mat-hang", headers=lan, json=dict(goc, uoc_luong=[2, 5, 9]))
+    assert r.status_code == 400 and r.json()["can_xac_nhan"] and r.json()["canh_bao"][0]["truong"] == "gia_ban"   # chưa có giá bán: hỏi lại
+    ma = c.post("/api/mat-hang", headers=lan, json=dict(goc, uoc_luong=[2, 5, 9], xac_nhan_canh_bao=True)).json()["ma"]
     assert c.post("/api/mat-hang", headers=lan, json=goc).status_code == 400               # trùng tên
     moi = next(m for m in c.get("/api/tong-quan", headers=lan).json()["mat_hang"] if m["ma"] == ma)
     assert moi["co_du_lieu"] and moi["mo_hinh"] == "khoi_dong" and moi["mau"] == "do"
@@ -147,7 +156,7 @@ def test_tai_file_doanh_so(c):
     assert c.post(f"/api/quan-tri/tai-khoan/{ma_kho}/duyet", headers=vao(c, "qt-van-hanh")).status_code == 200
 
     def gui(ten, noi_dung):
-        return c.post("/api/doanh-so/tai-len", headers=sau, json={"ten_file": ten, "noi_dung_b64": base64.b64encode(noi_dung).decode()})
+        return c.post("/api/nhap-file/nhap", headers=sau, json={"ten_file": ten, "noi_dung_b64": base64.b64encode(noi_dung).decode()})
 
     with open(os.path.join(DU_LIEU_THU, "doanh_so_thu.csv"), "rb") as f:
         tep = f.read()
@@ -284,3 +293,227 @@ def test_het_token_ai_thi_khoa_moi_tinh_nang_ai(c, lan, monkeypatch):
     bt = c.get("/api/ban-tin", headers=lan).json()
     assert bt["nguon"] == "mau" and "token" in bt.get("loi", "")          # bản tin vẫn ra, bằng câu mẫu
     assert c.get("/api/tong-quan", headers=lan).status_code == 200        # các màn hình khác không bị ảnh hưởng
+
+
+@pytest.fixture()
+def kho_rieng(c):
+    """Kho mẫu riêng cho MỘT test (các test ở trên dùng chung một kho): xoá, sửa thoải mái mà không ảnh hưởng test khác.
+    Phiên đăng nhập nằm trong kho nên test phải đăng nhập lại bằng vao()."""
+    cu = ung_dung._kho
+    ung_dung._kho = KhoTep()
+    du_lieu_mau.nap(ung_dung._kho)
+    yield PhamVi(ung_dung._kho, "kho-ben-thanh")
+    ung_dung._kho = cu
+
+
+def _lo(pv, ma):
+    return sorted((b["han_su_dung"], b["so_luong"]) for b in pv.tim("lo_hang", ma_mat_hang=ma))
+
+
+def test_sua_so_ban_giam_thi_hang_ve_dung_lo(kho_rieng):
+    """Sửa số bán GIẢM: hàng trả về đúng lô đã lấy (không cộng vào lô quá hạn, không mất khi lô đã bán hết) và chỉ trả phần đã
+    thật sự trừ (gõ nhầm số lớn hơn tồn rồi sửa lại thì không sinh ra tồn ảo)."""
+    import pandas as pd
+
+    pv, hn = kho_rieng, pd.Timestamp(HOM_NAY)
+    ma = {m["ten"]: m["ma"] for m in pv.tim("mat_hang")}
+
+    def ghi(ten, sl, ngay=HOM_NAY, **kw):
+        dv.ghi_so_ban(pv, ngay, [{"ma": ma[ten], "so_luong": sl}], hn, **kw)
+
+    tt = "Bánh trung thu (cái)"                                           # dữ liệu mẫu: 5 cái đã quá hạn + 18 cái còn hạn
+    (han_qh, _), (han_tot, _) = _lo(pv, ma[tt])
+    assert _lo(pv, ma[tt]) == [(han_qh, 5), (han_tot, 18)] and pd.Timestamp(han_qh) <= hn < pd.Timestamp(han_tot)
+    ghi(tt, 10)
+    ghi(tt, 4)
+    assert _lo(pv, ma[tt]) == [(han_qh, 5), (han_tot, 14)]                # 6 cái về lô còn hạn, không vào lô quá hạn
+
+    mut = "Mứt Tết (hộp)"                                                 # một lô 14 hộp
+    [(han, sl)] = _lo(pv, ma[mut])
+    assert sl == 14
+    ghi(mut, 14)
+    assert _lo(pv, ma[mut]) == []                                         # bán hết: lô bị xoá
+    ghi(mut, 4)
+    assert _lo(pv, ma[mut]) == [(han, 10)]                                # lô được dựng lại với hạn dùng cũ, không mất 10 hộp
+    ghi(mut, 140)                                                         # gõ nhầm: kho chỉ còn 10 hộp để trừ
+    ghi(mut, 140)                                                         # bấm Lưu lần nữa: không đổi gì
+    assert _lo(pv, ma[mut]) == []
+    ghi(mut, 14)
+    assert _lo(pv, ma[mut]) == []                                         # sửa lại đúng 14: cả 14 hộp đã bán, không có tồn ảo
+    ghi(mut, 9)
+    assert _lo(pv, ma[mut]) == [(han, 5)]
+
+    # Ngày chưa có dấu vết trừ lô (ghi từ trước, nhập từ file): trả về lô CÒN HẠN gần hết hạn nhất, không có thì tạo lô mới
+    hom_qua = dv.chuoi_ngay(hn - pd.Timedelta(days=1))
+    pv.sua("doanh_so", {"ma_mat_hang": ma[tt]}, {"chuoi": dict(dv._so_ban_doc(pv, ma[tt])["chuoi"], **{hom_qua: 7.0}), "tru": {}})
+    ghi(tt, 5, ngay=hom_qua)
+    assert _lo(pv, ma[tt]) == [(han_qh, 5), (han_tot, 16)]
+    pv.xoa("lo_hang", ma_mat_hang=ma[tt], han_su_dung=han_tot)            # chỉ còn lô quá hạn
+    ghi(tt, 2, ngay=hom_qua)
+    con = _lo(pv, ma[tt])
+    assert con[0] == (han_qh, 5) and len(con) == 2 and con[1][1] == 3 and pd.Timestamp(con[1][0]) > hn
+
+    pia = "Bánh pía (hộp)"
+    dau = _lo(pv, ma[pia])
+    ghi(pia, 10, tru_ton=False)                                           # ghi mà không trừ tồn
+    ghi(pia, 6)                                                           # sửa giảm: chưa trừ gì nên không có gì để trả
+    assert _lo(pv, ma[pia]) == dau
+    ghi(pia, 9)
+    ghi(pia, 0)                                                           # trừ thêm 3 rồi trả đủ 3
+    assert _lo(pv, ma[pia]) == dau
+
+    ghi(pia, 2, ngay=dv.chuoi_ngay(hn - pd.Timedelta(days=dv.NGAY_NHO_TRU + 10)))
+    ghi(pia, 1)                                                           # dấu vết quá cũ bị bỏ cho sổ khỏi phình
+    assert sorted(pv.tim_mot("doanh_so", ma_mat_hang=ma[pia])["tru"]) == [HOM_NAY]
+
+
+def test_gop_mat_hang_giu_dau_vet_tru_lo(kho_rieng):
+    import pandas as pd
+
+    pv, hn = kho_rieng, pd.Timestamp(HOM_NAY)
+    keo = next(m for m in pv.tim("mat_hang") if m["ten"].startswith("Kẹo dừa"))
+    hai = dv.luu_mat_hang(pv, dict(keo, ten="Kẹo dừa bản hai", ma_vach=""), bo_qua_canh_bao=True)
+    dv.them_lo(pv, {"ma_mat_hang": hai, "so_luong": 20, "han_su_dung": "2027-03-01"}, hn)
+    [(han_keo, ton_keo)] = _lo(pv, keo["ma"])
+    dv.ghi_so_ban(pv, HOM_NAY, [{"ma": keo["ma"], "so_luong": 6}, {"ma": hai, "so_luong": 5}], hn)
+    dv.gop_mat_hang(pv, keo["ma"], hai)
+    doc = pv.tim_mot("doanh_so", ma_mat_hang=keo["ma"])
+    assert doc["chuoi"][HOM_NAY] == 11 and sum(x["so_luong"] for x in doc["tru"][HOM_NAY]) == 11
+    dv.ghi_so_ban(pv, HOM_NAY, [{"ma": keo["ma"], "so_luong": 8}], hn)            # giảm 3: về lô của mặt hàng đã gộp vào
+    assert _lo(pv, keo["ma"]) == sorted([("2027-03-01", 18), (han_keo, ton_keo - 6)])
+    dv.ghi_so_ban(pv, HOM_NAY, [{"ma": keo["ma"], "so_luong": 0}], hn)
+    assert _lo(pv, keo["ma"]) == sorted([("2027-03-01", 20), (han_keo, ton_keo)])
+
+
+def test_khong_xoa_duoc_thu_con_nam_trong_don_chua_xong(c, kho_rieng):
+    """Mặt hàng, nhà cung cấp còn nằm trong đơn nháp / đơn đang về thì chưa xoá được; mã không có thì báo lỗi, không ghi nhật ký."""
+    pv, lan = kho_rieng, vao(c, "ck-lan")
+    mut = next(m for m in pv.tim("mat_hang") if m["ten"] == "Mứt Tết (hộp)")           # dữ liệu mẫu: đang có đơn 40 hộp đang về
+    r = c.delete(f"/api/mat-hang/{mut['ma']}", headers=lan)
+    assert r.status_code == 400 and "đơn đang về" in r.json()["loi"] and "đơn nháp" not in r.json()["loi"]
+    for duong in ("mat-hang", "nha-cung-cap", "chu-hang"):
+        r = c.delete(f"/api/{duong}/khong-co", headers=lan)
+        assert r.status_code == 400 and r.json()["loi"].startswith("Không tìm thấy")
+    assert not [x for x in ung_dung._kho.tim("nhat_ky") if x["hanh_dong"].startswith("xoa_")]   # không có dòng "Xoá mặt hàng" rỗng
+
+    assert c.post("/api/don-hang/tao-nhap", headers=lan).json()["so_don"] >= 1
+    nhap = pv.tim_mot("don_hang", trang_thai="nhap", ma_ncc=mut["ma_ncc"])
+    cua_kho = next(x for x in nhap["dong"] if x["duyet"] == "kho")
+    r = c.delete(f"/api/mat-hang/{cua_kho['ma_mat_hang']}", headers=lan)
+    assert r.status_code == 400 and "về 0" in r.json()["loi"] and "đơn đang về" not in r.json()["loi"]       # dòng kho sửa được: chỉ cách bỏ dòng
+    assert pv.tim_mot("mat_hang", ma=cua_kho["ma_mat_hang"]) and pv.tim("lo_hang", ma_mat_hang=cua_kho["ma_mat_hang"])
+    cua_sap = next(x for x in nhap["dong"] if x["duyet"] == "chua_gui" and x["ma_mat_hang"] != mut["ma"])
+    assert "về 0" in c.delete(f"/api/mat-hang/{cua_sap['ma_mat_hang']}", headers=lan).json()["loi"]
+    assert c.post("/api/don-hang/gui-duyet", headers=lan, json={}).status_code == 200
+    r = c.delete(f"/api/mat-hang/{cua_sap['ma_mat_hang']}", headers=lan)                    # đã gửi chủ sạp: kho không sửa số dòng đó được nữa
+    assert r.status_code == 400 and "bỏ đơn nháp có dòng này" in r.json()["loi"] and "về 0" not in r.json()["loi"]
+
+    khac = next(n["ma"] for n in pv.tim("nha_cung_cap") if n["ma"] != mut["ma_ncc"])
+    for m in pv.tim("mat_hang", ma_ncc=mut["ma_ncc"]):                                 # đổi hết mặt hàng sang nhà cung cấp khác
+        pv.sua("mat_hang", {"ma": m["ma"]}, {"ma_ncc": khac})
+    r = c.delete(f"/api/nha-cung-cap/{mut['ma_ncc']}", headers=lan)
+    assert r.status_code == 400 and "đơn nháp hoặc đơn đang về" in r.json()["loi"]     # trước đây: xoá được, rồi bấm Đặt là lỗi 500
+
+    assert c.post(f"/api/don-hang/{nhap['ma']}/huy", headers=lan).status_code == 200
+    ve = next(d for d in pv.tim("don_hang", ma_ncc=mut["ma_ncc"]) if d["trang_thai"] in dv.DON_DANG_VE)
+    assert c.post(f"/api/don-hang/{ve['ma']}/nhan", headers=lan, json={"ngay_ve": HOM_NAY}).json() == {"ok": True, "khong_nhap": []}
+    assert c.delete(f"/api/nha-cung-cap/{mut['ma_ncc']}", headers=lan).status_code == 200      # hết đơn dở: xoá được
+    assert c.delete(f"/api/mat-hang/{cua_kho['ma_mat_hang']}", headers=lan).status_code == 200
+    assert not pv.tim("lo_hang", ma_mat_hang=cua_kho["ma_mat_hang"])
+
+
+def test_xoa_chu_hang_thu_hoi_ma_moi_va_khong_xoa_nguoi_co_tai_khoan(c, kho_rieng):
+    pv, lan = kho_rieng, vao(c, "ck-lan")
+    bay = c.post("/api/chu-hang", headers=lan, json={"ten": "Chú Bảy"}).json()["ma"]
+    ma_moi = c.post("/api/ma-moi", headers=lan, json={"ma_chu_hang": bay}).json()["ma"]
+    assert c.get(f"/api/ma-moi/{ma_moi}/kiem-tra").status_code == 200
+    assert c.delete(f"/api/chu-hang/{bay}", headers=lan).status_code == 200
+    assert c.get(f"/api/ma-moi/{ma_moi}/kiem-tra").status_code == 400                  # mã mời của chủ hàng đã xoá hết dùng được
+    than = {"ma_moi": ma_moi, "ten": "Chú Bảy", "dinh_danh": "bay@example.com", "mat_khau": "matkhau123"}
+    assert c.post("/api/dang-ky-chu-hang", json=than).status_code == 400
+    assert not ung_dung._kho.tim("tai_khoan", dinh_danh="bay@example.com")
+
+    pv.them("ma_moi", {"ma": "MACU2345", "ma_chu_hang": bay, "ten_chu_hang": "Chú Bảy", "da_dung": False,     # dữ liệu cũ: mã còn sót
+                       "ngay_tao": HOM_NAY, "het_han": "2026-12-01"})
+    assert c.post("/api/dang-ky-chu-hang", json=dict(than, ma_moi="MACU2345")).status_code == 400
+
+    tam = c.post("/api/chu-hang", headers=lan, json={"ten": "Cô Tám"}).json()["ma"]
+    ma2 = c.post("/api/ma-moi", headers=lan, json={"ma_chu_hang": tam}).json()["ma"]
+    assert c.post("/api/dang-ky-chu-hang", json={"ma_moi": ma2, "ten": "Cô Tám", "dinh_danh": "tam@example.com", "mat_khau": "matkhau123"}).status_code == 200
+    r = c.delete(f"/api/chu-hang/{tam}", headers=lan)
+    assert r.status_code == 400 and "đã có tài khoản" in r.json()["loi"] and pv.tim_mot("chu_hang", ma=tam)
+
+    for m in pv.tim("mat_hang", ma_chu_hang="ch-lan"):                                  # phần hàng của chính kho, kể cả khi đã hết hàng
+        pv.sua("mat_hang", {"ma": m["ma"]}, {"ma_chu_hang": "ch-hung"})
+    with pytest.raises(dv.LoiNhap, match="chính kho"):
+        dv.xoa_chu_hang(pv, "ch-lan")
+
+
+def test_du_lieu_cu_da_hong_khong_lam_sap_dat_don_va_nhan_don(c, kho_rieng):
+    """Dữ liệu hỏng từ trước khi có luật chặn xoá: đặt đơn nháp đã mất nhà cung cấp phải báo lỗi tiếng Việt (trước đây: lỗi 500);
+    nhận đơn có mặt hàng đã mất thì báo rõ dòng chưa nhập kho được (trước đây: báo xong mà không tạo lô)."""
+    pv, lan = kho_rieng, vao(c, "ck-lan")
+    ve = next(d for d in pv.tim("don_hang") if d["trang_thai"] in dv.DON_DANG_VE)
+    c.post("/api/don-hang/tao-nhap", headers=lan)
+    nhap = next(d for d in pv.tim("don_hang", trang_thai="nhap") if any(x["duyet"] == "kho" for x in d["dong"]))
+    pv.xoa("nha_cung_cap", ma=nhap["ma_ncc"])                                            # giả lập: xoá thẳng trong kho dữ liệu
+    r = c.post(f"/api/don-hang/{nhap['ma']}/dat", headers=lan)
+    assert r.status_code == 400 and "không còn trong danh mục" in r.json()["loi"]
+
+    mat = ve["dong"][0]
+    pv.xoa("mat_hang", ma=mat["ma_mat_hang"])
+    so_lo = len(pv.tim("lo_hang"))
+    r = c.post(f"/api/don-hang/{ve['ma']}/nhan", headers=lan, json={"ngay_ve": HOM_NAY})
+    assert r.status_code == 200 and r.json()["khong_nhap"] == [mat["ten"]] and len(pv.tim("lo_hang")) == so_lo + len(ve["dong"]) - 1
+    nk = next(x for x in ung_dung._kho.tim("nhat_ky") if x["hanh_dong"] == "nhan_don")
+    assert "CHƯA nhập kho được" in nk["mo_ta"] and mat["ten"] in nk["mo_ta"]
+
+
+def test_ngay_danh_dau_het_hang_la_ngay_da_ghi(kho_rieng):
+    """Ngày đánh dấu 'hết hàng' là NaN trong chuỗi dự báo nhưng vẫn là ngày ĐÃ GHI: không được nhắc 'chưa ghi số bán'."""
+    import pandas as pd
+
+    pv, hn = kho_rieng, pd.Timestamp(HOM_NAY)
+    mut = next(m for m in pv.tim("mat_hang") if m["ten"].startswith("Mứt Tết"))
+    for lui in (2, 1):
+        dv.ghi_so_ban(pv, dv.chuoi_ngay(hn - pd.Timedelta(days=lui)), [{"ma": mut["ma"], "so_luong": 0, "het_hang": True}], hn, tru_ton=False)
+    kq = next(m for m in dv.tong_quan(pv, hn)["mat_hang"] if m["ma"] == mut["ma"])
+    assert kq["so_ngay_chua_ghi"] == 0 and not any("chưa ghi số bán" in x for x in kq["canh_bao"])
+    assert "ghi_so_ban" not in [v["ma"] for v in kq["viec_xu_ly"]]
+    doc = pv.tim_mot("doanh_so", ma_mat_hang=mut["ma"])                   # bỏ hẳn 3 ngày cuối: lúc này mới thật sự thiếu
+    for lui in (3, 2, 1):
+        doc["chuoi"].pop(dv.chuoi_ngay(hn - pd.Timedelta(days=lui)), None)
+    pv.sua("doanh_so", {"ma_mat_hang": mut["ma"]}, {"chuoi": doc["chuoi"], "het_hang": []})
+    kq = next(m for m in dv.tong_quan(pv, hn)["mat_hang"] if m["ma"] == mut["ma"])
+    viec = next(v for v in kq["viec_xu_ly"] if v["ma"] == "ghi_so_ban")
+    assert kq["so_ngay_chua_ghi"] == 3 and viec["ngay"] == dv.chuoi_ngay(hn - pd.Timedelta(days=3))
+
+
+def test_lo_qua_han_khong_bao_ban_truoc_va_khong_tinh_hao_hut(c, kho_rieng):
+    """Lô đã quá hạn: không nằm trong tin 'sắp hết hạn, nên bày bán trước'; sửa nó về 0 (đúng lời khuyên của app) không bị
+    kiểm tra cuối ngày coi là hao hụt. Giảm mạnh một lô CÒN HẠN thì vẫn bị báo."""
+    import pandas as pd
+
+    pv, hn, lan = kho_rieng, pd.Timestamp(HOM_NAY), vao(c, "ck-lan")
+    tt = next(m for m in pv.tim("mat_hang") if m["ten"].startswith("Bánh trung thu"))
+    qh, tot = sorted(pv.tim("lo_hang", ma_mat_hang=tt["ma"]), key=lambda b: b["han_su_dung"])    # 5 cái quá hạn, 18 cái còn hạn
+    assert pd.Timestamp(qh["han_su_dung"]) <= hn < pd.Timestamp(tot["han_su_dung"])
+    pv.sua("lo_hang", {"ma": tot["ma"]}, {"han_su_dung": dv.chuoi_ngay(hn + pd.Timedelta(days=40))})   # lô tốt còn xa hạn
+    assert dv.lo_sap_het_han(pv, tt["ma"], hn)[1] == []
+    r = c.post(f"/api/mat-hang/{tt['ma']}/bao-het-han", headers=lan, json={})
+    assert r.status_code == 400 and "quá hạn" in r.json()["loi"]
+    pv.sua("lo_hang", {"ma": tot["ma"]}, {"han_su_dung": dv.chuoi_ngay(hn + pd.Timedelta(days=2))})    # lô tốt còn 2 ngày
+    assert [b["ma"] for b in dv.lo_sap_het_han(pv, tt["ma"], hn)[1]] == [tot["ma"]]
+    assert c.post(f"/api/mat-hang/{tt['ma']}/bao-het-han", headers=lan, json={}).json() == {"so_lo": 1}
+    tin = [x for x in pv.kho.tim("thong_bao", ma_kho="kho-ben-thanh") if x["tieu_de"].startswith("Hàng sắp hết hạn")][-1]
+    assert dv.ngay_vn(tot["han_su_dung"]) not in tin["noi_dung"] and dv.ngay_vn(qh["han_su_dung"]) not in tin["noi_dung"]
+    assert dv.ngay_vn(dv.chuoi_ngay(hn + pd.Timedelta(days=2))) in tin["noi_dung"]
+
+    def hao_hut():
+        b = c.post("/api/quan-tri/kiem-tra/chay", headers=vao(c, "qt-van-hanh")).json()
+        return [p for p in b["phat_hien"] if p["loai"] == "hao_hut" and p["doi_tuong"] == tt["ten"]]
+
+    assert c.put(f"/api/lo-hang/{qh['ma']}", headers=lan, json={"so_luong": 0}).status_code == 200    # loại lô quá hạn
+    assert hao_hut() == []
+    assert c.put(f"/api/lo-hang/{tot['ma']}", headers=lan, json={"so_luong": 8}).status_code == 200   # lô còn hạn: 18 → 8
+    assert len(hao_hut()) == 1

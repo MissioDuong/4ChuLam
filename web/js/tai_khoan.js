@@ -225,7 +225,8 @@ export async function ve_goi(el) {
       <tr><th>Mã</th><th>Gói</th><th class="so">Số tháng</th><th class="so">Số tiền</th><th>Ngày</th><th>Trạng thái</th></tr>
       ${d.yeu_cau.map((y) => `<tr><td><code>${e(y.ma)}</code></td><td>${e(y.ten_goi)}</td><td class="so">${y.so_thang}</td><td class="so">${tien(y.so_tien)}</td>
         <td>${ngay(y.ngay_tao)}</td><td><span class="nhan-mau ${MAU_YC[y.trang_thai]}">${e(y.ten_trang_thai)}</span>${y.ly_do ? `<br><small>${e(y.ly_do)}</small>` : ""}</td></tr>`).join("")}</table></div>` : ""}
-    <p class="phu">Nâng cấp giữa kỳ: gói mới áp dụng ngay khi được xác nhận, thời gian còn lại của gói cũ được cộng nối tiếp. Đang dùng thử thì tính từ ngày xác nhận.</p>`;
+    <p class="phu">Gia hạn cùng gói: nối tiếp ngày hết hạn cũ. Đổi sang gói khác giữa kỳ: gói mới áp dụng ngay khi được xác nhận, số ngày còn lại của gói cũ
+      được <b>quy đổi theo giá</b> sang gói mới (vd. còn 30 ngày gói giá bằng một nửa thì thành 15 ngày gói mới), rồi cộng số tháng vừa mua. Đang dùng thử thì tính từ ngày xác nhận.</p>`;
   el.querySelectorAll("[data-ck]").forEach((b) => (b.onclick = () => { chu_ky = b.dataset.ck; ve_goi(el); }));
   el.querySelectorAll("[data-mua]").forEach((b) => (b.onclick = async () => {
     const so_thang = Number(el.querySelector(`[data-thang="${b.dataset.mua}"]`).value);
@@ -249,7 +250,8 @@ function the_chuyen_khoan(yc, ck) {
         ${dong("Số tiền", String(yc.so_tien))}${dong("Nội dung", yc.noi_dung_ck)}</table>`
       : `<div class="bao canh">Nhóm vận hành <b>chưa cấu hình tài khoản nhận tiền</b> (biến môi trường SMARTSTOCK_NGAN_HANG, SMARTSTOCK_SO_TAI_KHOAN).
         Yêu cầu vẫn được ghi lại; hãy liên hệ nhóm vận hành để thanh toán. Số tiền: <b>${tien(yc.so_tien)}</b> · nội dung: <b>${e(yc.noi_dung_ck)}</b>.</div>`}
-    <p class="phu">Sau khi nhóm vận hành thấy tiền về và bấm xác nhận, gói được kích hoạt ngay (thường trong ngày làm việc).</p>
+    <p class="phu">Sau khi nhóm vận hành thấy tiền về và bấm xác nhận, gói được kích hoạt ngay (thường trong ngày làm việc).${yc.han_du_kien
+      ? ` Nếu được xác nhận hôm nay, gói ${e(yc.ten_goi)} dùng tới <b>${ngay(yc.han_du_kien)}</b>.` : ""}</p>
     <button class="nut nguy nho" data-huy-yc="${e(yc.ma)}">Huỷ yêu cầu này</button></div>`;
 }
 
@@ -261,10 +263,11 @@ export function ve_tai_khoan(el) {
       <tr><td>Họ tên</td><td><b>${e(t.ten)}</b></td></tr><tr><td>Đăng nhập bằng</td><td>${e(t.dinh_danh || "")}</td></tr>
       <tr><td>Vai trò</td><td>${e(t.ten_vai_tro)}</td></tr>${t.kho ? `<tr><td>Kho</td><td>${e(t.kho.ten)}</td></tr>` : ""}</table></div>
     <h2>Đổi mật khẩu</h2>
-    ${t.demo ? `<div class="bao canh">Đây là tài khoản mẫu dùng chung: đổi mật khẩu sẽ làm người khác không vào được bản dùng thử.</div>` : ""}
-    <div class="the"><form class="bieu-mau" id="f_mk">${o("Mật khẩu hiện tại", "mat_khau_cu", 'type="password" autocomplete="current-password" required')}
+    ${t.demo ? `<div class="bao canh">Đây là tài khoản mẫu dùng chung nên không đổi mật khẩu được. Muốn có mật khẩu riêng, hãy đăng xuất rồi đăng ký tài khoản của bạn.</div>`
+    : `<div class="the"><form class="bieu-mau" id="f_mk">${o("Mật khẩu hiện tại", "mat_khau_cu", 'type="password" autocomplete="current-password" required')}
       ${o("Mật khẩu mới (ít nhất 8 ký tự)", "mat_khau_moi", 'type="password" autocomplete="new-password" minlength="8" required')}
-      <div style="align-self:end"><button class="nut">Đổi mật khẩu</button></div></form></div>`;
+      <div style="align-self:end"><button class="nut">Đổi mật khẩu</button></div></form></div>`}`;
+  if (t.demo) return;                                        // máy chủ cũng từ chối (xac_thuc.doi_mat_khau)
   el.querySelector("#f_mk").onsubmit = async (ev) => {
     ev.preventDefault();
     if (await thu(() => goi("/doi-mat-khau", { method: "POST", body: doc_bieu_mau(ev.target) }), "Đã đổi mật khẩu")) ev.target.reset();

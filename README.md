@@ -31,7 +31,7 @@ Tài liệu từng tính năng: **[tai_lieu/tinh_nang/](tai_lieu/tinh_nang/READM
 ```bash
 pip install -r requirements.txt
 python -m uvicorn may_chu.ung_dung:app --port 8600     # ứng dụng web: http://localhost:8600
-python -m pytest tests -q                               # 153 bài kiểm thử
+python -m pytest tests -q                               # 211 bài kiểm thử
 python -m nghien_cuu.pipeline --so-lan 1 --out <thư_mục_tạm>   # chạy thử phần mô phỏng nghiên cứu
 ```
 

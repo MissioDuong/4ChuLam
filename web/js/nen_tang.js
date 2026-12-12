@@ -20,6 +20,9 @@ export async function goi(duong, { method = "GET", body, tu_ai = false } = {}) {
     const loi = new Error(d.loi || d.detail || "Có lỗi xảy ra. Hãy thử lại.");
     loi.ma = r.status;
     loi.can_nang_cap = Boolean(d.can_nang_cap);
+    loi.truong = d.truong || null;                                     // ô bị sai: form tô đỏ đúng ô
+    loi.can_xac_nhan = Boolean(d.can_xac_nhan);                        // chỉ còn cảnh báo: hỏi "Vẫn lưu" rồi gửi lại kèm xac_nhan_canh_bao
+    loi.canh_bao = d.canh_bao || [];
     if (loi.can_nang_cap && duong !== "/ai/trang-thai") lam_moi_muc_ai();   // hết lượt / hết token giữa chừng: hiện mức mới
     throw loi;
   }

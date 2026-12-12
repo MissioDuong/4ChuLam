@@ -10,7 +10,8 @@ tồn kho rồi tải lên. App đọc từng ô và cho xem trước sẽ tạo
 
 ## Cách dùng
 1. Vào **Nhập liệu › Nhập file Excel**, bấm **Tải file mẫu (.xlsx)**. File có các sheet Hướng dẫn, Doanh số, Mặt hàng (điền sẵn
-   hàng đang có), Tồn kho và một sheet Danh sách ẩn làm ô chọn chủ hàng / nhà cung cấp.
+   hàng đang có), Tồn kho và một sheet Danh sách ẩn làm ô chọn chủ hàng / nhà cung cấp. Cuối sheet Hướng dẫn có bảng **"Các cột của sheet
+   Mặt hàng"** (Cột · Bắt buộc · Điều kiện hợp lệ · Ý nghĩa và ví dụ); rê chuột vào tiêu đề từng cột ở sheet Mặt hàng cũng hiện điều kiện đó.
 2. Điền file, rồi chọn file ở ô **Tải file đã điền lên** (`.xlsx`, `.xls`, `.csv`, tối đa 10 MB).
 3. Đọc bản xem trước: bảng "Tạo … mặt hàng mới", "Sửa … mặt hàng" (Ở đâu · Mục · Cũ → Mới), "Ghi số xuất / bán", "Thay tồn kho",
    cùng các cảnh báo (vàng). Có lỗi thì bảng lỗi hiện vị trí; sửa trong file rồi chọn lại file.
@@ -27,7 +28,7 @@ flowchart TD
   F["File tải lên (base64)"] --> T["_tep_tai_len: ≤ 10 MB, không rỗng"]
   T --> D["_doc_sheet: đọc mọi sheet (pandas)"]
   D --> M{"dang_mau: có sheet tên Doanh số / Mặt hàng / Tồn kho?"}
-  M -- không --> C["_ke_hoach_cu: chỉ xem trước số bán<br/>(nhập qua dich_vu.tai_len_doanh_so)"]
+  M -- không --> C["_ke_hoach_cu: chỉ xem trước số bán<br/>(nhập qua nhap → dich_vu.tai_len_doanh_so)"]
   M -- có --> K["_ke_hoach_mau: _Doc đọc từng sheet,<br/>tìm dòng tiêu đề, kiểm từng ô"]
   K --> TM["tim_mh: tên chính xác → ghép tay → khoá dễ khớp → tên lạ"]
   K --> X["xem: loi, canh_bao, mat_hang_moi, mat_hang_sua,<br/>doanh_so, ton_kho, ten_la, mat_hang_chon"]
@@ -67,15 +68,25 @@ vẽ bảng chọn; bấm Áp dụng thì giao diện gửi `ghep_ten` = {tên t
 ## Quy tắc và ràng buộc
 - Tải file mẫu và xem trước: vai trò người quản lý kho (`CHU_KHO`). Nhập: `ghi("nhap_lieu")`, nên gói hết hạn chỉ còn xem.
 - Cách ly dữ liệu: mọi đọc / ghi đi qua `PhamVi` của kho đang đăng nhập; file mẫu chỉ chứa mặt hàng, chủ hàng, nhà cung cấp của kho đó.
-- Tạo mặt hàng mới đi qua `goi_dich_vu.kiem_them_mat_hang` (giới hạn mặt hàng / chủ hàng của gói, xem
+- Ô số lượng lớn hơn `dich_vu.SO_LUONG_TOI_DA` (1.000.000) là lỗi "… có gõ thừa số 0 không?". Sheet Tồn kho: hạn sử dụng xa hơn 10 năm và
+  ngày nhập chưa tới là lỗi; lô đã quá hạn chỉ là cảnh báo (file tồn kho là số đếm lại, hàng quá hạn có thật trên kệ).
+- Giới hạn gói tính cho CẢ file (`goi_dich_vu.kiem_them_nhieu`, truyền vào qua `kiem_them`): bản xem trước thêm một lỗi và
+  `can_nang_cap: true` khi số mặt hàng mới / chủ hàng mới vượt gói; `nhap` kiểm lại trước khi ghi dòng đầu tiên nên vượt thì 403 và không
+  có gì được tạo. Áp dụng cho cả file không theo mẫu (giới hạn mặt hàng / chủ hàng của gói, xem
   [14_goi_dich_vu_va_thanh_toan.md](14_goi_dich_vu_va_thanh_toan.md)).
 - Chủ hàng, nhà cung cấp phải có sẵn trong app (ô chọn chỉ là gợi ý; gõ tên khác vẫn được kiểm khi nhập). Ở sheet Doanh số / Tồn
   kho, nếu ghi cột Chủ hàng thì phải đúng chủ của mặt hàng đó, sai thì báo "'…' là hàng của …, không phải '…'".
 - Mã vạch lặp trong file với cùng chủ hàng thì báo lỗi (xem [12_ma_vach.md](12_ma_vach.md)).
+- Sheet Mặt hàng dùng chung luật với form (`dich_vu.LUAT_MAT_HANG`, [03](03_mat_hang_va_trang_chi_tiet.md)): lỗi chặn được gắn đúng ô của cột
+  gây lỗi (`_COT_CUA_TRUONG`: Chủ hàng → `ma_chu_hang`, Nhà cung cấp → `ma_ncc`, ước lượng → cột "Bán ít nhất"); cảnh báo của
+  `canh_bao_mat_hang` (bán dưới giá vốn, tên gần giống…) hiện thành "Dòng n sheet Mặt hàng (cột X): …" trong bản xem trước nhưng không chặn
+  nhập (đã đọc trước khi bấm Nhập nên `nhap` gọi `luu_mat_hang(..., bo_qua_canh_bao=True)`). Bảng sửa trực tiếp đổi vị trí của cả hai về ô gốc.
 - Ngày chưa tới, ngày không đọc được, số âm hoặc không phải số, thiếu số lượng ("ghi 0 nếu…") đều là lỗi có vị trí.
 - Một sheet quá `SO_DONG_TOI_DA` (20.000) dòng: lỗi "Hãy chia nhỏ file". File quá 10 MB: `LoiNhap` ở máy chủ (`TEP_TOI_DA_MB`) và
   chặn trước ở trình duyệt.
 - File không có thay đổi nào so với dữ liệu đang có: báo lỗi "File không có gì khác…" để không nhập rỗng.
+- Dòng Doanh số có ngày cách nay hơn `dich_vu.NGAY_BIEU_DO` (3 năm): một cảnh báo gộp nêu số dòng và ngày sớm nhất (hay là gõ nhầm năm);
+  không chặn nhập.
 - Mặt hàng có dưới `loi.NGAY_DAY_DU` (60) ngày số bán sau khi nhập: cảnh báo app sẽ trộn ước lượng ban đầu với số đo
   (xem [02_du_bao_nhu_cau.md](02_du_bao_nhu_cau.md)).
 - Nhập mà còn lỗi: `LoiNhap("File còn … lỗi, chưa nhập. Lỗi đầu tiên: …")` → 400, không ghi gì.
@@ -90,7 +101,6 @@ vẽ bảng chọn; bấm Áp dụng thì giao diện gửi `ghep_ten` = {tên t
 | GET | `/api/nhap-file/mau` | người quản lý kho (`CHU_KHO`) | Tải file `.xlsx` mẫu riêng của kho |
 | POST | `/api/nhap-file/xem-truoc` | người quản lý kho (`CHU_KHO`) | Thân `{ten_file, noi_dung_b64, ghep_ten}` → bản xem trước, `co_the_nhap`. Không ghi gì |
 | POST | `/api/nhap-file/nhap` | người quản lý kho, `ghi("nhap_lieu")` | Cùng thân → ghi; trả số mặt hàng mới / sửa, số ngày, số lô, cảnh báo |
-| POST | `/api/doanh-so/tai-len` | người quản lý kho, `ghi("nhap_lieu")` | Đường nhập file doanh số kiểu cũ (`dich_vu.tai_len_doanh_so`) |
 
 ## Dữ liệu
 | Bảng | Đọc / ghi | Trường chính |
@@ -105,7 +115,7 @@ vẽ bảng chọn; bấm Áp dụng thì giao diện gửi `ghep_ten` = {tên t
 | File | Hàm / hằng | Vai trò |
 |---|---|---|
 | [`nhap_file.py`](../../may_chu/nhap_file.py) | `TEN_SHEET`, `COT`, `TEN_TRUONG`, `SO_DONG_TOI_DA` | Tên sheet, cột (khoá, tiêu đề, tên khác, bắt buộc), giới hạn dòng |
-| [`nhap_file.py`](../../may_chu/nhap_file.py) | `tao_file_mau` | Tạo file mẫu riêng của kho (openpyxl, ô chọn, sheet ẩn) |
+| [`nhap_file.py`](../../may_chu/nhap_file.py) | `tao_file_mau`, `_dieu_kien`, `_TRUONG_CUA_COT` | Tạo file mẫu riêng của kho (openpyxl, ô chọn, sheet ẩn, bảng điều kiện từng cột, chú thích tiêu đề) |
 | [`nhap_file.py`](../../may_chu/nhap_file.py) | `khoa`, `_tieu_de`, `_doc_sheet`, `dang_mau`, `_Doc` | Đọc sheet, tìm dòng tiêu đề, giữ lỗi kèm vị trí |
 | [`nhap_file.py`](../../may_chu/nhap_file.py) | `_ten_long`, `_khoa_long`, `_bang_ten_long`, `_tim_ten_gan` | Khớp tên viết thiếu dấu / thiếu phần trong ngoặc |
 | [`nhap_file.py`](../../may_chu/nhap_file.py) | `_ke_hoach_mau` (hàm con `tim_mh`), `_ke_hoach_cu` | Lập kế hoạch ghi + bản xem trước |

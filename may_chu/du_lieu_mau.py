@@ -101,7 +101,7 @@ def _kho_banh_keo(kho, hn):
     ma_theo_ten = {}
     for ten, don_vi, ch, ncc, gv, gb, han, qc, lo in mat_hang:
         ma = dv.luu_mat_hang(pv, {"ten": ten, "don_vi": don_vi, "ma_chu_hang": ch, "ma_ncc": ncc, "gia_von": gv, "gia_ban": gb,
-                                  "han_dung_ngay": han, "quy_cach": qc})
+                                  "han_dung_ngay": han, "quy_cach": qc}, bo_qua_canh_bao=True)
         ma_theo_ten[ten] = ma
         ban = pipeline.sinh_nhu_cau(ten, ngay, rng)
         pv.them("doanh_so", {"ma_mat_hang": ma, "chuoi": {dv.chuoi_ngay(d): float(x) for d, x in zip(ngay, ban)}, "het_hang": []})
@@ -192,13 +192,14 @@ def _sap_hoa(kho, hn):
     rng = np.random.default_rng(7)
     for ten, don_vi, gv, gb, muc, lo in [("Hoa hồng Đà Lạt (bó)", "bó", 35000, 60000, 20, [(30, 3)]),
                                           ("Hoa cúc (bó)", "bó", 20000, 35000, 12, [(8, 2)])]:
-        ma = dv.luu_mat_hang(pv, {"ten": ten, "don_vi": don_vi, "ma_chu_hang": "ch-minh", "ma_ncc": "ncc-vua-hoa", "gia_von": gv, "gia_ban": gb})
+        ma = dv.luu_mat_hang(pv, {"ten": ten, "don_vi": don_vi, "ma_chu_hang": "ch-minh", "ma_ncc": "ncc-vua-hoa", "gia_von": gv, "gia_ban": gb},
+                              bo_qua_canh_bao=True)
         pv.them("doanh_so", {"ma_mat_hang": ma, "chuoi": {dv.chuoi_ngay(d): x for d, x in zip(ngay, _ban_hoa(ngay, muc, rng))}, "het_hang": []})
         for sl, con in lo:
             pv.them("lo_hang", {"ma": dv._ma("lo"), "ma_mat_hang": ma, "so_luong": float(sl), "han_su_dung": _ngay(hn, con), "ngay_nhap": _ngay(hn, con - 5)})
     # Mặt hàng mới, chưa có số bán: chỉ có ước lượng của người bán (ít nhất, thường, nhiều nhất mỗi ngày)
     ma = dv.luu_mat_hang(pv, {"ten": "Hoa ly (cành)", "don_vi": "cành", "ma_chu_hang": "ch-minh", "ma_ncc": "ncc-vua-hoa", "gia_von": 25000,
-                              "gia_ban": 45000, "han_dung_ngay": 7, "uoc_luong": [3, 6, 12]})
+                              "gia_ban": 45000, "han_dung_ngay": 7, "uoc_luong": [3, 6, 12]}, bo_qua_canh_bao=True)
     pv.them("lo_hang", {"ma": dv._ma("lo"), "ma_mat_hang": ma, "so_luong": 10.0, "han_su_dung": _ngay(hn, 5), "ngay_nhap": _ngay(hn, -2)})
     _tai_khoan(kho, "ck-minh", "Anh Minh", "chu_kho", pv.ma_kho, "ch-minh")
     _da_tra(pv, hn, [("DEMOHD01", "co_ban", 1, -50, "mua_moi"), ("DEMOHD02", "co_ban", 1, -21, "gia_han")])
@@ -255,9 +256,9 @@ def nang_cap(kho):
 
 
 # Mã vạch MẪU (dạng EAN-13 đầu 893 nhưng do app đặt, không phải mã thật của sản phẩm nào), để thử máy quét khi demo
-MA_VACH_MAU = {"Kẹo dừa Bến Tre (gói 200g)": "8936100000013", "Bánh quy / bánh gạo (gói)": "8936100000020",
-               "Kẹo lạc / kẹo mè xửng": "8936100000037", "Bánh pía (hộp)": "8936100000044", "Mứt Tết (hộp)": "8936100000051",
-               "Bánh trung thu (cái)": "8936100000068"}
+MA_VACH_MAU = {"Kẹo dừa Bến Tre (gói 200g)": "8936100000010", "Bánh quy / bánh gạo (gói)": "8936100000027",      # số cuối là số kiểm tra
+               "Kẹo lạc / kẹo mè xửng": "8936100000034", "Bánh pía (hộp)": "8936100000041", "Mứt Tết (hộp)": "8936100000058",     # EAN-13 đúng
+               "Bánh trung thu (cái)": "8936100000065"}
 
 
 def gan_ma_vach_mau(kho, ma_kho="kho-ben-thanh"):

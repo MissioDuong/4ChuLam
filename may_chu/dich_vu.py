@@ -13,6 +13,7 @@ Các nhóm hàm:
   5. Đơn hàng: gộp theo nhà cung cấp → đặt → nhà cung cấp xác nhận qua liên kết → nhận hàng (đo lead time)
   (Gói dịch vụ và quản trị khách: may_chu/goi_dich_vu.py; tài khoản: may_chu/xac_thuc.py)
 """
+import difflib
 import hashlib
 import io
 import json
@@ -20,7 +21,7 @@ import math
 import os
 import re
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -37,15 +38,38 @@ TEN_TRANG_THAI_DON = {"nhap": "Đơn nháp", "da_dat": "Đã đặt, chờ nhà 
 
 
 class LoiNhap(ValueError):
-    """Người dùng nhập sai hoặc thao tác không hợp lệ: thông báo hiển thị nguyên văn."""
+    """Người dùng nhập sai hoặc thao tác không hợp lệ: thông báo hiển thị nguyên văn.
+    truong: ô bị sai (vd. "gia_von") để giao diện tô đỏ đúng ô; None nếu lỗi không gắn với ô nào."""
+
+    def __init__(self, cau="", truong=None):
+        super().__init__(cau)
+        self.truong = truong
+
+
+class CanXacNhan(LoiNhap):
+    """Dữ liệu hợp lệ nhưng có điểm hay do gõ nhầm (giá bán thấp hơn giá vốn…): chỉ lưu khi người dùng xác nhận,
+    tức gửi lại kèm "xac_nhan_canh_bao": true. canh_bao = [{truong, cau}]."""
+
+    def __init__(self, canh_bao):
+        super().__init__("Kiểm tra lại trước khi lưu: " + " ".join(c["cau"] for c in canh_bao), canh_bao[0]["truong"])
+        self.canh_bao = canh_bao
 
 
 # ----------------------------------------------------------------------------
 # 1. TIỆN ÍCH
 # ----------------------------------------------------------------------------
+GIO_VIET_NAM = timezone(timedelta(hours=7))                  # Việt Nam không đổi giờ mùa hè nên lệch cố định +7
+
+
+def bay_gio():
+    """Giờ Việt Nam (không kèm múi giờ, để so được với mốc đã lưu). MỌI chỗ cần "bây giờ" gọi hàm này: máy chủ đặt ở múi giờ
+    khác (Hugging Face chạy giờ UTC) thì "hôm nay" vẫn đổi lúc nửa đêm Việt Nam và kiểm tra cuối ngày vẫn chạy lúc 21h Việt Nam."""
+    return datetime.now(GIO_VIET_NAM).replace(tzinfo=None)
+
+
 def hom_nay():
-    """Ngày hôm nay của máy chủ; đặt SMARTSTOCK_HOM_NAY=YYYY-MM-DD để cố định khi kiểm thử."""
-    return pd.Timestamp(os.environ.get("SMARTSTOCK_HOM_NAY") or pd.Timestamp.today()).normalize()
+    """Ngày hôm nay theo giờ Việt Nam; đặt SMARTSTOCK_HOM_NAY=YYYY-MM-DD để cố định khi kiểm thử."""
+    return pd.Timestamp(os.environ.get("SMARTSTOCK_HOM_NAY") or bay_gio()).normalize()
 
 
 def chuoi_ngay(d):
@@ -54,7 +78,7 @@ def chuoi_ngay(d):
 
 def luc_nay(hn):
     """Thời điểm ghi: ngày của app (có thể bị đặt cố định khi chạy thử) + giờ thật. nhat_ky.luc dùng chung hàm này."""
-    return f"{chuoi_ngay(hn)}T{datetime.now():%H:%M:%S}"
+    return f"{chuoi_ngay(hn)}T{bay_gio():%H:%M:%S}"
 
 
 def chuoi_ngay_hoac_none(d):
@@ -95,17 +119,24 @@ def _ma(tien_to):
     return f"{tien_to}-{secrets.token_hex(4)}"
 
 
-def _so(v, ten, thap=None, cao=None, nguyen=False, trong=False):
+def _so(v, ten, thap=None, cao=None, nguyen=False, trong=False, truong=None):
     if v in (None, "") and trong:
         return None
     try:
         x = float(v)
     except (TypeError, ValueError):
-        raise LoiNhap(f"{ten} phải là một con số.") from None
+        raise LoiNhap(f"{ten} phải là một con số.", truong) from None
     if not np.isfinite(x) or (thap is not None and x < thap) or (cao is not None and x > cao):
-        khoang = f"từ {thap:g} đến {cao:g}" if thap is not None and cao is not None else f"không nhỏ hơn {thap:g}"
-        raise LoiNhap(f"{ten} phải {khoang}.")
+        khoang = f"từ {_so_gon_g(thap)} đến {_so_gon_g(cao)}" if thap is not None and cao is not None else f"không nhỏ hơn {_so_gon_g(thap)}"
+        raise LoiNhap(f"{ten} phải {khoang}.", truong)
+    if nguyen and abs(x - round(x)) > 1e-9:
+        raise LoiNhap(f"{ten} phải là số nguyên (không có phần lẻ).", truong)
     return int(round(x)) if nguyen else x
+
+
+def _so_gon_g(x):
+    """Số trong câu báo lỗi: 100000000 → "100.000.000", 0.999 → "0,999"."""
+    return _so_gon(x) if float(x).is_integer() and abs(x) >= 1000 else f"{x:g}".replace(".", ",")
 
 
 # ----------------------------------------------------------------------------
@@ -116,10 +147,18 @@ def goi_nganh(pv):
     return khach.get("nganh") or nganh.MAC_DINH
 
 
+def _ten_chua_dung(pv, bang, ten, ma, goi_la):
+    """Chủ hàng / nhà cung cấp trùng tên (không kể hoa thường, dấu) thì file Excel và trợ lý AI, vốn tìm theo TÊN, sẽ chọn bừa một."""
+    trung = next((x for x in pv.tim(bang) if x["ma"] != ma and loi._bo_dau(x["ten"]) == loi._bo_dau(ten)), None)
+    if trung:
+        raise LoiNhap(f"Đã có {goi_la} tên '{trung['ten']}'. Hãy đặt tên khác để phân biệt (vd. thêm số sạp, tên chợ).")
+
+
 def luu_chu_hang(pv, d, ma=None):
     ten = str(d.get("ten") or "").strip()
     if not ten:
         raise LoiNhap("Cần nhập tên chủ hàng.")
+    _ten_chua_dung(pv, "chu_hang", ten, ma, "chủ hàng")
     gt = {"ten": ten, "dien_thoai": str(d.get("dien_thoai") or "").strip()}
     if ma:
         if not pv.sua("chu_hang", {"ma": ma}, gt):
@@ -131,8 +170,20 @@ def luu_chu_hang(pv, d, ma=None):
 
 
 def xoa_chu_hang(pv, ma):
+    """Chỉ xoá chủ hàng không còn gì gắn với họ: không còn mặt hàng, không có tài khoản đăng nhập (kể cả phần hàng của chính
+    chủ kho). Mã mời chưa dùng của họ bị thu hồi luôn, để không ai đăng ký được tài khoản cho một chủ hàng đã xoá."""
+    ch = pv.tim_mot("chu_hang", ma=ma)
+    if not ch:
+        raise LoiNhap("Không tìm thấy chủ hàng.")
     if pv.tim("mat_hang", ma_chu_hang=ma):
         raise LoiNhap("Chủ hàng này còn mặt hàng trong kho. Hãy chuyển hoặc xoá các mặt hàng đó trước.")
+    tk = pv.kho.tim("tai_khoan", ma_kho=pv.ma_kho, ma_chu_hang=ma)                  # tài khoản của CHÍNH kho này
+    if any(t["vai_tro"] == "chu_kho" for t in tk):
+        raise LoiNhap(f"'{ch['ten']}' là phần hàng của chính kho (gắn với tài khoản quản lý kho) nên không xoá được.")
+    if tk:
+        raise LoiNhap(f"{ch['ten']} đã có tài khoản xem hàng nên không xoá được: lịch sử và tài khoản của họ gắn với tên này. "
+                      "Không còn gửi hàng thì cứ để nguyên, chủ hàng không có mặt hàng không tính vào giới hạn của gói.")
+    pv.xoa("ma_moi", ma_chu_hang=ma, da_dung=False)
     pv.xoa("chu_hang", ma=ma)
 
 
@@ -140,6 +191,7 @@ def luu_nha_cung_cap(pv, d, ma=None):
     ten = str(d.get("ten") or "").strip()
     if not ten:
         raise LoiNhap("Cần nhập tên nhà cung cấp.")
+    _ten_chua_dung(pv, "nha_cung_cap", ten, ma, "nhà cung cấp")
     gt = {"ten": ten, "lien_he": str(d.get("lien_he") or "").strip(),
           "lead_time_ngay": _so(d.get("lead_time_ngay"), "Số ngày hàng về", 0.5, 60),
           "do_lech_lead_time": _so(d.get("do_lech_lead_time", 0.5), "Độ lệch số ngày hàng về", 0, 30)}
@@ -152,9 +204,18 @@ def luu_nha_cung_cap(pv, d, ma=None):
     return ma
 
 
+def _don_chua_xong(pv, **loc):
+    """Đơn nháp và đơn đang về (chưa nhận, chưa huỷ): thứ gì còn nằm trong đó thì chưa xoá được."""
+    return [d for d in pv.tim("don_hang", **loc) if d["trang_thai"] in ("nhap",) + DON_DANG_VE]
+
+
 def xoa_nha_cung_cap(pv, ma):
+    if not pv.tim_mot("nha_cung_cap", ma=ma):
+        raise LoiNhap("Không tìm thấy nhà cung cấp.")
     if pv.tim("mat_hang", ma_ncc=ma):
         raise LoiNhap("Còn mặt hàng nhập từ nhà cung cấp này. Hãy đổi nhà cung cấp cho các mặt hàng đó trước.")
+    if _don_chua_xong(pv, ma_ncc=ma):                         # xoá rồi thì đơn nháp không đặt được, đơn đang về mất tên nơi giao
+        raise LoiNhap("Nhà cung cấp này còn đơn nháp hoặc đơn đang về. Vào Đơn hàng để nhận hàng hoặc huỷ các đơn đó trước.")
     pv.xoa("nha_cung_cap", ma=ma)
 
 
@@ -192,49 +253,257 @@ def tim_ma_vach(pv, ma_vach, ma_chu_hang=None):
              "ten_chu_hang": ten_ch.get(m.get("ma_chu_hang"), "")} for m in sorted(ds, key=lambda m: m["ten"])]
 
 
+# LUẬT NHẬP MẶT HÀNG: một nguồn cho kiểm tra ở máy chủ, chú thích trên form (gửi qua /api/danh-muc) và sheet "Hướng dẫn"
+# của file Excel mẫu. thap / cao: khoảng cho phép; nguyen: phải là số nguyên; goi_y: một dòng dưới ô; giai_thich + vi_du: phần "?".
+GIA_TOI_DA = 100_000_000
+DON_VI_GOI_Y = ["gói", "hộp", "cái", "chai", "lon", "hũ", "bịch", "túi", "kg", "bó", "cành", "chục"]
+LUAT_MAT_HANG = {
+    "ten": {"nhan": "Tên mặt hàng", "bat_buoc": True, "ky_tu": (2, 80),
+            "goi_y": "2–80 ký tự, có chữ; không trùng mặt hàng đã có.",
+            "giai_thich": "Ghi tên kèm cỡ gói nếu có nhiều loại để không lẫn khi ghi số bán hay quét mã. App so tên cả khi viết thiếu dấu, "
+                          "nên 'Keo dua' và 'Kẹo dừa' là trùng. Tên gần giống mặt hàng đã có thì app hỏi lại trước khi lưu.",
+            "vi_du": "Kẹo dừa Bến Tre (gói 200g)"},
+    "don_vi": {"nhan": "Đơn vị", "ky_tu": (1, 20), "goi_y": "Đơn vị bán ra và đếm tồn: gói, hộp, cái…",
+               "giai_thich": "Số bán, tồn kho và lượng nên đặt đều tính theo đơn vị này. Mua theo thùng nhưng bán từng gói thì ghi 'gói' "
+                             "và điền Quy cách = số gói trong 1 thùng.",
+               "vi_du": "gói"},
+    "ma_chu_hang": {"nhan": "Hàng này của ai", "bat_buoc": True, "goi_y": "Chủ sạp gửi hàng này ở kho.",
+                    "giai_thich": "Chủ sạp có tài khoản chỉ thấy mặt hàng ghi tên mình, và chỉ hàng của họ mới cần họ duyệt khi đặt. "
+                                  "Hàng của chính kho thì chọn dòng '(chủ kho)'.",
+                    "vi_du": "Sạp chị Mai"},
+    "ma_ncc": {"nhan": "Nhập từ nhà cung cấp", "bat_buoc": True, "goi_y": "Nơi kho đặt hàng này.",
+               "giai_thich": "Dùng để gộp đơn theo nhà cung cấp và tính số ngày hàng về (đo từ các đơn đã nhận).",
+               "vi_du": "Chợ đầu mối Bình Tây"},
+    "gia_von": {"nhan": "Giá vốn (đ)", "bat_buoc": True, "thap": 1, "cao": GIA_TOI_DA, "nguyen": False,
+                "goi_y": "Giá nhập của 1 đơn vị (không phải 1 thùng).",
+                "giai_thich": "Dùng tính tiền vốn nằm trong kho, tiền có thể mất vì hết hạn và lượng nên đặt mỗi lần. "
+                              "Thùng 24 gói giá 240.000 đ thì giá vốn 1 gói là 10.000 đ. Dưới 500 đ app hỏi lại (hay do gõ thiếu số 0).",
+                "vi_du": "10000"},
+    "gia_ban": {"nhan": "Giá bán (đ)", "thap": 0, "cao": GIA_TOI_DA, "goi_y": "Giá bán ra 1 đơn vị; 0 nếu chưa biết.",
+                "giai_thich": "Dùng tính tiền lãi mất đi khi hết hàng. App hỏi lại khi giá bán bằng 0, thấp hơn giá vốn (bán lỗ) "
+                              "hoặc gấp hơn 5 lần giá vốn (hay do gõ thừa số 0).",
+                "vi_du": "15000"},
+    "han_dung_ngay": {"nhan": "Hạn dùng (ngày)", "thap": 1, "cao": 3650, "nguyen": True,
+                      "goi_y": "Số ngày từ lúc hàng về tới khi hết hạn.",
+                      "giai_thich": "App không đề xuất nhập nhiều hơn lượng bán kịp trước hạn. Ví dụ: bánh tươi 3 ngày, bánh pía 45 ngày, "
+                                    "kẹo gói 180–365 ngày. App hỏi lại nếu hạn dùng không dài hơn số ngày hàng về của nhà cung cấp.",
+                      "vi_du": "180"},
+    "quy_cach": {"nhan": "Quy cách (mua theo bội số)", "thap": 1, "cao": 10000, "nguyen": True,
+                 "goi_y": "Số đơn vị trong 1 kiện nhà cung cấp bán; mua lẻ ghi 1.",
+                 "giai_thich": "Lượng nên đặt luôn là bội số của số này. Thùng 24 gói ghi 24: cần 137 gói thì app đề xuất 120 gói (5 thùng). "
+                               "App hỏi lại nếu 1 kiện bán không hết trước hạn dùng.",
+                 "vi_du": "24"},
+    "ma_vach": {"nhan": "Mã vạch (tuỳ chọn)", "ky_tu": (4, 64), "goi_y": "Bấm vào ô rồi quét, hoặc gõ số in dưới vạch.",
+                "giai_thich": "Quét mã để chọn nhanh mặt hàng khi ghi số bán hay nhập lô. Chỉ gồm chữ số / chữ cái, 4–64 ký tự; "
+                              "hai mặt hàng của cùng một chủ sạp không được trùng mã. Mã EAN 8 / 12 / 13 số mà sai số kiểm tra thì app hỏi lại.",
+                "vi_du": "8936100000010"},
+    "uoc_luong": {"nhan": "Ước lượng bán mỗi ngày", "thap": 0, "cao": 100_000,
+                  "goi_y": "Chỉ cần khi chưa có số bán: ít nhất ≤ thường ≤ nhiều nhất.",
+                  "giai_thich": "Hàng mới chưa có số bán thì app dùng 3 con số này để tính; có số bán thật rồi app tự chuyển dần sang số đo. "
+                                "Ngày nhiều nhất phải lớn hơn 0; gấp hơn 10 lần ngày thường thì app hỏi lại.",
+                  "vi_du": "3 / 6 / 12"},
+    "chi_phi_dat_hang": {"nhan": "Chi phí mỗi lần đặt hàng (đ)", "thap": 1, "cao": 50_000_000, "nang_cao": True,
+                         "goi_y": "Tiền xe, công đi lấy cho 1 lần đặt.",
+                         "giai_thich": "Đặt càng tốn công thì app đề xuất mỗi lần đặt nhiều hơn để ít lần đặt hơn.", "vi_du": "50000"},
+    "ty_le_giu_hang_nam": {"nhan": "Tỷ lệ giữ hàng mỗi năm", "thap": 0.01, "cao": 2, "nang_cao": True,
+                           "goi_y": "Chi phí giữ hàng 1 năm so với giá vốn (0,25 = 25 %).",
+                           "giai_thich": "Gồm tiền vốn nằm chết, chỗ để, hao hụt. Tỷ lệ cao thì app đề xuất mỗi lần đặt ít hơn.", "vi_du": "0.25"},
+    "muc_phuc_vu": {"nhan": "Mức yên tâm không hết hàng", "thap": 0.5, "cao": 0.999, "nang_cao": True,
+                    "goi_y": "0,95 = 95 % số lần không hết hàng trước khi hàng mới về.",
+                    "giai_thich": "Mức cao thì giữ thêm hàng dự phòng. 0,99 tốn vốn hơn 0,95 khá nhiều; hàng chủ lực mới nên để cao.",
+                    "vi_du": "0.95"},
+    "alpha": {"nhan": "Hệ số hạn dùng", "thap": kn.ALPHA_KHOANG[0], "cao": kn.ALPHA_KHOANG[1], "nang_cao": True,
+              "goi_y": "Mỗi lần chỉ nhập lượng bán kịp trong phần này của hạn dùng.",
+              "giai_thich": "0,6 nghĩa là hàng hạn 100 ngày thì mỗi lần nhập không quá lượng bán trong 60 ngày.", "vi_du": "0.6"},
+    "ngan_sach": {"nhan": "Ngân sách tối đa mỗi lần đặt (đ)", "thap": 0, "nang_cao": True,
+                  "goi_y": "Để trống nếu không giới hạn.",
+                  "giai_thich": "Phải đủ mua ít nhất 1 kiện (giá vốn × quy cách), nếu không app không bao giờ đặt được.", "vi_du": "2000000"},
+    "giu_cho": {"nhan": "Hàng khách đã đặt giữ", "thap": 0, "cao": 1_000_000, "nang_cao": True,
+                "goi_y": "Số hàng đã hứa cho khách, không bán cho người khác.",
+                "giai_thich": "App trừ số này khỏi hàng bán được khi tính có cần đặt thêm không.", "vi_du": "0"},
+}
+
+
+def _so_luat(v, k, trong=False):
+    l = LUAT_MAT_HANG[k]
+    return _so(v, l["nhan"], l.get("thap"), l.get("cao"), nguyen=l.get("nguyen", False), trong=trong, truong=k)
+
+
+def _chu_luat(v, k, mac_dinh=""):
+    """Chữ gọn một dòng theo luật số ký tự; phải có ít nhất một chữ cái."""
+    l, s = LUAT_MAT_HANG[k], " ".join(str(v or "").split())
+    if not s:
+        if l.get("bat_buoc"):
+            raise LoiNhap(f"Cần nhập {l['nhan'].lower()}.", k)
+        return mac_dinh
+    it, nhieu = l["ky_tu"]
+    if not it <= len(s) <= nhieu:
+        raise LoiNhap(f"{l['nhan']} cần từ {it} đến {nhieu} ký tự (đang có {len(s)}).", k)
+    if not any(c.isalpha() for c in s):
+        raise LoiNhap(f"{l['nhan']} cần có chữ, không chỉ số hay ký hiệu.", k)
+    if s[0] in "=+@":
+        raise LoiNhap(f"{l['nhan']} không được bắt đầu bằng = + @ (Excel sẽ hiểu là công thức).", k)
+    return s
+
+
 def _mat_hang_hop_le(pv, d, cu=None):
+    """Kiểm từng ô theo LUAT_MAT_HANG; sai thì ném LoiNhap(câu, ô). Dùng chung cho form, nhập file Excel và thẻ đề xuất của AI."""
     md = nganh.lay(goi_nganh(pv))["mac_dinh"]
     lay = lambda k, mac=None: d.get(k, (cu or {}).get(k, mac))                # noqa: E731
-    ten = str(lay("ten") or "").strip()
-    if not ten:
-        raise LoiNhap("Cần nhập tên mặt hàng.")
+    ten = _chu_luat(lay("ten"), "ten")
     if not pv.tim_mot("chu_hang", ma=lay("ma_chu_hang")):
-        raise LoiNhap("Cần chọn chủ hàng (hàng này của ai).")
+        raise LoiNhap("Cần chọn chủ hàng (hàng này của ai).", "ma_chu_hang")
     if not pv.tim_mot("nha_cung_cap", ma=lay("ma_ncc")):
-        raise LoiNhap("Cần chọn nhà cung cấp.")
-    gt = {"ten": ten, "don_vi": str(lay("don_vi") or "cái").strip(), "ma_chu_hang": lay("ma_chu_hang"), "ma_ncc": lay("ma_ncc"),
-          "gia_von": _so(lay("gia_von"), "Giá vốn", 1),
-          "gia_ban": _so(lay("gia_ban", 0), "Giá bán", 0),
-          "han_dung_ngay": _so(lay("han_dung_ngay", md["han_dung_ngay"]), "Hạn dùng (ngày)", 1, 3650, nguyen=True),
-          "chi_phi_dat_hang": _so(lay("chi_phi_dat_hang", md["chi_phi_dat_hang"]), "Chi phí mỗi lần đặt hàng", 1),
-          "ty_le_giu_hang_nam": _so(lay("ty_le_giu_hang_nam", md["ty_le_giu_hang_nam"]), "Tỷ lệ giữ hàng mỗi năm", 0.01, 2),
-          "muc_phuc_vu": _so(lay("muc_phuc_vu", md["muc_phuc_vu"]), "Mức yên tâm không hết hàng", 0.5, 0.999),
-          "quy_cach": _so(lay("quy_cach", 1), "Quy cách đóng gói", 1, 10000, nguyen=True),
-          "alpha": _so(lay("alpha", kn.ALPHA_MAC_DINH), "Hệ số hạn dùng", *kn.ALPHA_KHOANG),
-          "ngan_sach": _so(lay("ngan_sach"), "Ngân sách mỗi lần đặt", 0, trong=True) or None,
-          "giu_cho": _so(lay("giu_cho", 0), "Hàng khách đã đặt giữ", 0)}
-    gt["ma_vach"] = _ma_vach_hop_le(pv, lay("ma_vach"), gt["ma_chu_hang"], (cu or {}).get("ma"))
+        raise LoiNhap("Cần chọn nhà cung cấp.", "ma_ncc")
+    if lay("gia_von") in (None, ""):
+        raise LoiNhap("Cần nhập giá vốn (giá nhập của 1 đơn vị).", "gia_von")
+    gt = {"ten": ten, "don_vi": _chu_luat(lay("don_vi"), "don_vi", "cái"), "ma_chu_hang": lay("ma_chu_hang"), "ma_ncc": lay("ma_ncc"),
+          "gia_von": _so_luat(lay("gia_von"), "gia_von"),
+          "gia_ban": _so_luat(lay("gia_ban", 0) or 0, "gia_ban"),
+          "han_dung_ngay": _so_luat(lay("han_dung_ngay", md["han_dung_ngay"]), "han_dung_ngay"),
+          "chi_phi_dat_hang": _so_luat(lay("chi_phi_dat_hang", md["chi_phi_dat_hang"]), "chi_phi_dat_hang"),
+          "ty_le_giu_hang_nam": _so_luat(lay("ty_le_giu_hang_nam", md["ty_le_giu_hang_nam"]), "ty_le_giu_hang_nam"),
+          "muc_phuc_vu": _so_luat(lay("muc_phuc_vu", md["muc_phuc_vu"]), "muc_phuc_vu"),
+          "quy_cach": _so_luat(lay("quy_cach", 1), "quy_cach"),
+          "alpha": _so_luat(lay("alpha", kn.ALPHA_MAC_DINH), "alpha"),
+          "ngan_sach": _so_luat(lay("ngan_sach"), "ngan_sach", trong=True) or None,
+          "giu_cho": _so_luat(lay("giu_cho", 0) or 0, "giu_cho")}
+    if gt["ngan_sach"] and gt["ngan_sach"] < gt["gia_von"] * gt["quy_cach"]:
+        raise LoiNhap(f"Ngân sách mỗi lần đặt {_so_gon(gt['ngan_sach'])} đ chưa đủ mua 1 kiện "
+                      f"(giá vốn × quy cách = {_so_gon(gt['gia_von'] * gt['quy_cach'])} đ). Tăng ngân sách hoặc để trống.", "ngan_sach")
+    try:
+        gt["ma_vach"] = _ma_vach_hop_le(pv, lay("ma_vach"), gt["ma_chu_hang"], (cu or {}).get("ma"))
+    except LoiNhap as e:
+        raise LoiNhap(str(e), "ma_vach") from None
     ul = lay("uoc_luong")
     if ul:
-        it, thuong, nhieu = (_so(x, "Ước lượng bán mỗi ngày", 0) for x in ul)
+        if not isinstance(ul, (list, tuple)) or len(ul) != 3:
+            raise LoiNhap("Ước lượng bán cần đủ 3 ô: ít nhất, thường, nhiều nhất.", "uoc_luong")
+        it, thuong, nhieu = (_so_luat(x, "uoc_luong") for x in ul)
         if not it <= thuong <= nhieu:
-            raise LoiNhap("Ước lượng bán mỗi ngày phải theo thứ tự: ít nhất ≤ thường ≤ nhiều nhất.")
+            raise LoiNhap("Ước lượng bán mỗi ngày phải theo thứ tự: ít nhất ≤ thường ≤ nhiều nhất.", "uoc_luong")
+        if nhieu <= 0:
+            raise LoiNhap("Ước lượng bán: ngày nhiều nhất phải lớn hơn 0 (hàng không bán được thì không cần ước lượng).", "uoc_luong")
         gt["uoc_luong"] = [it, thuong, nhieu]
     else:
         gt["uoc_luong"] = None
     return gt
 
 
-def luu_mat_hang(pv, d, ma=None):
+def _ten_so_sanh(s):
+    return re.sub(r"[^0-9a-z]+", " ", loi._bo_dau(s).replace("_", " ")).strip()
+
+
+def _ean_sai_so_kiem(mv):
+    """Mã toàn số dài 8 / 12 / 13 (EAN-8, UPC-A, EAN-13) mà số kiểm tra (số cuối) không khớp: hay do quét / gõ nhầm."""
+    if not (mv and mv.isdigit() and len(mv) in (8, 12, 13)):
+        return False
+    so = [int(c) for c in mv]
+    tong = sum(x * (3 if i % 2 == 0 else 1) for i, x in enumerate(reversed(so[:-1])))
+    return (10 - tong % 10) % 10 != so[-1]
+
+
+def _ban_ngay_gan_day(pv, cu, gt):
+    """Số bán thường mỗi ngày để so với quy cách: ước lượng 'thường' nếu có, không thì trung bình 28 ngày có ghi gần nhất."""
+    if gt.get("uoc_luong"):
+        return gt["uoc_luong"][1]
+    if not cu:
+        return None
+    chuoi = _so_ban_doc(pv, cu["ma"])["chuoi"]
+    gan = [float(chuoi[k]) for k in sorted(chuoi)[-28:]]
+    return sum(gan) / len(gan) if gan else None
+
+
+def canh_bao_mat_hang(pv, gt, cu=None):
+    """Những điểm HỢP LỆ nhưng hay do gõ nhầm → [{truong, cau}]. Sửa mặt hàng cũ thì chỉ hỏi điểm dính tới ô vừa đổi,
+    để không hỏi lại mãi một điều người dùng đã chấp nhận."""
+    ra = []
+
+    def them(truong, cau, lien_quan=()):
+        if cu is not None and all(gt.get(k) == cu.get(k) for k in (truong, *lien_quan)):
+            return
+        ra.append({"truong": truong, "cau": cau})
+
+    dvi, gv, gb, qc, hd = gt["don_vi"], gt["gia_von"], gt["gia_ban"], gt["quy_cach"], gt["han_dung_ngay"]
+    if cu is None or _ten_so_sanh(cu["ten"]) != _ten_so_sanh(gt["ten"]):
+        k = _ten_so_sanh(gt["ten"])
+        for m in pv.tim("mat_hang"):
+            if cu and m["ma"] == cu["ma"]:
+                continue
+            km = _ten_so_sanh(m["ten"])
+            ngan, dai = sorted((k, km), key=len)
+            if difflib.SequenceMatcher(None, k, km).ratio() >= 0.85 or (len(ngan) >= 5 and ngan in dai):
+                ra.append({"truong": "ten", "cau": f"Tên gần giống '{m['ten']}' đã có. Nếu là cùng một hàng thì dùng mặt hàng đó, đừng tạo thêm."})
+                break
+    if gv < 500:
+        them("gia_von", f"Giá vốn {_so_gon(gv)} đ cho 1 {dvi} khá thấp: có gõ thiếu số 0 không?")
+    if gb == 0:
+        them("gia_ban", "Chưa có giá bán: app chưa tính được tiền lãi mất đi khi hết hàng.")
+    elif gb < gv:
+        them("gia_ban", f"Giá bán {_so_gon(gb)} đ thấp hơn giá vốn {_so_gon(gv)} đ: bán 1 {dvi} là lỗ.", ("gia_von",))
+    elif gb > 5 * gv:
+        them("gia_ban", f"Giá bán gấp {gb / gv:.0f} lần giá vốn: có gõ thừa số 0 ở giá bán hoặc thiếu ở giá vốn không?", ("gia_von",))
+    if _ten_so_sanh(dvi) in ("thung", "loc", "ket", "kien", "bao", "xau") and qc > 1:
+        them("don_vi", f"Đơn vị là '{dvi}' mà quy cách {qc}: đơn vị nên là thứ bán ra và đếm tồn (gói, hộp…), "
+                       f"còn quy cách là số đơn vị trong 1 kiện.", ("quy_cach",))
+    ncc = pv.tim_mot("nha_cung_cap", ma=gt["ma_ncc"])
+    lt = lead_time_ncc(pv, ncc)["tb"] if ncc else 0
+    if hd <= lt:
+        them("han_dung_ngay", f"Hạn dùng {hd} ngày không dài hơn số ngày hàng về của {ncc['ten']} (khoảng {lt:.0f} ngày): "
+                              f"hàng về tới nơi đã gần hết hạn.", ("ma_ncc",))
+    ban = _ban_ngay_gan_day(pv, cu, gt)
+    if ban and qc > 1 and qc > ban * hd * gt["alpha"]:
+        them("quy_cach", f"1 kiện {qc} {dvi} nhưng chỉ bán kịp khoảng {ban * hd * gt['alpha']:.0f} {dvi} trước hạn dùng "
+                         f"(bán khoảng {ban:g} {dvi}/ngày, hạn {hd} ngày): mỗi lần nhập sẽ có hàng hết hạn.",
+             ("han_dung_ngay", "uoc_luong", "alpha"))
+    ul = gt.get("uoc_luong")
+    if ul and ul[1] > 0 and ul[2] > 10 * ul[1]:
+        them("uoc_luong", f"Ngày bán nhiều nhất ({ul[2]:g}) gấp hơn 10 lần ngày thường ({ul[1]:g}): có gõ nhầm không?")
+    if cu is not None and gt["giu_cho"] > 0:
+        co = sum(b["so_luong"] for b in lo_cua(pv, cu["ma"])) + sum(float(x["so_luong"]) for dh in pv.tim("don_hang") if dh["trang_thai"] in DON_DANG_VE
+                                                                     for x in dh["dong"] if x["ma_mat_hang"] == cu["ma"])
+        if gt["giu_cho"] > co:
+            them("giu_cho", f"Hàng khách đặt giữ {_so_gon(gt['giu_cho'])} {dvi} nhiều hơn hàng đang có và đang về ({_so_gon(co)} {dvi}): "
+                            f"app sẽ đề xuất đặt bù cả phần thiếu. Có gõ thừa số không?")
+    if _ean_sai_so_kiem(gt.get("ma_vach")):
+        them("ma_vach", f"Mã vạch {gt['ma_vach']} có số kiểm tra (số cuối) không khớp: hay do quét thiếu hoặc gõ nhầm một số.")
+    return ra
+
+
+def loi_luat_mat_hang(pv, m):
+    """Mặt hàng đang lưu còn vi phạm luật hiện tại (thường là dữ liệu cũ, trước khi siết luật): câu lỗi để hiện nhãn "cần sửa"."""
+    try:
+        _mat_hang_hop_le(pv, {}, m)
+    except LoiNhap as e:
+        return str(e)
+    return None
+
+
+def luu_mat_hang(pv, d, ma=None, bo_qua_canh_bao=False):
+    """Thêm (ma=None) hoặc sửa mặt hàng. Có cảnh báo mà d chưa có "xac_nhan_canh_bao" thì ném CanXacNhan, chưa ghi gì.
+    bo_qua_canh_bao: nhập file (cảnh báo đã hiện ở bản xem trước) và dữ liệu mẫu."""
+    cu = None
     if ma:
         cu = pv.tim_mot("mat_hang", ma=ma)
         if not cu:
             raise LoiNhap("Không tìm thấy mặt hàng.")
-        pv.sua("mat_hang", {"ma": ma}, dict(_mat_hang_hop_le(pv, d, cu), can_bo_sung=False))
+    gt = _mat_hang_hop_le(pv, d, cu)
+    if cu and (gt["ma_chu_hang"] != cu.get("ma_chu_hang") or gt["ma_ncc"] != cu.get("ma_ncc")):
+        # Dòng đơn mang sẵn chủ hàng (ai duyệt) và nằm trong đơn của nhà cung cấp cũ: đổi lúc này thì người cũ vẫn bị hỏi duyệt
+        # hàng không còn của mình, và hàng vẫn được đặt ở nhà cung cấp cũ.
+        if any(x["ma_mat_hang"] == ma for dh in _don_chua_xong(pv) for x in dh["dong"]):
+            raise LoiNhap(f"'{cu['ten']}' đang nằm trong đơn nháp hoặc đơn đang về. Bỏ dòng đó khỏi đơn nháp (hoặc nhận hàng xong) "
+                          "rồi mới đổi chủ hàng / nhà cung cấp.", "ma_chu_hang" if gt["ma_chu_hang"] != cu.get("ma_chu_hang") else "ma_ncc")
+    trung = next((m for m in pv.tim("mat_hang") if m["ma"] != ma and loi._bo_dau(m["ten"]) == loi._bo_dau(gt["ten"])), None)
+    if trung:
+        raise LoiNhap(f"Đã có mặt hàng tên '{trung['ten']}'.", "ten")
+    if not bo_qua_canh_bao and not d.get("xac_nhan_canh_bao"):
+        cb = canh_bao_mat_hang(pv, gt, cu)
+        if cb:
+            raise CanXacNhan(cb)
+    if cu:
+        pv.sua("mat_hang", {"ma": ma}, dict(gt, can_bo_sung=False))
         return ma
-    gt = _mat_hang_hop_le(pv, d)
-    if any(loi._bo_dau(m["ten"]) == loi._bo_dau(gt["ten"]) for m in pv.tim("mat_hang")):
-        raise LoiNhap(f"Đã có mặt hàng tên '{gt['ten']}'.")
     ma = _ma("mh")
     pv.them("mat_hang", dict(gt, ma=ma, can_bo_sung=bool(d.get("can_bo_sung"))))
     return ma
@@ -251,9 +520,12 @@ def gop_mat_hang(pv, ma_giu, ma_bo):
     if giu.get("ma_chu_hang") != bo.get("ma_chu_hang"):
         raise LoiNhap("Hai mặt hàng thuộc hai chủ hàng khác nhau nên không gộp được.")
     a, b = _so_ban_doc(pv, ma_giu), _so_ban_doc(pv, ma_bo)
+    tru = {ng: _dau_vet(a, ng) + _dau_vet(b, ng) for ng in set(a.get("tru") or {}) | set(b.get("tru") or {})}   # trước khi cộng sổ
     for ng, x in b["chuoi"].items():
         a["chuoi"][ng] = float(a["chuoi"].get(ng) or 0.0) + float(x)
     a["het_hang"] = sorted(set(a["het_hang"]) | set(b["het_hang"]))
+    if tru:
+        a["tru"] = tru
     _so_ban_ghi(pv, a)
     so_lo = 0
     for lo in pv.tim("lo_hang", ma_mat_hang=ma_bo):
@@ -271,6 +543,8 @@ def gop_mat_hang(pv, ma_giu, ma_bo):
             else:
                 dong.append(x)
         pv.sua("don_hang", {"ma": d["ma"]}, {"dong": dong})
+    for yc in pv.tim("yeu_cau_chu_hang", ma_mat_hang=ma_bo):          # yêu cầu của chủ sạp đi theo mặt hàng giữ lại
+        pv.sua("yeu_cau_chu_hang", {"ma": yc["ma"]}, {"ma_mat_hang": ma_giu, **({"ten_mat_hang": giu["ten"]} if "ten_mat_hang" in yc else {})})
     if bo.get("ma_vach") and not giu.get("ma_vach"):
         pv.sua("mat_hang", {"ma": ma_giu}, {"ma_vach": bo["ma_vach"]})
     pv.xoa("doanh_so", ma_mat_hang=ma_bo)
@@ -279,6 +553,22 @@ def gop_mat_hang(pv, ma_giu, ma_bo):
 
 
 def xoa_mat_hang(pv, ma):
+    """Xoá mặt hàng cùng sổ bán và lô tồn của nó. Còn nằm trong đơn nháp / đơn đang về thì chưa xoá được: xoá rồi thì dòng đó vẫn
+    được đặt, và hàng về không có mặt hàng nào để nhập kho."""
+    mh = pv.tim_mot("mat_hang", ma=ma)
+    if not mh:
+        raise LoiNhap("Không tìm thấy mặt hàng.")
+    don = [d for d in _don_chua_xong(pv) if any(x["ma_mat_hang"] == ma for x in d["dong"])]
+    nhap = [x for d in don if d["trang_thai"] == "nhap" for x in d["dong"] if x["ma_mat_hang"] == ma]
+    viec = []
+    if any(duyet_cua(x) in DA_GUI_DUYET for x in nhap):      # kho không sửa được số của dòng đã gửi chủ sạp (xem sua_don)
+        viec.append("bỏ đơn nháp có dòng này (dòng đã gửi chủ sạp duyệt nên không bỏ riêng được)")
+    elif nhap:
+        viec.append("sửa số lượng dòng này trong đơn nháp về 0 rồi bấm Lưu số lượng đã sửa")
+    if any(d["trang_thai"] in DON_DANG_VE for d in don):
+        viec.append("nhận hàng hoặc huỷ đơn đang về")
+    if viec:
+        raise LoiNhap(f"'{mh['ten']}' đang nằm trong đơn hàng chưa xong. Trước khi xoá, vào Đơn hàng: {'; '.join(viec)}.")
     pv.xoa("mat_hang", ma=ma)
     pv.xoa("doanh_so", ma_mat_hang=ma)
     pv.xoa("lo_hang", ma_mat_hang=ma)
@@ -287,14 +577,31 @@ def xoa_mat_hang(pv, ma):
 # ----------------------------------------------------------------------------
 # 3. SỔ BÁN HÀNG VÀ LÔ HÀNG
 # ----------------------------------------------------------------------------
+SO_LUONG_TOI_DA = 1_000_000      # trần chung cho một ô số lượng (số bán một ngày, một lô, một dòng đơn): chặn gõ thừa nhiều số 0
+NGAY_GHI_LUI = 180               # sổ bán ghi tay (có trừ tồn hiện tại) chỉ nhận ngày trong chừng này ngày; cũ hơn thường là gõ nhầm năm
+NGAY_NHO_TRU = 45                # nhớ "số bán ngày đó đã trừ vào lô nào" trong chừng này ngày (cũ hơn thì bỏ cho sổ khỏi phình)
+
+
 def _so_ban_doc(pv, ma):
     return pv.tim_mot("doanh_so", ma_mat_hang=ma) or {"ma_mat_hang": ma, "chuoi": {}, "het_hang": []}
 
 
 def _so_ban_ghi(pv, doc):
     gt = {"chuoi": doc["chuoi"], "het_hang": sorted(set(doc["het_hang"]))}
+    if "tru" in doc:
+        gt["tru"] = doc["tru"]
     if not pv.sua("doanh_so", {"ma_mat_hang": doc["ma_mat_hang"]}, gt):
         pv.them("doanh_so", dict(gt, ma_mat_hang=doc["ma_mat_hang"]))
+
+
+def _dau_vet(doc, ngay):
+    """Dấu vết trừ lô của một ngày: số bán ngày đó đã lấy ở lô nào bao nhiêu [{ma, han_su_dung, ngay_nhap, so_luong}].
+    Ngày chưa có dấu vết (ghi trước khi có tính năng này, nhập từ file, đã quá NGAY_NHO_TRU): coi như đã trừ đủ số bán, không rõ lô."""
+    vet = (doc.get("tru") or {}).get(ngay)
+    if vet is None:
+        cu = doc["chuoi"].get(ngay)
+        vet = [{"so_luong": float(cu)}] if cu else []
+    return [dict(x) for x in vet]
 
 
 def chuoi_ban(pv, mh, hn):
@@ -302,11 +609,18 @@ def chuoi_ban(pv, mh, hn):
     doc = _so_ban_doc(pv, mh["ma"])
     qua = hn - pd.Timedelta(days=1)
     ngay = sorted(k for k in doc["chuoi"] if pd.Timestamp(k) <= qua)
+    ban_hom_nay = float(doc["chuoi"].get(chuoi_ngay(hn)) or 0.0)    # đã ghi và đã trừ tồn: phần dự báo của hôm nay phải bớt đi
     if not ngay:
-        return pd.Series([np.nan], index=pd.DatetimeIndex([qua]), name=mh["ten"]) if mh.get("uoc_luong") else None
+        if not mh.get("uoc_luong"):
+            return None
+        y = pd.Series([np.nan], index=pd.DatetimeIndex([qua]), name=mh["ten"])
+        y.attrs["ban_hom_nay"] = ban_hom_nay
+        return y
     idx = pd.date_range(ngay[0], qua)
     y = pd.Series([doc["chuoi"].get(chuoi_ngay(d), np.nan) for d in idx], index=idx, name=mh["ten"], dtype=float)
     y.loc[[d for d in pd.to_datetime(doc["het_hang"]) if d in y.index]] = np.nan      # hết hàng: lượng bán < nhu cầu thật
+    y.attrs["ghi_cuoi"] = pd.Timestamp(ngay[-1])                   # ngày cuối ĐÃ GHI, kể cả ngày đánh dấu hết hàng (NaN trong chuỗi)
+    y.attrs["ban_hom_nay"] = ban_hom_nay
     return y
 
 
@@ -319,15 +633,20 @@ def them_lo(pv, d, hn):
     mh = pv.tim_mot("mat_hang", ma=d.get("ma_mat_hang"))
     if not mh:
         raise LoiNhap("Cần chọn mặt hàng.")
-    sl = _so(d.get("so_luong"), "Số lượng", 0.001)
+    sl = _so(d.get("so_luong"), "Số lượng", 0.001, SO_LUONG_TOI_DA)
     han = doc_ngay(d["han_su_dung"], "Hạn sử dụng") if d.get("han_su_dung") else hn + pd.Timedelta(days=int(mh["han_dung_ngay"]))
+    if han <= hn:                                              # nhập hàng mới mà hạn đã qua: gần như chắc là gõ nhầm năm
+        raise LoiNhap(f"Hạn sử dụng {han:%d/%m/%Y} đã qua (hôm nay {hn:%d/%m/%Y}): hàng quá hạn không bán được nên không nhập vào tồn kho. "
+                      "Hãy kiểm tra lại ngày, nhất là năm.")
+    if han > hn + pd.Timedelta(days=LUAT_MAT_HANG["han_dung_ngay"]["cao"]):
+        raise LoiNhap(f"Hạn sử dụng {han:%d/%m/%Y} xa hơn 10 năm kể từ hôm nay. Hãy kiểm tra lại năm.")
     lo = {"ma": _ma("lo"), "ma_mat_hang": mh["ma"], "so_luong": sl, "han_su_dung": chuoi_ngay(han), "ngay_nhap": chuoi_ngay(hn)}
     pv.them("lo_hang", lo)
     return lo["ma"]
 
 
 def sua_lo(pv, ma, so_luong):
-    sl = _so(so_luong, "Số lượng", 0)
+    sl = _so(so_luong, "Số lượng", 0, SO_LUONG_TOI_DA)
     if sl <= 0:
         pv.xoa("lo_hang", ma=ma)
     elif not pv.sua("lo_hang", {"ma": ma}, {"so_luong": sl}):
@@ -335,14 +654,11 @@ def sua_lo(pv, ma, so_luong):
 
 
 def _tru_ton(pv, ma_mat_hang, luong, hn=None):
-    """Trừ (luong > 0) hoặc trả lại (luong < 0) tồn kho, lấy lô gần hết hạn trước (FEFO).
-    Chỉ trừ vào lô CÒN HẠN: lô đã quá hạn không bán được nên giữ nguyên trong sổ để người dùng loại ra khi đếm lại
-    (trừ vào đó là app tự ghi nhận đã bán hàng hỏng). Trả về phần KHÔNG trừ được (bán vượt tồn)."""
-    lo = lo_cua(pv, ma_mat_hang)
-    if luong < 0 and lo:
-        pv.sua("lo_hang", {"ma": lo[0]["ma"]}, {"so_luong": lo[0]["so_luong"] - luong})
-        return 0.0
-    for b in lo:
+    """Trừ tồn kho, lấy lô gần hết hạn trước (FEFO). Chỉ trừ vào lô CÒN HẠN: lô đã quá hạn không bán được nên giữ nguyên trong sổ
+    để người dùng loại ra khi đếm lại (trừ vào đó là app tự ghi nhận đã bán hàng hỏng). Bán vượt tồn thì chỉ trừ được phần đang có.
+    Trả về DẤU VẾT của lần trừ này (xem `_dau_vet`), để sau này sửa số bán thì trả về đúng lô đã lấy."""
+    da_lay = []
+    for b in lo_cua(pv, ma_mat_hang):
         if luong <= 1e-9:
             break
         if hn is not None and pd.Timestamp(b["han_su_dung"]) <= hn:
@@ -350,42 +666,78 @@ def _tru_ton(pv, ma_mat_hang, luong, hn=None):
         lay = min(b["so_luong"], luong)
         luong -= lay
         sua_lo(pv, b["ma"], b["so_luong"] - lay)
-    return max(0.0, luong)
+        da_lay.append({"ma": b["ma"], "han_su_dung": b["han_su_dung"], "ngay_nhap": b.get("ngay_nhap"), "so_luong": lay})
+    return da_lay
 
 
-def so_ban_ngay(pv, ngay):
+def _tra_ton(pv, mh, luong, vet, hn):
+    """Trả `luong` về kho khi số bán một ngày bị sửa GIẢM, ngược theo dấu vết `vet` của ngày đó (lô lấy sau cùng trả trước; sửa
+    `vet` tại chỗ). Lô nào đã lấy thì trả về đúng lô đó, kể cả khi nay nó đã quá hạn (hàng chưa bán vẫn là hàng của lô ấy); lô đã
+    bị xoá vì bán hết thì dựng lại với hạn dùng cũ. Phần không rõ lô: về lô CÒN HẠN gần hết hạn nhất, không có thì tạo lô mới.
+    Không cộng vào lô quá hạn chỉ vì nó đứng đầu danh sách: hàng trả về sẽ thành hàng không bán được."""
+    while luong > 1e-9 and vet:
+        x = vet[-1]
+        tra = min(luong, x["so_luong"])
+        luong -= tra
+        x["so_luong"] -= tra
+        if x["so_luong"] <= 1e-9:
+            vet.pop()
+        lo = pv.tim_mot("lo_hang", ma=x["ma"]) if x.get("ma") else next(
+            (b for b in lo_cua(pv, mh["ma"]) if pd.Timestamp(b["han_su_dung"]) > hn), None)
+        if lo:
+            pv.sua("lo_hang", {"ma": lo["ma"]}, {"so_luong": lo["so_luong"] + tra})
+        elif x.get("ma"):
+            pv.them("lo_hang", {"ma": x["ma"], "ma_mat_hang": mh["ma"], "so_luong": tra, "han_su_dung": x["han_su_dung"],
+                                "ngay_nhap": x.get("ngay_nhap")})
+        else:
+            pv.them("lo_hang", {"ma": _ma("lo"), "ma_mat_hang": mh["ma"], "so_luong": tra, "ngay_nhap": chuoi_ngay(hn),
+                                "han_su_dung": chuoi_ngay(hn + pd.Timedelta(days=int(mh["han_dung_ngay"])))})
+
+
+def so_ban_ngay(pv, ngay, hn):
+    """ton_kho: hàng CÒN HẠN (thứ ghi số bán trừ vào được); lô quá hạn tách riêng ở qua_han, không cộng vào."""
     ngay = chuoi_ngay(doc_ngay(ngay))
     ra, ten_ch = [], {c["ma"]: c["ten"] for c in pv.tim("chu_hang")}
     for mh in sorted(pv.tim("mat_hang"), key=lambda m: (ten_ch.get(m.get("ma_chu_hang"), ""), m["ten"])):
-        doc = _so_ban_doc(pv, mh["ma"])
+        doc, lo = _so_ban_doc(pv, mh["ma"]), lo_cua(pv, mh["ma"])
+        con = sum(b["so_luong"] for b in lo if pd.Timestamp(b["han_su_dung"]) > hn)
         ra.append({"ma": mh["ma"], "ten": mh["ten"], "don_vi": mh["don_vi"], "so_luong": doc["chuoi"].get(ngay),
                    "ma_chu_hang": mh.get("ma_chu_hang"), "ten_chu_hang": ten_ch.get(mh.get("ma_chu_hang"), ""),
-                   "het_hang": ngay in doc["het_hang"], "ton_kho": sum(b["so_luong"] for b in lo_cua(pv, mh["ma"]))})
+                   "het_hang": ngay in doc["het_hang"], "ton_kho": con, "qua_han": sum(b["so_luong"] for b in lo) - con})
     return ra
 
 
 def ghi_so_ban(pv, ngay, dong, hn, tru_ton=True, thay_doi=None):
-    """Ghi số bán cuối ngày. dong = [{ma, so_luong, het_hang}]. Ghi lại cùng ngày thì chỉ trừ tồn phần chênh lệch.
-    thay_doi: danh sách để nhận từng dòng đã đổi (cho nhật ký): {mh, ngay, cu, moi, ton_truoc}."""
+    """Ghi số bán cuối ngày. dong = [{ma, so_luong, het_hang}]. Ghi lại cùng ngày thì chỉ trừ tồn phần chênh lệch: sửa TĂNG thì trừ
+    thêm (FEFO), sửa GIẢM thì trả về đúng lô đã lấy (`_tra_ton`) và chỉ trả phần đã thật sự trừ (gõ nhầm 140 khi kho còn 14
+    rồi sửa lại 14 thì không có gì để trả). thay_doi: danh sách nhận từng dòng đã đổi (cho nhật ký): {mh, ngay, cu, moi, ton_truoc}."""
     ngay = doc_ngay(ngay)
     if ngay > hn:
         raise LoiNhap("Không ghi số bán cho ngày chưa tới.")
+    if tru_ton and (hn - ngay).days > NGAY_GHI_LUI:
+        raise LoiNhap(f"Ngày {ngay:%d/%m/%Y} cách nay hơn {NGAY_GHI_LUI} ngày: sổ bán ghi tay trừ vào tồn kho HIỆN TẠI nên chỉ nhận ngày gần đây. "
+                      "Kiểm tra lại năm; số bán cũ thì nhập bằng file Excel (không trừ tồn).")
     k, n = chuoi_ngay(ngay), 0
+    moc = chuoi_ngay(hn - pd.Timedelta(days=NGAY_NHO_TRU))
     for d in dong:
         mh = pv.tim_mot("mat_hang", ma=d.get("ma"))
         if not mh or d.get("so_luong") in (None, ""):
             continue
-        sl = _so(d["so_luong"], f"Số bán của '{mh['ten']}'", 0)
+        sl = _so(d["so_luong"], f"Số bán của '{mh['ten']}'", 0, SO_LUONG_TOI_DA)
         doc = _so_ban_doc(pv, mh["ma"])
         cu = doc["chuoi"].get(k)
         chenh = sl - float(cu or 0)
         if thay_doi is not None and (cu is None or abs(chenh) > 1e-9):
-            thay_doi.append({"mh": mh, "ngay": k, "cu": cu, "moi": sl, "ton_truoc": sum(b["so_luong"] for b in lo_cua(pv, mh["ma"]))})
+            thay_doi.append({"mh": mh, "ngay": k, "cu": cu, "moi": sl, "ton_truoc": sum(b["so_luong"] for b in lo_cua(pv, mh["ma"]) if pd.Timestamp(b["han_su_dung"]) > hn)})   # chỉ hàng còn hạn, như _tru_ton
+        vet = _dau_vet(doc, k)                                           # đọc TRƯỚC khi đổi chuoi[k]
+        if tru_ton and chenh > 1e-9:
+            vet += _tru_ton(pv, mh["ma"], chenh, hn)
+        elif tru_ton and chenh < -1e-9:
+            _tra_ton(pv, mh, min(-chenh, sum(x["so_luong"] for x in vet) - sl), vet, hn)
         doc["chuoi"][k] = sl
         doc["het_hang"] = [x for x in doc["het_hang"] if x != k] + ([k] if d.get("het_hang") else [])
+        doc["tru"] = {ng: v for ng, v in dict(doc.get("tru") or {}, **{k: vet}).items() if ng >= moc or ng == k}
         _so_ban_ghi(pv, doc)
-        if tru_ton and abs(chenh) > 1e-9:
-            _tru_ton(pv, mh["ma"], chenh, hn)
         n += 1
     return n
 
@@ -394,8 +746,9 @@ class _Tep(io.BytesIO):
     name = ""
 
 
-def tai_len_doanh_so(pv, ten_file, du_lieu):
-    """Nhập file CSV / Excel doanh số (dạng dài hoặc rộng). Mặt hàng chưa có thì tạo mới với tham số mặc định của ngành."""
+def tai_len_doanh_so(pv, ten_file, du_lieu, kiem_them=None):
+    """Nhập file CSV / Excel doanh số (dạng dài hoặc rộng). Mặt hàng chưa có thì tạo mới với tham số mặc định của ngành.
+    kiem_them(danh sách mặt hàng mới): kiểm giới hạn gói cho cả file trước khi ghi dòng nào (nhap_file.nhap truyền vào)."""
     f = _Tep(du_lieu)
     f.name = ten_file or "doanh_so.csv"
     try:
@@ -406,14 +759,17 @@ def tai_len_doanh_so(pv, ten_file, du_lieu):
         raise LoiNhap(f"Không đọc được file: {e}") from None
     da_co = {loi._bo_dau(m["ten"]): m for m in pv.tim("mat_hang")}
     moi, cap_nhat = [], []
+    ch, ncc = pv.tim("chu_hang"), pv.tim("nha_cung_cap")
+    se_tao = [t for t in rong.columns if loi._bo_dau(t) not in da_co]
+    if se_tao and (not ch or not ncc):
+        raise LoiNhap("Cần có ít nhất một chủ hàng và một nhà cung cấp trước khi tải file doanh số.")
+    if se_tao and kiem_them:
+        kiem_them([{"ten": t, "ma_chu_hang": ch[0]["ma"]} for t in se_tao])
     for ten in rong.columns:
         mh = da_co.get(loi._bo_dau(ten))
         if not mh:
-            ch, ncc = pv.tim("chu_hang"), pv.tim("nha_cung_cap")
-            if not ch or not ncc:
-                raise LoiNhap("Cần có ít nhất một chủ hàng và một nhà cung cấp trước khi tải file doanh số.")
             ma = luu_mat_hang(pv, {"ten": ten, "ma_chu_hang": ch[0]["ma"], "ma_ncc": ncc[0]["ma"], "gia_von": 10000,
-                                   "gia_ban": 15000, "can_bo_sung": True})
+                                   "gia_ban": 15000, "can_bo_sung": True}, bo_qua_canh_bao=True)
             mh = pv.tim_mot("mat_hang", ma=ma)
             moi.append(ten)
         else:
@@ -441,16 +797,17 @@ def _du_bao(pv, mh, hn, ma_nganh):
         return None, None
     khoa = hashlib.md5(json.dumps([pv.ma_kho, mh["ma"], chuoi_ngay(hn), ma_nganh, mh.get("uoc_luong"),
                                    [None if np.isnan(v) else v for v in y.values], chuoi_ngay(y.index[0])]).encode()).hexdigest()
-    if khoa not in _NHO_DU_BAO:
-        if len(_NHO_DU_BAO) > 500:
-            _NHO_DU_BAO.clear()
-        goi = nganh.lay(ma_nganh)
-        try:
-            _NHO_DU_BAO[khoa] = du_bao_ai.du_bao(y, SO_NGAY_DU_BAO, su_kien=goi["su_kien"], uoc_luong=mh.get("uoc_luong"),
-                                                 co_mua_vu=ma_nganh == "banh_keo")
-        except ValueError:
-            _NHO_DU_BAO[khoa] = None
-    return _NHO_DU_BAO[khoa], y
+    if khoa in _NHO_DU_BAO:
+        return _NHO_DU_BAO[khoa], y
+    goi = nganh.lay(ma_nganh)
+    try:
+        db = du_bao_ai.du_bao(y, SO_NGAY_DU_BAO, su_kien=goi["su_kien"], uoc_luong=mh.get("uoc_luong"), co_mua_vu=ma_nganh == "banh_keo")
+    except ValueError:
+        db = None
+    if len(_NHO_DU_BAO) > 500:
+        _NHO_DU_BAO.clear()
+    _NHO_DU_BAO[khoa] = db           # trả biến cục bộ: yêu cầu khác xoá bộ nhớ đúng lúc này cũng không làm hỏng kết quả
+    return db, y
 
 
 def lead_time_ncc(pv, ncc):
@@ -482,14 +839,14 @@ def _boi_canh(pv, hn):
             "don_ve": don_ve, "nhap": nhap}
 
 
-def _viec_xu_ly(mh, kq, bc, chua_ghi, y, qua_han, sap_het_han):
+def _viec_xu_ly(mh, kq, bc, chua_ghi, ghi_cuoi, qua_han, sap_het_han):
     """Các việc kho làm được ngay cho một mặt hàng, theo đúng NGUYÊN NHÂN của cảnh báo (quan trọng trước).
     Mỗi việc: {ma, nhan, ...dữ liệu}; giao diện chỉ vẽ nút và gọi đường dẫn tương ứng, không tự suy luận."""
     hn, dv_ = bc["hn"], mh["don_vi"]
     ra = []
     if chua_ghi and chua_ghi >= 2:                                   # sổ thiếu ngày: mọi số khác có thể sai, làm trước
         ra.append({"ma": "ghi_so_ban", "nhan": f"Ghi số bán {chua_ghi} ngày còn thiếu",
-                   "ngay": chuoi_ngay(y.last_valid_index() + pd.Timedelta(days=1)), "ma_chu_hang": mh.get("ma_chu_hang")})
+                   "ngay": chuoi_ngay(ghi_cuoi + pd.Timedelta(days=1)), "ma_chu_hang": mh.get("ma_chu_hang")})
     for don in bc["don_ve"].get(mh["ma"], []):                       # hàng đã tới hẹn về: ghi nhận thì tồn kho mới đúng
         if pd.Timestamp(don["ngay_giao_du_kien"]) <= hn:
             tre = pd.Timestamp(don["ngay_giao_du_kien"]) < hn
@@ -586,9 +943,10 @@ def tinh_mat_hang(pv, mh, bc, csl=None):
     lo_tinh = [(b["so_luong"], (pd.Timestamp(b["han_su_dung"]) - hn).days) for b in lo]
     qua_han = sum(sl for sl, con in lo_tinh if con <= 0)
     kq = kn.tinh(db["d_hat"], db["var"], tp, lo_tinh, bc["dang_ve"].get(mh["ma"], ()), mh.get("giu_cho", 0), csl,
-                 mh.get("ngan_sach"), mh.get("alpha", kn.ALPHA_MAC_DINH), hn)
+                 mh.get("ngan_sach"), mh.get("alpha", kn.ALPHA_MAC_DINH), hn, da_ban_hom_nay=y.attrs.get("ban_hom_nay", 0.0))
     ton = kq.pop("ton_du_phong")
-    chua_ghi = int((hn - pd.Timedelta(days=1) - y.last_valid_index()).days) if y.last_valid_index() is not None else None
+    ghi_cuoi = y.attrs.get("ghi_cuoi")                              # ngày hết hàng cũng là ngày đã ghi (xem chuoi_ban)
+    chua_ghi = int((hn - pd.Timedelta(days=1) - ghi_cuoi).days) if ghi_cuoi is not None else None
     sap_het_han = [b for b in lo if 0 < (pd.Timestamp(b["han_su_dung"]) - hn).days <= max(3, 0.2 * mh["han_dung_ngay"])]
     canh_bao = []
     if qua_han > 0:
@@ -602,7 +960,7 @@ def tinh_mat_hang(pv, mh, bc, csl=None):
     if mh.get("can_bo_sung"):
         canh_bao.append("Giá vốn và hạn dùng đang là số mặc định: hãy sửa lại cho đúng.")
     ra = dict(goc, co_du_lieu=True, **kq, **_loi_noi(mh, kq, bc), canh_bao=canh_bao, mo_hinh=db["meta"]["mo_hinh"],
-              viec_xu_ly=_viec_xu_ly(mh, kq, bc, chua_ghi, y, qua_han, sap_het_han),
+              viec_xu_ly=_viec_xu_ly(mh, kq, bc, chua_ghi, ghi_cuoi, qua_han, sap_het_han),
               ten_mo_hinh=du_bao_ai.TEN_MO_HINH[db["meta"]["mo_hinh"]], so_ngay_chua_ghi=chua_ghi,
               gia_tri_ton=goc["ton_kho"] * mh["gia_von"], so_lo_sap_het_han=len(sap_het_han),
               luong_sap_het_han=sum(b["so_luong"] for b in sap_het_han))
@@ -776,7 +1134,8 @@ def them_vao_don_nhap(pv, ma, hn, cua_kho=()):
         raise LoiNhap(f"'{mh['ten']}' đã có trong đơn nháp. Xem ở màn hình Đơn hàng.")
     r = tinh_mat_hang(pv, mh, bc)[0]
     if not r.get("co_du_lieu") or not r.get("so_luong_dat"):
-        raise LoiNhap(f"Chưa có số lượng gợi ý cho '{mh['ten']}'. Ghi số bán hoặc mở Đơn hàng để tự thêm.")
+        raise LoiNhap(f"Chưa có số lượng gợi ý cho '{mh['ten']}': app chưa thấy cần đặt, hoặc chưa có số bán để tính. "
+                      "Khi tới mức báo đặt hàng, mặt hàng sẽ có số gợi ý và vào đơn nháp.")
     ch = mh.get("ma_chu_hang")
     dong = {"ma_mat_hang": ma, "ten": mh["ten"], "don_vi": mh["don_vi"], "so_luong": r["so_luong_dat"], "so_luong_de_xuat": r["so_luong_dat"],
             "don_gia": mh["gia_von"], "ma_chu_hang": ch, "ten_chu_hang": r["ten_chu_hang"], "duyet": "kho" if ch in cua_kho else "chua_gui",
@@ -793,12 +1152,13 @@ def them_vao_don_nhap(pv, ma, hn, cua_kho=()):
 
 
 def lo_sap_het_han(pv, ma, hn):
-    """Các lô của một mặt hàng còn dưới 20 % hạn dùng (ít nhất 3 ngày), để báo chủ sạp bán trước."""
+    """Các lô CÒN HẠN của một mặt hàng còn dưới 20 % hạn dùng (ít nhất 3 ngày), để báo chủ sạp bán trước.
+    Lô đã quá hạn không nằm ở đây: hàng đó phải loại ra, không được khuyên "bày bán trước" (cùng điều kiện với tinh_mat_hang)."""
     mh = pv.tim_mot("mat_hang", ma=ma)
     if not mh:
         raise LoiNhap("Không tìm thấy mặt hàng.")
     nguong = max(3, 0.2 * mh["han_dung_ngay"])
-    return mh, [b for b in lo_cua(pv, ma) if (pd.Timestamp(b["han_su_dung"]) - hn).days <= nguong]
+    return mh, [b for b in lo_cua(pv, ma) if 0 < (pd.Timestamp(b["han_su_dung"]) - hn).days <= nguong]
 
 
 def gui_duyet(pv, hn, nhac=False):
@@ -833,6 +1193,16 @@ def quyet_dinh_dong(pv, ma_don, ma_mat_hang, quyet_dinh, hn, so_luong=None, ly_d
         raise LoiNhap("Dòng này chưa được kho gửi để duyệt.")
     if quyet_dinh == "dong_y":
         sl = _so(x["so_luong"] if so_luong in (None, "") else so_luong, f"Số lượng '{x['ten']}'", 0.001)
+        if so_luong not in (None, ""):                             # số tự nhập đi thẳng vào đơn gửi nhà cung cấp: giữ trong khoảng
+            mh = pv.tim_mot("mat_hang", ma=ma_mat_hang)            # của thanh kéo (cùng hàm với giao diện) và chẵn theo quy cách
+            if mh:
+                muc = _khoang_so_luong(mh, tinh_mat_hang(pv, mh, _boi_canh(pv, hn))[0], x.get("so_luong_de_xuat") or x["so_luong"])
+                if sl > muc["toi_da"] + 1e-9:
+                    raise LoiNhap(f"Số lượng '{x['ten']}' nhiều nhất là {_so_gon(muc['toi_da'])} {mh['don_vi']} cho lần nhập này. "
+                                  "Cần nhiều hơn thì nhắn kho để tính lại đề xuất.")
+                if abs(sl / muc["buoc"] - round(sl / muc["buoc"])) > 1e-9:
+                    raise LoiNhap(f"'{x['ten']}' nhập theo kiện {_so_gon(muc['buoc'])} {mh['don_vi']}: "
+                                  f"hãy chọn số chia hết cho {_so_gon(muc['buoc'])}.")
         x.update(duyet="dong_y", so_luong=sl, ly_do_chu_hang="")
         pv.sua("mat_hang", {"ma": ma_mat_hang}, {"tu_choi_gan_nhat": None})
     elif quyet_dinh == "khong_dat":
@@ -929,7 +1299,11 @@ def nhan_yeu_cau(pv, ma, hn, so_luong=None, tao_don=True, tra_loi=""):
     mh = pv.tim_mot("mat_hang", ma=yc["ma_mat_hang"])
     if not mh:
         raise LoiNhap("Mặt hàng trong yêu cầu không còn trong kho.")
-    sl = _so(yc.get("so_luong") if so_luong in (None, "") else so_luong, "Số lượng nhận đặt", 0.001)
+    sl = _so(yc.get("so_luong") if so_luong in (None, "") else so_luong, "Số lượng nhận đặt", 0.001, SO_LUONG_TOI_DA)
+    qc = max(1, int(mh.get("quy_cach") or 1))
+    if tao_don and abs(sl / qc - round(sl / qc)) > 1e-9:       # số này đi thẳng vào đơn gửi nhà cung cấp, như mọi dòng khác phải chẵn kiện
+        raise LoiNhap(f"'{mh['ten']}' nhập theo kiện {_so_gon(qc)} {mh['don_vi']}: hãy nhận đặt số chia hết cho {_so_gon(qc)} "
+                      f"(vd. {_so_gon(max(qc, math.ceil(sl / qc) * qc))}).")
     ma_don = None
     hoi_lai = False
     if tao_don:
@@ -940,7 +1314,11 @@ def nhan_yeu_cau(pv, ma, hn, so_luong=None, tao_don=True, tra_loi=""):
         # Dòng quay lại "chờ chủ sạp duyệt" để chính chủ sạp chốt (kho muốn đặt ngay thì hỏi rồi bấm Ghi thay).
         hoi_lai = bool(cu and duyet_cua(cu) == "khong_dat"
                        and (cu.get("luc_quyet_dinh") or (cu.get("ngay_quyet_dinh") or "") + "T23:59:59") >= str(yc.get("luc") or ""))
-        dong = {"ma_mat_hang": mh["ma"], "ten": mh["ten"], "don_vi": mh["don_vi"], "so_luong": sl, "so_luong_de_xuat": yc.get("so_luong"),
+        # Dòng đang có là của một yêu cầu KHÁC kho đã nhận đặt: hai lần "cần nhập thêm" cộng lại, không để lần sau đè mất lần trước
+        # (yêu cầu trước vẫn ghi "kho đã nhận đặt" trong khi số của nó đã biến khỏi đơn).
+        gop = [cu["ma_yeu_cau"]] + list(cu.get("yeu_cau_gop") or []) if cu and cu.get("ma_yeu_cau") and duyet_cua(cu) == "dong_y" else []
+        sl_dong = sl + (float(cu["so_luong"]) if gop else 0.0)
+        dong = {"ma_mat_hang": mh["ma"], "ten": mh["ten"], "don_vi": mh["don_vi"], "so_luong": sl_dong, "so_luong_de_xuat": sl_dong, "yeu_cau_gop": gop,
                 "don_gia": mh["gia_von"], "ma_chu_hang": mh.get("ma_chu_hang"), "ten_chu_hang": ch.get("ten", ""),
                 "duyet": "cho_duyet" if hoi_lai else "dong_y",
                 "dat_muon_nhat": None, "ly_do": "Chủ sạp yêu cầu nhập thêm" + (f": {yc['noi_dung']}" if yc.get("noi_dung") else "")
@@ -984,9 +1362,15 @@ def sua_don(pv, ma, so_luong):
     d = _don(pv, ma, ("nhap",))
     dong = []
     for x in d["dong"]:
-        sl = _so(so_luong.get(x["ma_mat_hang"], x["so_luong"]), f"Số lượng '{x['ten']}'", 0)
-        if duyet_cua(x) in DA_GUI_DUYET and sl > 0 and abs(sl - float(x["so_luong"])) > 1e-9:     # bỏ dòng (0) thì vẫn được
+        sl = _so(so_luong.get(x["ma_mat_hang"], x["so_luong"]), f"Số lượng '{x['ten']}'", 0, SO_LUONG_TOI_DA)
+        doi = abs(sl - float(x["so_luong"])) > 1e-9
+        if duyet_cua(x) in DA_GUI_DUYET and sl > 0 and doi:                                       # bỏ dòng (0) thì vẫn được
             raise LoiNhap(f"'{x['ten']}' đã gửi chủ sạp duyệt nên kho không sửa số được; chủ sạp sửa khi trả lời.")
+        if sl > 0 and doi:                                           # số kho tự sửa cũng phải chẵn kiện như số app gợi ý
+            qc = max(1, int((pv.tim_mot("mat_hang", ma=x["ma_mat_hang"]) or {}).get("quy_cach") or 1))
+            if abs(sl / qc - round(sl / qc)) > 1e-9:
+                raise LoiNhap(f"'{x['ten']}' nhập theo kiện {_so_gon(qc)} {x.get('don_vi', '')}: hãy nhập số chia hết cho {_so_gon(qc)} "
+                              f"(vd. {_so_gon(max(qc, math.ceil(sl / qc) * qc))}).")
         if sl > 0:
             dong.append(dict(x, so_luong=sl))
     if not dong:
@@ -1009,28 +1393,37 @@ def dat_don(pv, ma, hn):
         raise LoiNhap("Chưa có dòng nào đặt được: hàng của chủ sạp cần chủ sạp đồng ý trước. Gửi duyệt, hoặc ghi thay khi đã hỏi "
                       "chủ sạp qua điện thoại.")
     ncc = pv.tim_mot("nha_cung_cap", ma=d["ma_ncc"])
+    if not ncc:                                               # dữ liệu cũ: nhà cung cấp bị xoá khi đơn nháp còn đó
+        raise LoiNhap("Nhà cung cấp của đơn nháp này không còn trong danh mục. Hãy bỏ đơn nháp này rồi gộp lại đơn ở màn hình Khuyến nghị.")
     L = max(1, int(round(lead_time_ncc(pv, ncc)["tb"])))
     gt = {"trang_thai": "da_dat", "ngay_dat": chuoi_ngay(hn), "ngay_giao_du_kien": chuoi_ngay(hn + pd.Timedelta(days=L)),
           "ma_lien_ket": secrets.token_urlsafe(16), "dong": duoc}
     pv.sua("don_hang", {"ma": ma}, gt)
     if cho:
         pv.them("don_hang", dict({k: v for k, v in d.items() if k not in ("ma", "dong", "ma_kho")}, ma=_ma("don"), dong=cho))
+    mo_lai_yeu_cau(pv, bo, hn)                                # dòng "không đặt" đến từ yêu cầu của chủ sạp: đóng yêu cầu đó
     return dict(gt, so_dong_cho=len(cho), dong_bo=[{"ten": x["ten"], "ten_chu_hang": x.get("ten_chu_hang", ""),
                                                     "ly_do": x.get("ly_do_chu_hang", "")} for x in bo])
 
 
 def nhan_don(pv, ma, ngay_ve, hn):
-    """Ghi hàng đã về: tạo lô tồn kho mới và lưu ngày về để đo số ngày hàng về của nhà cung cấp."""
+    """Ghi hàng đã về: tạo lô tồn kho mới và lưu ngày về để đo số ngày hàng về của nhà cung cấp.
+    Trả về các dòng KHÔNG nhập kho được vì mặt hàng không còn trong danh mục (dữ liệu cũ; nay mặt hàng còn trong đơn thì không
+    xoá được), để người dùng được báo thay vì tưởng hàng đã vào kho."""
     d = _don(pv, ma, DON_DANG_VE)
     ngay_ve = doc_ngay(ngay_ve or hn, "Ngày hàng về")
     if ngay_ve < pd.Timestamp(d["ngay_dat"]) or ngay_ve > hn:
         raise LoiNhap("Ngày hàng về phải từ ngày đặt đến hôm nay.")
+    khong_nhap = []
     for x in d["dong"]:
         mh = pv.tim_mot("mat_hang", ma=x["ma_mat_hang"])
         if mh:
             pv.them("lo_hang", {"ma": _ma("lo"), "ma_mat_hang": mh["ma"], "so_luong": float(x["so_luong"]), "ngay_nhap": chuoi_ngay(ngay_ve),
                                 "han_su_dung": chuoi_ngay(ngay_ve + pd.Timedelta(days=int(mh["han_dung_ngay"])))})
+        else:
+            khong_nhap.append(x)
     pv.sua("don_hang", {"ma": ma}, {"trang_thai": "da_ve", "ngay_ve": chuoi_ngay(ngay_ve)})
+    return khong_nhap
 
 
 def huy_don(pv, ma):
@@ -1044,11 +1437,16 @@ def huy_don(pv, ma):
 
 def mo_lai_yeu_cau(pv, dong_bo, hn):
     """Dòng hàng đến từ yêu cầu của chủ sạp ("Nhận đặt") bị bỏ khỏi đơn / đơn bị huỷ: yêu cầu quay lại "chờ kho trả lời",
-    để chủ sạp không thấy "kho đã nhận đặt" trong khi thực tế không đặt. Trả về các yêu cầu đã mở lại."""
+    để chủ sạp không thấy "kho đã nhận đặt" trong khi thực tế không đặt. Trả về các yêu cầu đã mở lại.
+    Riêng dòng mà chính chủ sạp đã trả lời KHÔNG ĐẶT: yêu cầu đóng hẳn ("kho không đặt", kèm lý do), không mở lại để kho khỏi
+    phải trả lời một yêu cầu mà người gửi đã rút."""
     ra = []
-    for x in dong_bo:
-        yc = pv.tim_mot("yeu_cau_chu_hang", ma=x.get("ma_yeu_cau")) if x.get("ma_yeu_cau") else None
-        if yc and yc["trang_thai"] == "da_nhan":
+    for x, ma_yc in ((x, m) for x in dong_bo for m in [x.get("ma_yeu_cau")] + list(x.get("yeu_cau_gop") or []) if m):
+        yc = pv.tim_mot("yeu_cau_chu_hang", ma=ma_yc)
+        if yc and yc["trang_thai"] == "da_nhan" and duyet_cua(x) == "khong_dat":
+            pv.sua("yeu_cau_chu_hang", {"ma": yc["ma"]}, {"trang_thai": "tu_choi", "ma_don": None, "so_luong_nhan": None, "ngay_xu_ly": chuoi_ngay(hn),
+                                                          "tra_loi": "Không đặt, theo câu trả lời 'không đặt' của bạn cho đề xuất này"})
+        elif yc and yc["trang_thai"] == "da_nhan":
             gt = {"trang_thai": "cho_xu_ly", "ma_don": None, "so_luong_nhan": None,
                   "tra_loi": f"Kho đã bỏ khỏi đơn ngày {ngay_vn(hn)}, sẽ trả lời lại"}
             pv.sua("yeu_cau_chu_hang", {"ma": yc["ma"]}, gt)

@@ -22,6 +22,11 @@ export function gan_xu_ly(el, ds, lai) {
   }));
 }
 
+/** Nhận hàng mà có dòng không nhập kho được (mặt hàng không còn trong danh mục): báo rõ, đừng để người dùng tưởng hàng đã vào kho. */
+export function bao_khong_nhap(r) {
+  if (r?.khong_nhap?.length) bao(`Chưa nhập kho được: ${r.khong_nhap.join(", ")} (mặt hàng không còn trong danh mục). Thêm lại mặt hàng rồi nhập lô ở Nhập liệu › Tồn kho theo lô.`, true);
+}
+
 async function lam(v, m, lai) {
   if (v.ma === "ghi_so_ban") { location.hash = `#/nhap/ban/${v.ngay}/${v.ma_chu_hang || ""}`; return; }
   if (v.ma === "mo_don") { location.hash = "#/don"; return; }
@@ -39,7 +44,8 @@ async function lam(v, m, lai) {
   }
   if (v.ma === "nhan_hang") {
     if (!window.confirm(`Ghi đã nhận đủ hàng hôm nay từ ${v.ten_ncc}?\n${v.hang}\n(Cả đơn có ${v.so_dong} dòng. Thiếu hàng thì vào Đơn hàng để xử lý.)`)) return;
-    if (await thu(() => goi(`/don-hang/${v.ma_don}/nhan`, { method: "POST", body: { ngay_ve: tt.toi.hom_nay } }), "Đã nhập kho, tồn kho đã cập nhật") !== undefined) lai();
+    const r = await thu(() => goi(`/don-hang/${v.ma_don}/nhan`, { method: "POST", body: { ngay_ve: tt.toi.hom_nay } }), "Đã nhập kho, tồn kho đã cập nhật");
+    if (r !== undefined) { bao_khong_nhap(r); lai(); }
     return;
   }
   if (v.ma === "bao_het_han") {

@@ -104,7 +104,7 @@ export async function ve_trang_mat_hang(el, ma) {
       <details><summary>Số ngày hàng về của ${e(k.ten_ncc)}</summary>
         <p>Trung bình <b>${so(d.lead_time.tb, 1)} ngày</b>, dao động ±${so(d.lead_time.do_lech, 1)} ngày. ${e(NGUON_LT[d.lead_time.nguon](d.lead_time.so_lan))}</p></details>
       <details><summary>Các lô đang có và hàng đang về</summary>
-        ${d.lo.length ? `<table><tr><th>Số lượng</th><th>Hạn dùng</th><th class="so">Còn</th></tr>${d.lo.map((b) => `<tr><td>${so(b.so_luong)} ${e(dv)}</td><td>${ngay(b.han_su_dung)}</td><td class="so">${b.con_ngay} ngày</td></tr>`).join("")}</table>` : `<p class="phu">Không còn lô nào trong sổ.</p>`}
+        ${d.lo.length ? `<table><tr><th>Số lượng</th><th>Hạn dùng</th><th class="so">Còn</th></tr>${d.lo.map((b) => `<tr><td>${so(b.so_luong)} ${e(dv)}</td><td>${ngay(b.han_su_dung)}</td><td class="so">${b.con_ngay > 0 ? b.con_ngay + " ngày" : b.con_ngay < 0 ? "quá hạn " + -b.con_ngay + " ngày" : "hết hạn hôm nay"}</td></tr>`).join("")}</table>` : `<p class="phu">Không còn lô nào trong sổ.</p>`}
         ${d.dang_ve.map((v) => `<p>Đang về: ${so(v.so_luong)} ${e(dv)}, dự kiến ${v.sau_ngay === 0 ? "hôm nay" : "sau " + v.sau_ngay + " ngày"}.</p>`).join("")}</details>
       ${co("ai") ? `<details><summary>Nhờ AI giải thích bằng lời</summary>
         <p class="phu">AI chỉ diễn đạt lại các con số app đã tính, không tự tính. Nội dung được gửi tới dịch vụ AI bên ngoài.</p>

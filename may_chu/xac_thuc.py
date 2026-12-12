@@ -47,7 +47,7 @@ def che_do_demo():
 
 
 def bay_gio():
-    return datetime.now()
+    return dv.bay_gio()                                       # giờ Việt Nam, chung với hom_nay / luc_nay
 
 
 # ------------------------------------------------------------------ mật khẩu
@@ -151,10 +151,19 @@ def dang_xuat(kho, token):
     kho.xoa("phien", token=token)
 
 
-def doi_mat_khau(kho, tk, cu, moi):
+def doi_mat_khau(kho, tk, cu, moi, token_giu=None):
+    """token_giu: phiên đang dùng để đổi (giữ lại). Mọi phiên khác của tài khoản bị đăng xuất: đổi mật khẩu vì nghi lộ thì
+    người đang giữ phiên cũ không được dùng tiếp."""
+    if tk.get("demo"):                                        # mật khẩu mẫu in sẵn ở trang đăng nhập: một người đổi là mọi người mất lối vào
+        raise dv.LoiNhap("Đây là tài khoản mẫu dùng chung nên không đổi mật khẩu được. Hãy đăng ký tài khoản riêng để đặt mật khẩu của bạn.")
     if not kiem_mat_khau(cu, tk.get("mat_khau_bam")):
         raise dv.LoiNhap("Mật khẩu hiện tại chưa đúng.")
+    if kiem_mat_khau(moi, tk.get("mat_khau_bam")):            # "đổi" mà giữ nguyên: người dùng tưởng đã an toàn, phiên khác lại bị đăng xuất vô cớ
+        raise dv.LoiNhap("Mật khẩu mới phải khác mật khẩu hiện tại.")
     kho.sua("tai_khoan", {"ma": tk["ma"]}, {"mat_khau_bam": bam_mat_khau(_mat_khau_hop_le(moi))})
+    for p in kho.tim("phien", ma_tai_khoan=tk["ma"]):
+        if p["token"] != token_giu:
+            kho.xoa("phien", token=p["token"])
 
 
 def ds_tai_khoan_demo(kho):
@@ -227,8 +236,8 @@ def thu_hoi_ma_moi(pv, ma):
 def xem_ma_moi(kho, ma, hn):
     """Kiểm tra mã mời (trang đăng ký của chủ hàng): trả về tên kho, tên chủ hàng."""
     m = kho.tim_mot("ma_moi", ma=str(ma or "").strip().upper(), da_dung=False)
-    if not m or m["het_han"] < dv.chuoi_ngay(hn):
-        raise dv.LoiNhap("Mã mời không đúng hoặc đã hết hạn. Hãy xin người quản lý kho mã mới.")
+    if not m or m["het_han"] < dv.chuoi_ngay(hn) or not kho.tim_mot("chu_hang", ma_kho=m["ma_kho"], ma=m["ma_chu_hang"]):
+        raise dv.LoiNhap("Mã mời không đúng hoặc đã hết hạn. Hãy xin người quản lý kho mã mới.")    # kể cả mã của chủ hàng đã bị xoá
     khach = kho.tim_mot("khach", ma_kho=m["ma_kho"]) or {}
     return m, khach
 

@@ -146,3 +146,51 @@ def test_api_ban_tin_chat_va_soan_tin(kho, monkeypatch):
         assert client.kich_ban == [] and len(client.da_gui) == 1
     finally:
         ung_dung._kho = cu
+
+
+def test_ban_tin_chi_goi_lai_ai_khi_noi_dung_ban_tin_doi_va_cau_hoi_rong_khong_tinh(monkeypatch):
+    """Bản tin: số không nằm trong bản tin đổi thì dùng lại bản đã viết; số liệu quay về như cũ cũng dùng lại (không mất lượt).
+    Trợ lý: câu hỏi rỗng không gọi AI, không trừ lượt, không ghi token; ghi token xong thì bộ đếm về 0."""
+    from may_chu import goi_dich_vu as gdv
+
+    cu_ngay, cu_kho = os.environ.get("SMARTSTOCK_HOM_NAY"), ung_dung._kho
+    os.environ["SMARTSTOCK_HOM_NAY"] = "2026-11-24"
+    ung_dung._kho = KhoTep()
+    du_lieu_mau.nap(ung_dung._kho)
+    try:
+        c = TestClient(ung_dung.app)
+        lan = {"Authorization": "Bearer " + c.post("/api/dang-nhap", json={"dinh_danh": "lan@smartstock.demo", "mat_khau": "demo1234"}).json()["token"]}
+        pv, hn = PhamVi(ung_dung._kho, "kho-ben-thanh"), dv.hom_nay()
+        khach = ung_dung._kho.tim_mot("khach", ma_kho="kho-ben-thanh")
+        client = ClientKichBan(["Bản tin 1.", "Bản tin 2."])
+        monkeypatch.setattr(tl, "doc_cau_hinh", lambda: ("khoa-gia-khong-that", "gia"))
+        monkeypatch.setattr(tlw, "client_mac_dinh", lambda: (client, "gia"))
+        dau = gdv.luot_ai(ung_dung._kho, khach, hn)["da_dung"]
+        assert c.get("/api/ban-tin", headers=lan).json()["van_ban"] == "Bản tin 1."
+        tq = dv.tong_quan(pv, hn)["mat_hang"]
+        yen = next(m for m in tq if m["mau"] == "xanh" and not m["so_lo_sap_het_han"] and not m.get("luong_co_the_het_han"))
+        pv.sua("mat_hang", {"ma": yen["ma"]}, {"gia_von": yen["gia_von"] + 500})          # giá trị tồn đổi, bản tin không nói tới
+        assert c.get("/api/ban-tin", headers=lan).json()["van_ban"] == "Bản tin 1." and len(client.da_gui) == 1
+        can = next(m for m in tq if m["mau"] in ("do", "cam"))
+        pv.sua("mat_hang", {"ma": can["ma"]}, {"ten": can["ten"] + " loại 1"})            # thứ bản tin nói tới đổi: viết lại
+        assert c.get("/api/ban-tin", headers=lan).json()["van_ban"] == "Bản tin 2." and len(client.da_gui) == 2
+        pv.sua("mat_hang", {"ma": can["ma"]}, {"ten": can["ten"]})                        # sửa về như cũ: dùng lại bản đầu
+        assert c.get("/api/ban-tin", headers=lan).json()["van_ban"] == "Bản tin 1." and len(client.da_gui) == 2
+        assert gdv.luot_ai(ung_dung._kho, khach, hn)["da_dung"] == dau + 2
+
+        truoc = gdv.luot_ai(ung_dung._kho, khach, hn)
+        r = c.post("/api/ai/chat", headers=lan, json={"cau_hoi": "   "}).json()
+        assert r["san_sang"] and r["tra_loi"] == "Bạn muốn hỏi gì?" and len(client.da_gui) == 2
+        assert gdv.luot_ai(ung_dung._kho, khach, hn) == truoc
+        tl.dat_lai_token()
+        tl.ghi_token(NS(usage=NS(total_tokens=500)))
+        ung_dung._ghi_token_ai({"ma_kho": "kho-ben-thanh"})
+        assert tl.token_da_dung() == 0
+        ung_dung._ghi_token_ai({"ma_kho": "kho-ben-thanh"})                               # gọi lần nữa không cộng lại 500
+        assert gdv.luot_ai(ung_dung._kho, khach, hn)["token_da_dung"] == truoc["token_da_dung"] + 500
+    finally:
+        ung_dung._kho = cu_kho
+        if cu_ngay is None:
+            os.environ.pop("SMARTSTOCK_HOM_NAY")
+        else:
+            os.environ["SMARTSTOCK_HOM_NAY"] = cu_ngay

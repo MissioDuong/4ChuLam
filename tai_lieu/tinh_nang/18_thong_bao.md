@@ -79,10 +79,12 @@ Mỗi lớp đặt biến `--ng`, `--ng-nen`, `--ng-chu`; `.nhan-mau[class*="ng-
 | Kho | Chủ sạp gửi yêu cầu (`yeu_cau`), chủ sạp trả lời đề xuất (`don`) | chủ sạp | `yeu_cau_chu_hang`, `tra_loi_de_xuat` |
 | Kho | Nhà cung cấp xác nhận đơn (`don`) | nhà cung cấp | `ncc_xac_nhan` |
 | Kho | Điểm cần xem sau kiểm tra cuối ngày (`kiem_tra`) | hệ thống | `kiem_tra.chay` |
+| Kho | "Admin nhắc: …" một điểm của kiểm tra cuối ngày, bấm mở màn hình cần sửa (`kiem_tra`) | admin | `kiem_tra.nhac` |
 | Chủ sạp | Hàng đã nhập kho, đã ghi xuất / bán, kiểm kho, sắp hết hạn (`hang`) | chủ kho | `them_lo`, `ghi_so_ban`, `sua_lo`, `bao_het_han` |
 | Chủ sạp | Kho đặt thêm / nhận hàng / huỷ đơn có hàng của mình, đề nghị duyệt, ghi thay, bỏ đề xuất, hỏi lại (`don`) | chủ kho | `_nk_don`, `gui_duyet`, `ghi_thay`, `sua_don`, `nhan_yeu_cau` |
 | Chủ sạp | Kho trả lời yêu cầu, bỏ hàng đã yêu cầu khỏi đơn (`yeu_cau`) | chủ kho | `_bao_tra_loi`, `_bao_mo_lai` |
 | Chủ sạp | Điểm bất thường về hàng của mình (`kiem_tra`) | hệ thống | `kiem_tra.chay` |
+| Chủ sạp | "Admin nhắc: …" điểm về hàng / đề xuất của mình, mở `#/hang-cua-toi` (`kiem_tra`) | admin | `kiem_tra.nhac` |
 
 ## Quy tắc và ràng buộc
 - Thông báo riêng từng vai trò: chủ sạp chỉ nhận thông báo có `ma_chu_hang` của mình; thông báo của chủ sạp không lẫn sang chủ kho và ngược lại.
@@ -109,7 +111,7 @@ Bảng `thong_bao`: `ma`, `nguoi_nhan`, `ma_kho`, `ma_chu_hang`, `tieu_de`, `noi
 |---|---|---|
 | [`thong_bao.py`](../../may_chu/thong_bao.py) | `LOAI`, `NGUON`, `gui`, `gui_chu_hang`, `_cua`, `_nguon`, `cua_toi`, `danh_dau_da_doc`, `hoat_dong`, `admin_gui`, `da_gui` | Gửi, đọc, đánh dấu, luồng admin |
 | [`ung_dung.py`](../../may_chu/ung_dung.py) | `thong_bao`, `thong_bao_da_doc`, `qt_gui_thong_bao`, `qt_thong_bao_da_gui`, `qt_hoat_dong` + các chỗ gọi `tbao.gui` / `tbao.gui_chu_hang` | Đường dẫn, nơi gửi |
-| [`kiem_tra.py`](../../may_chu/kiem_tra.py) · [`phe_duyet.py`](../../may_chu/phe_duyet.py) | `chay` · `doi_trang_thai` | Nơi gửi ngoài `ung_dung.py` |
+| [`kiem_tra.py`](../../may_chu/kiem_tra.py) · [`phe_duyet.py`](../../may_chu/phe_duyet.py) | `chay`, `nhac` · `doi_trang_thai` | Nơi gửi ngoài `ung_dung.py` |
 | [`chuong.js`](../../web/js/chuong.js) | `gan`, `mo`, `ve_dem`, `ve_hoat_dong`, `MENU_DEM`, `TEN_CAN` | Chuông, ngăn kéo, số trên menu admin |
 | [`nen_tang.js`](../../web/js/nen_tang.js) | `NGUON`, `nhan_nguon`, `chu_giai_nguon` | Nhãn và chú giải màu |
 | [`kieu.css`](../../web/kieu.css) | `.ng-he_thong`, `.ng-chu_hang`, `.ng-chu_kho`, `.ng-quan_tri`, `.ng-nha_cung_cap`, `.vien-ng`, `.cham` | Màu theo nguồn |

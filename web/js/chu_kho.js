@@ -4,9 +4,10 @@ import { goi, e, so, tien, ngay, ngay_ngan, nhan_mau, bao, thu, mo_ngan, dong_ng
 import { gan_chi_tiet } from "./chi_tiet.js";
 import { mo_tin } from "./cac_ben.js";
 import { o_quet, gan_quet, hoi_chon } from "./ma_vach.js";
-import { nut_xu_ly, gan_xu_ly } from "./xu_ly.js";
+import { nut_xu_ly, gan_xu_ly, bao_khong_nhap } from "./xu_ly.js";
 import { bt } from "./bieu_tuong.js";
 import { mo_bang_sua } from "./bang_sua.js";
+import { mo_form_mat_hang } from "./form_mat_hang.js";
 
 const nut_ct = (m) => (m.co_du_lieu ? `<button class="nut phu2 nho" data-ct="${e(m.ma)}">Xem chi tiết và chọn mức yên tâm</button>` : "");
 const dau_trang = (ten, mo_ta, ben_phai = "") => `<div class="dau-man"><div><h1>${ten}</h1><p class="phu">${mo_ta}</p></div>${ben_phai}</div>`;
@@ -252,7 +253,10 @@ export async function ve_don(el) {
       ok = await thu(async () => { await goi(`/don-hang/${ma}`, { method: "PUT", body: { so_luong } }); return goi(`/don-hang/${ma}/dat`, { method: "POST" }); });
       if (ok) bao(`Đã đặt. Hàng được tính là đang về.${ok.so_dong_cho ? ` ${ok.so_dong_cho} dòng chưa duyệt ở lại đơn nháp.` : ""}${ok.dong_bo.length ? ` Bỏ ${ok.dong_bo.length} dòng chủ sạp không đặt.` : ""}`);
     }
-    if (viec === "nhan") ok = await thu(() => goi(`/don-hang/${ma}/nhan`, { method: "POST", body: { ngay_ve: the.querySelector("[data-ngay-ve]").value } }), "Đã nhập kho và ghi ngày hàng về");
+    if (viec === "nhan") {
+      ok = await thu(() => goi(`/don-hang/${ma}/nhan`, { method: "POST", body: { ngay_ve: the.querySelector("[data-ngay-ve]").value } }), "Đã nhập kho và ghi ngày hàng về");
+      bao_khong_nhap(ok);
+    }
     if (viec === "huy" && window.confirm("Bỏ đơn này?")) ok = await thu(() => goi(`/don-hang/${ma}/huy`, { method: "POST" }), "Đã bỏ đơn");
     if (ok !== undefined) ve_don(el);
   }));
@@ -291,9 +295,9 @@ async function tab_ban(o, lai) {
       <label class="hang-nut"><input type="checkbox" id="tru_ton" checked> Tự trừ tồn kho (lấy lô gần hết hạn trước)</label></div>
     ${o_quet("quet_ban", "Quét mã từng gói chủ hàng lấy ra: mỗi lần quét cộng 1")}
     ${cac_ch.length > 1 && chua_ghi ? `<p class="phu">${chua_ghi}/${cac_ch.length} chủ hàng còn mặt hàng chưa ghi ngày này. Ghi theo từng chủ hàng giống phiếu xuất kho: chọn chủ hàng, điền, lưu.</p>` : ""}
-    <div class="cuon"><table><tr><th>Mặt hàng</th><th class="so">Tồn trong sổ</th><th>Đã xuất / bán</th><th>Hôm đó hết hàng?</th></tr>
+    <div class="cuon"><table><tr><th>Mặt hàng</th><th class="so">Tồn còn hạn</th><th>Đã xuất / bán</th><th>Hôm đó hết hàng?</th></tr>
     ${dong.map((x, i) => `${cac_ch.length > 1 && !ch_ban && (i === 0 || dong[i - 1].ma_chu_hang !== x.ma_chu_hang) ? `<tr class="nhom-ch"><td colspan="4"><b>${e(x.ten_chu_hang)}</b></td></tr>` : ""}
-      <tr data-ma="${e(x.ma)}"><td><b>${e(x.ten)}</b></td><td class="so">${so(x.ton_kho)} ${e(x.don_vi)}</td>
+      <tr data-ma="${e(x.ma)}"><td><b>${e(x.ten)}</b></td><td class="so">${so(x.ton_kho)} ${e(x.don_vi)}${x.qua_han ? `<br><small class="chu-do" style="white-space:nowrap" title="Lô đã quá hạn: không bán, không trừ vào được">+ ${so(x.qua_han)} quá hạn</small>` : ""}</td>
       <td><input class="ngan" type="number" min="0" inputmode="numeric" value="${x.so_luong ?? ""}" placeholder="chưa ghi" aria-label="Đã xuất / bán ${e(x.ten)}"> ${e(x.don_vi)}</td>
       <td><input type="checkbox" ${x.het_hang ? "checked" : ""} aria-label="${e(x.ten)} hết hàng hôm đó"></td></tr>`).join("") || `<tr><td colspan="4" class="phu">Chưa có mặt hàng. Thêm ở thẻ "Mặt hàng".</td></tr>`}</table></div>
     <div class="hang-nut" style="margin-top:.75rem"><button class="nut" id="luu_ban">Lưu ${ch_ban ? "phiếu " + e(cac_ch.find(([m]) => m === ch_ban)[1]) : "số xuất / bán"} ngày ${ngay_ngan(ngay_ban)}</button></div>
@@ -317,7 +321,11 @@ async function tab_ban(o, lai) {
   o.querySelector("#luu_ban").onclick = async () => {
     const dong = [...o.querySelectorAll("tr[data-ma]")].map((tr) => ({ ma: tr.dataset.ma, so_luong: tr.querySelector("input[type=number]").value, het_hang: tr.querySelector("input[type=checkbox]").checked }));
     const r = await thu(() => goi("/so-ban", { method: "POST", body: { ngay: ngay_ban, dong, tru_ton: o.querySelector("#tru_ton").checked, nguoi_lay: o.querySelector("#nguoi_lay").value } }));
-    if (r) { bao(`Đã lưu ${r.so_dong} dòng. Khuyến nghị sẽ được tính lại.`); lai(); }
+    if (r) {
+      bao(`Đã lưu ${r.so_dong} dòng. Khuyến nghị sẽ được tính lại.`);
+      if (r.vuot_ton?.length) bao(`Ghi nhiều hơn tồn trong sổ: ${r.vuot_ton.map((x) => `${x.ten} ${so(x.ban)} (sổ còn ${so(x.ton)} ${x.don_vi})`).join("; ")}. Tồn các mặt hàng này đã về 0: kiểm lại số vừa ghi, hoặc đếm lại tồn kho.`, true);
+      lai();
+    }
   };
 }
 
@@ -565,42 +573,10 @@ async function tab_mat_hang(o, lai) {
     <div class="hang-nut"><button class="nut" id="them_mh">+ Thêm mặt hàng</button></div>
     <div class="the cuon" style="margin-top:.75rem;padding:.3rem .6rem"><table>
       <tr><th>Mặt hàng</th><th>Của ai</th><th>Nhập từ</th><th>Mã vạch</th><th class="so">Giá vốn</th><th class="so">Hạn dùng</th><th class="so">Mức yên tâm</th><th></th></tr>
-      ${dm.mat_hang.map((m) => `<tr><td><b>${e(m.ten)}</b>${m.can_bo_sung ? `<br><span class="nhan-mau m-cam">cần sửa thông số</span>` : ""}</td><td>${e(ten(dm.chu_hang, m.ma_chu_hang))}</td><td>${e(ten(dm.nha_cung_cap, m.ma_ncc))}</td><td>${m.ma_vach ? `<code>${e(m.ma_vach)}</code>` : "–"}</td>
+      ${dm.mat_hang.map((m) => `<tr><td><b>${e(m.ten)}</b>${m.can_bo_sung || dm.loi_luat?.[m.ma] ? `<br><span class="nhan-mau m-cam" title="${e(dm.loi_luat?.[m.ma] || "Mặt hàng tạo tự động từ file doanh số: giá, hạn dùng đang là mặc định.")}">cần sửa thông số</span>` : ""}</td><td>${e(ten(dm.chu_hang, m.ma_chu_hang))}</td><td>${e(ten(dm.nha_cung_cap, m.ma_ncc))}</td><td>${m.ma_vach ? `<code>${e(m.ma_vach)}</code>` : "–"}</td>
         <td class="so">${tien(m.gia_von)}</td><td class="so">${so(m.han_dung_ngay)} ngày</td><td class="so">${so(m.muc_phuc_vu * 100)}%</td>
         <td><button class="nut phu2 nho" data-sua="${e(m.ma)}">Sửa</button></td></tr>`).join("") || `<tr><td colspan="8" class="phu">Chưa có mặt hàng nào.</td></tr>`}</table></div>`;
-  const mo = (m) => {
-    const md = dm.mac_dinh, ul = (m && m.uoc_luong) || ["", "", ""];
-    const chon = (nhan, t, ds, gt) => `<label class="o">${nhan}<select name="${t}">${ds.map((x) => `<option value="${e(x.ma)}" ${x.ma === gt ? "selected" : ""}>${e(x.ten)}</option>`).join("")}</select></label>`;
-    const ngan = mo_ngan(`<h2 style="margin-top:0">${m ? "Sửa mặt hàng" : "Thêm mặt hàng"}</h2><form id="f_mh">
-      <h3>Thông tin cơ bản</h3><div class="bieu-mau">${o_nhap("Tên mặt hàng", "ten", m?.ten, "required")}${o_nhap("Đơn vị (gói, hộp, cái…)", "don_vi", m?.don_vi ?? "gói")}
-        ${chon("Hàng này của ai", "ma_chu_hang", dm.chu_hang, m?.ma_chu_hang)}${chon("Nhập từ nhà cung cấp", "ma_ncc", dm.nha_cung_cap, m?.ma_ncc)}
-        ${o_nhap("Giá vốn (đ)", "gia_von", m?.gia_von, 'type="number" min="1" required')}${o_nhap("Giá bán (đ)", "gia_ban", m?.gia_ban, 'type="number" min="0"')}
-        ${o_nhap("Hạn dùng (ngày)", "han_dung_ngay", m?.han_dung_ngay ?? md.han_dung_ngay, 'type="number" min="1"')}${o_nhap("Quy cách (mua theo bội số)", "quy_cach", m?.quy_cach ?? 1, 'type="number" min="1"')}
-        ${o_nhap("Mã vạch (tuỳ chọn: bấm vào ô rồi quét)", "ma_vach", m?.ma_vach, 'inputmode="numeric" autocomplete="off"')}</div>
-      <h3 style="margin-top:1rem">Chưa có số bán? Nhập ước lượng bán mỗi ngày</h3><div class="bieu-mau">
-        ${o_nhap("Ngày ít nhất", "ul0", ul[0], 'type="number" min="0" step="any"')}${o_nhap("Ngày thường", "ul1", ul[1], 'type="number" min="0" step="any"')}${o_nhap("Ngày nhiều nhất", "ul2", ul[2], 'type="number" min="0" step="any"')}</div>
-      <details><summary>Thông số nâng cao (có sẵn giá trị mặc định của ngành)</summary><div class="bieu-mau">
-        ${o_nhap("Chi phí mỗi lần đặt hàng (đ): xe, công đi lấy", "chi_phi_dat_hang", m?.chi_phi_dat_hang ?? md.chi_phi_dat_hang, 'type="number" min="1"')}
-        ${o_nhap("Tỷ lệ giữ hàng mỗi năm (0,25 = 25% giá vốn)", "ty_le_giu_hang_nam", m?.ty_le_giu_hang_nam ?? md.ty_le_giu_hang_nam, 'type="number" step="0.01" min="0.01" max="2"')}
-        ${o_nhap("Mức yên tâm không hết hàng (0,5–0,999)", "muc_phuc_vu", m?.muc_phuc_vu ?? md.muc_phuc_vu, 'type="number" step="0.001" min="0.5" max="0.999"')}
-        ${o_nhap("Hệ số hạn dùng (0,5–0,85): chỉ nhập lượng bán kịp trong phần này của hạn", "alpha", m?.alpha ?? 0.6, 'type="number" step="0.05" min="0.5" max="0.85"')}
-        ${o_nhap("Ngân sách tối đa mỗi lần đặt (đ, để trống nếu không giới hạn)", "ngan_sach", m?.ngan_sach, 'type="number" min="0"')}
-        ${o_nhap("Hàng khách đã đặt giữ", "giu_cho", m?.giu_cho ?? 0, 'type="number" min="0" step="any"')}</div></details>
-      <div class="hang-nut" style="margin-top:1rem"><button class="nut">Lưu</button>${m ? `<button type="button" class="nut nguy" id="xoa_mh">Xoá mặt hàng</button>` : ""}</div></form>`);
-    ngan.querySelector("#f_mh").onsubmit = async (ev) => {
-      ev.preventDefault();
-      const d = doc_bieu_mau(ev.target);
-      d.uoc_luong = d.ul0 || d.ul1 || d.ul2 ? [d.ul0, d.ul1, d.ul2] : null;
-      ["ul0", "ul1", "ul2"].forEach((k) => delete d[k]);
-      const r = await thu(() => goi(m ? `/mat-hang/${m.ma}` : "/mat-hang", { method: m ? "PUT" : "POST", body: d }), "Đã lưu mặt hàng");
-      if (r) { dong_ngan(); lai(); }
-    };
-    const xoa = ngan.querySelector("#xoa_mh");
-    if (xoa) xoa.onclick = async () => {
-      if (!window.confirm(`Xoá "${m.ten}" cùng toàn bộ số bán và tồn kho của nó? Không khôi phục được.`)) return;
-      if (await thu(() => goi(`/mat-hang/${m.ma}`, { method: "DELETE" }), "Đã xoá") !== undefined) { dong_ngan(); lai(); }
-    };
-  };
+  const mo = (m) => mo_form_mat_hang(dm, m, lai);
   o.querySelector("#them_mh").onclick = () => (dm.chu_hang.length && dm.nha_cung_cap.length ? mo(null) : bao("Hãy thêm ít nhất một chủ hàng và một nhà cung cấp trước.", true));
   o.querySelectorAll("[data-sua]").forEach((b) => (b.onclick = () => mo(dm.mat_hang.find((m) => m.ma === b.dataset.sua))));
 }
@@ -612,7 +588,7 @@ function danh_muc_don(o, lai, { ds, duong, ten_goi, cot, o_nhap_them }) {
     ${ds.map((x) => `<tr><td><b>${e(x.ten)}</b></td>${cot.map((c) => `<td>${c[1](x)}</td>`).join("")}<td><button class="nut phu2 nho" data-sua="${e(x.ma)}">Sửa</button></td></tr>`).join("") || `<tr><td colspan="9" class="phu">Chưa có ${ten_goi} nào.</td></tr>`}</table></div>`;
   const mo = (x) => {
     const ngan = mo_ngan(`<h2 style="margin-top:0">${x ? "Sửa" : "Thêm"} ${ten_goi}</h2><form><div class="bieu-mau">${o_nhap("Tên", "ten", x?.ten, "required")}${o_nhap_them(x)}</div>
-      <div class="hang-nut" style="margin-top:1rem"><button class="nut">Lưu</button>${x ? `<button type="button" class="nut nguy" id="xoa">Xoá</button>` : ""}</div></form>`);
+      <div class="hang-nut" style="margin-top:1rem"><button class="nut">Lưu</button>${x && !x.la_chu_kho ? `<button type="button" class="nut nguy" id="xoa">Xoá</button>` : ""}</div></form>`);
     ngan.querySelector("form").onsubmit = async (ev) => {
       ev.preventDefault();
       if (await thu(() => goi(x ? `/${duong}/${x.ma}` : `/${duong}`, { method: x ? "PUT" : "POST", body: doc_bieu_mau(ev.target) }), "Đã lưu")) { dong_ngan(); lai(); }

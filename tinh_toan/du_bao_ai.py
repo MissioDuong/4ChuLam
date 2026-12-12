@@ -9,7 +9,7 @@ Ba cách dự báo được so sánh NGOÀI MẪU (học 70 % đầu, kiểm tra
 App dùng cách có WAPE thấp nhất và nói rõ đã dùng cách nào; AI không tốt hơn thì quay về cách đơn giản hơn.
 
 Phương sai sai số: Var = a·d̂ + b·d̂², hệ số a, b ước lượng từ sai số ngoài mẫu, sàn bằng phương sai Poisson.
-Dưới loi.NGAY_DAY_DU ngày đo: dự báo khởi động (ước lượng của người bán trộn số đo). Dưới 240 ngày: chưa đủ để
+Dưới loi.NGAY_DAY_DU ngày đo: dự báo khởi động (ước lượng của người bán trộn số đo). Dưới 240 ngày CÓ SỐ: chưa đủ để
 tách ngoài mẫu nên không so sánh được, dùng mô hình mùa vụ (hoặc trung bình với ngành khác).
 """
 import numpy as np
@@ -66,7 +66,10 @@ def du_bao(y, so_ngay, su_kien=None, uoc_luong=None, co_mua_vu=True, dung_ai=Tru
         r["meta"].update(mo_hinh="khoi_dong", wape={}, ghi_chu="Chưa đủ 60 ngày số bán: dùng ước lượng ban đầu trộn với số đã đo.")
         return {k: r[k] for k in ("ngay", "d_hat", "var", "meta")}
 
-    meta = {"so_ngay_du_lieu": n, "so_ngay_do": so_ngay_do, "khoi_dong": False, "ngoai_mau": n >= NGAY_SO_SANH, "wape": {}}
+    # Đủ để so sánh ngoài mẫu hay chưa tính theo số ngày CÓ SỐ, không theo độ dài lịch: sổ thưa, hoặc một dòng ghi nhầm năm
+    # kéo ngày đầu lùi cả chục năm, làm lịch dài ra mà dữ liệu không nhiều thêm.
+    ngoai_mau = so_ngay_do >= NGAY_SO_SANH
+    meta = {"so_ngay_du_lieu": n, "so_ngay_do": so_ngay_do, "khoi_dong": False, "ngoai_mau": ngoai_mau, "wape": {}}
     tb = lambda x: loi._tb(x[-56:]) if np.isfinite(x[-56:]).any() else loi._tb(x)      # noqa: E731
     ung_vien = {"trung_binh": lambda yy: (lambda ng: np.full(len(ng), max(tb(yy.values.astype(float)), 0.05)))}
     if co_mua_vu:
@@ -74,8 +77,8 @@ def du_bao(y, so_ngay, su_kien=None, uoc_luong=None, co_mua_vu=True, dung_ai=Tru
     if dung_ai:
         ung_vien["ai"] = lambda yy: _hoc_ai(yy, su_kien)
 
-    if n >= NGAY_SO_SANH:
-        cut = int(n * 0.7)
+    if ngoai_mau:
+        cut = int(np.flatnonzero(np.isfinite(v))[int(so_ngay_do * 0.7)])     # 70 % số ngày có số để học, 30 % cuối để kiểm tra
         thuc, du_doan = v[cut:], {}
         for ten, hoc in ung_vien.items():
             try:
@@ -95,7 +98,7 @@ def du_bao(y, so_ngay, su_kien=None, uoc_luong=None, co_mua_vu=True, dung_ai=Tru
     else:
         chon = "mua_vu" if co_mua_vu else "trung_binh"
         coef = _he_so_phuong_sai(v, ung_vien[chon](y)(y.index))
-        meta["ghi_chu"] = (f"Mới có {n} ngày dữ liệu (dưới {NGAY_SO_SANH}): chưa đủ để kiểm tra AI ngoài mẫu, "
+        meta["ghi_chu"] = (f"Mới có {so_ngay_do} ngày có số bán (dưới {NGAY_SO_SANH}): chưa đủ để kiểm tra AI ngoài mẫu, "
                            f"dùng cách '{TEN_MO_HINH[chon]}'.")
     d_hat = np.asarray(ung_vien[chon](y)(ngay), float)
     var = np.maximum(coef[0] * d_hat + coef[1] * d_hat ** 2, d_hat)          # sàn Poisson

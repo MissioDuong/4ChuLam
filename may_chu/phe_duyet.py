@@ -9,6 +9,8 @@ PHÊ DUYỆT TÀI KHOẢN BÊN MUA (người quản lý kho dịch vụ) và TH�
 Kho cũ (trước khi có phê duyệt) không có trường này: coi là đã duyệt. Chủ hàng theo trạng thái của kho mình.
 Admin thấy họ tên, email / SĐT đăng nhập, liên hệ, địa chỉ, lần đăng nhập cuối; KHÔNG bao giờ thấy mật khẩu (kể cả dạng băm).
 """
+from datetime import datetime
+
 import pandas as pd
 
 from tinh_toan import nganh
@@ -31,7 +33,8 @@ def cau_chan(khach):
     t = trang_thai(khach)
     if t == "da_duyet":
         return None
-    ly_do = (khach.get("ly_do_duyet") or "").strip()
+    ly_do = (khach.get("ly_do_duyet") or "").strip().rstrip(".") + "."            # lý do admin gõ thường không có dấu chấm cuối
+    ly_do = "" if ly_do == "." else ly_do
     return {"cho_duyet": "Tài khoản đang chờ nhóm vận hành duyệt (thường trong 1 ngày làm việc).",
             "tu_choi": "Đăng ký chưa được duyệt" + (f": {ly_do}" if ly_do else ".") + " Hãy liên hệ nhóm vận hành nếu cần.",
             "khoa": "Tài khoản kho đang bị tạm khoá" + (f": {ly_do}" if ly_do else ".") + " Hãy liên hệ nhóm vận hành."}[t]
@@ -40,7 +43,7 @@ def cau_chan(khach):
 def _tk_ra(t, ten_ch):
     return {"ma": t["ma"], "ten": t["ten"], "vai_tro": t["vai_tro"], "dinh_danh": t.get("dinh_danh"), "demo": bool(t.get("demo")),
             "lan_dang_nhap_cuoi": t.get("lan_dang_nhap_cuoi"), "ten_chu_hang": ten_ch.get(t.get("ma_chu_hang"), ""),
-            "dang_bi_khoa_mat_khau": bool(t.get("khoa_den"))}
+            "dang_bi_khoa_mat_khau": bool(t.get("khoa_den")) and datetime.fromisoformat(t["khoa_den"]) > dv.bay_gio()}   # hết giờ khoá là hết
 
 
 def ds_tai_khoan(kho, hn):

@@ -2,7 +2,7 @@
 """Tài khoản V1.2: mật khẩu băm, khoá khi sai nhiều lần, hai cổng đăng nhập, đăng ký, mã mời chủ hàng, phiên hết hạn.
 Dùng kho dữ liệu trong bộ nhớ; không đụng MongoDB."""
 import os
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -79,7 +79,7 @@ def test_sai_mat_khau_cau_chung_va_khoa_sau_5_lan(c):
         dn(c, "lan@smartstock.demo", "sai-mat-khau")
     r = dn(c, "lan@smartstock.demo", "demo1234")
     assert r.status_code == 400 and "sai quá nhiều lần" in r.json()["loi"]           # đúng mật khẩu vẫn bị khoá
-    ung_dung._kho.sua("tai_khoan", {"ma": "ck-lan"}, {"khoa_den": (datetime.now() - timedelta(seconds=1)).isoformat()})
+    ung_dung._kho.sua("tai_khoan", {"ma": "ck-lan"}, {"khoa_den": (dv.bay_gio() - timedelta(seconds=1)).isoformat()})
     assert dn(c, "lan@smartstock.demo", "demo1234").status_code == 200
 
 
@@ -108,7 +108,7 @@ def test_phien_het_han_va_dang_xuat(c):
     h = tieu_de(dn(c, "lan@smartstock.demo", "demo1234"))
     assert c.get("/api/toi", headers=h).status_code == 200
     token = h["Authorization"].split()[1]
-    ung_dung._kho.sua("phien", {"token": token}, {"het_han": (datetime.now() - timedelta(minutes=1)).isoformat()})
+    ung_dung._kho.sua("phien", {"token": token}, {"het_han": (dv.bay_gio() - timedelta(minutes=1)).isoformat()})
     assert c.get("/api/toi", headers=h).status_code == 401
     h = tieu_de(dn(c, "lan@smartstock.demo", "demo1234"))
     c.post("/api/dang-xuat", headers=h)
@@ -189,11 +189,22 @@ def test_ma_moi_het_han_thu_hoi_va_goi_co_ban(c):
 
 
 def test_doi_mat_khau(c):
-    h = tieu_de(dn(c, "lan@smartstock.demo", "demo1234"))
+    d = {"ten": "Anh Ba", "ten_kho": "Sạp anh Ba", "nganh": "banh_keo", "dinh_danh": "ba@vi-du.vn", "mat_khau": "matkhau123"}
+    h = tieu_de(c.post("/api/dang-ky", json=d))
     assert c.post("/api/doi-mat-khau", headers=h, json={"mat_khau_cu": "sai", "mat_khau_moi": "moi12345"}).status_code == 400
-    assert c.post("/api/doi-mat-khau", headers=h, json={"mat_khau_cu": "demo1234", "mat_khau_moi": "moi12345"}).status_code == 200
-    assert dn(c, "lan@smartstock.demo", "demo1234").status_code == 400
-    assert dn(c, "lan@smartstock.demo", "moi12345").status_code == 200
+    assert c.post("/api/doi-mat-khau", headers=h, json={"mat_khau_cu": "matkhau123", "mat_khau_moi": "moi12345"}).status_code == 200
+    assert dn(c, "ba@vi-du.vn", "matkhau123").status_code == 400
+    assert dn(c, "ba@vi-du.vn", "moi12345").status_code == 200
+
+
+def test_tai_khoan_mau_khong_doi_duoc_mat_khau(c):
+    """Mật khẩu mẫu in sẵn ở trang đăng nhập: một người đổi là mọi người dùng thử (và admin mẫu) mất lối vào."""
+    for dd, mk, admin in (("lan@smartstock.demo", "demo1234", False), ("hung@smartstock.demo", "demo1234", False),
+                          ("admin@smartstock.demo", "admin1234", True)):
+        h = tieu_de(dn(c, dd, mk, admin))
+        r = c.post("/api/doi-mat-khau", headers=h, json={"mat_khau_cu": mk, "mat_khau_moi": "moi12345"})
+        assert r.status_code == 400 and "tài khoản mẫu" in r.json()["loi"]
+        assert dn(c, dd, mk, admin).status_code == 200 and dn(c, dd, "moi12345", admin).status_code == 400
 
 
 def test_nang_cap_du_lieu_v11_them_mat_khau_demo():
@@ -204,3 +215,30 @@ def test_nang_cap_du_lieu_v11_them_mat_khau_demo():
     tk = k.tim_mot("tai_khoan", ma="ck-lan")
     assert tk["dinh_danh"] == "lan@smartstock.demo" and xac_thuc.kiem_mat_khau("demo1234", tk["mat_khau_bam"])
     assert len(k.tim("khach")) == 1                                                  # không nạp đè dữ liệu cũ
+
+
+def test_admin_chi_thay_dang_bi_khoa_khi_con_trong_gio_khoa(c):
+    from may_chu import phe_duyet
+
+    k = ung_dung._kho
+    k.sua("tai_khoan", {"ma": "ck-lan"}, {"khoa_den": (dv.bay_gio() + timedelta(minutes=5)).isoformat()})
+    assert phe_duyet._tk_ra(k.tim_mot("tai_khoan", ma="ck-lan"), {})["dang_bi_khoa_mat_khau"] is True
+    k.sua("tai_khoan", {"ma": "ck-lan"}, {"khoa_den": (dv.bay_gio() - timedelta(minutes=5)).isoformat()})   # hết giờ khoá, chưa đăng nhập lại
+    assert phe_duyet._tk_ra(k.tim_mot("tai_khoan", ma="ck-lan"), {})["dang_bi_khoa_mat_khau"] is False
+
+
+def test_doi_mat_khau_phai_khac_mat_khau_cu_va_cau_tu_choi_co_dau_cham():
+    from may_chu import phe_duyet
+    from may_chu.kho_du_lieu import KhoTep
+
+    kho = KhoTep()
+    tk = {"ma": "tk-1", "mat_khau_bam": xac_thuc.bam_mat_khau("mat-khau-cu-1")}
+    kho.them("tai_khoan", dict(tk))
+    with pytest.raises(dv.LoiNhap, match="phải khác"):
+        xac_thuc.doi_mat_khau(kho, tk, "mat-khau-cu-1", "mat-khau-cu-1")
+    xac_thuc.doi_mat_khau(kho, tk, "mat-khau-cu-1", "mat-khau-moi-2")
+    assert xac_thuc.kiem_mat_khau("mat-khau-moi-2", kho.tim_mot("tai_khoan", ma="tk-1")["mat_khau_bam"])
+
+    cau = phe_duyet.cau_chan({"trang_thai_duyet": "tu_choi", "ly_do_duyet": "Thông tin chưa rõ"})
+    assert cau == "Đăng ký chưa được duyệt: Thông tin chưa rõ. Hãy liên hệ nhóm vận hành nếu cần."
+    assert phe_duyet.cau_chan({"trang_thai_duyet": "khoa", "ly_do_duyet": ""}) == "Tài khoản kho đang bị tạm khoá. Hãy liên hệ nhóm vận hành."

@@ -21,7 +21,7 @@ có số bán thì dùng ước lượng "ít nhất / thường / nhiều nhấ
 flowchart TD
   Y["chuoi_ban: sổ bán tới hết hôm qua<br/>NaN = chưa ghi hoặc hết hàng"] --> Q{"số ngày đo được<br/>< NGAY_DAY_DU (60)?"}
   Q -- có --> KD["loi.du_bao_khoi_dong<br/>mo_hinh = khoi_dong"]
-  Q -- không --> N{"số ngày dữ liệu<br/>≥ NGAY_SO_SANH (240)?"}
+  Q -- không --> N{"số ngày CÓ SỐ<br/>≥ NGAY_SO_SANH (240)?"}
   N -- có --> W["học 70 % đầu, đo WAPE trên 30 % cuối<br/>cho trung_binh, mua_vu (chỉ bánh kẹo), ai"]
   W --> C["chọn WAPE thấp nhất<br/>hệ số phương sai từ sai số ngoài mẫu"]
   N -- không --> M["mua_vu (bánh kẹo) hoặc trung_binh<br/>hệ số phương sai trên chính dữ liệu đã học"]
@@ -42,7 +42,8 @@ trả `None` và mặt hàng thành màu xám "Chưa có số bán nên chưa t�
   (`dac_trung`: thứ, tháng, ngày trong năm, số ngày tới từng sự kiện của gói ngành, kẹp trong −90…+45). Vì cây không ngoại suy mức bán
   đang đổi, kết quả nhân tỷ lệ thực / dự báo của 56 ngày đo gần nhất (kẹp 0,5–2). Máy không có scikit-learn thì cách này bị bỏ qua.
 
-**Chọn cách** (khi có ≥ 240 ngày): cắt tại 70 %, mỗi cách học phần đầu và dự đoán phần cuối,
+**Chọn cách** (khi có ≥ 240 ngày CÓ SỐ; ngày chưa ghi và ngày hết hàng không tính, nên sổ thưa hay một dòng ghi nhầm năm không
+làm lịch "đủ dài" giả): cắt tại ngày có số thứ 70 %, mỗi cách học phần đầu và dự đoán phần cuối,
 WAPE = Σ|thực − dự báo| / Σ thực (`loi._wape`, bỏ NaN). Chọn WAPE nhỏ nhất; không cách nào hợp lệ thì `trung_binh`. `meta["ghi_chu"]` ghi
 câu giải thích ("AI có sai số thấp nhất…", "AI không tốt hơn cách '…'…"). Dưới 240 ngày: không so sánh, `wape` rỗng.
 

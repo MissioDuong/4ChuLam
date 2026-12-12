@@ -4,11 +4,14 @@ KIỂM TRA CUỐI NGÀY (admin): rà soát dữ liệu tìm điểm bất thư�
 
 Luật bằng code tìm ra từng điểm (có số liệu kèm theo); AI chỉ viết đoạn tóm tắt từ danh sách đó, không tự tìm hay tự tính.
 Không có AI thì dùng tóm tắt mẫu. Mỗi ngày lưu một bản (bảng "kiem_tra"); chạy lại trong ngày thì thay bản cũ.
-Sau khi chạy: báo admin (kèm báo cáo doanh số ngày) và báo từng kho có điểm cần xem.
+Sau khi chạy: báo admin (kèm báo cáo doanh số ngày) và báo từng kho có điểm cần xem; mỗi điểm ghi lại đã tự báo kho / chủ sạp chưa.
+Admin bấm "Nhắc lại" (`nhac`) để gửi riêng đúng một điểm cho kho (và chủ sạp liên quan), mỗi điểm một lần mỗi ngày.
 
 Mức: nghiem_trong (số liệu mâu thuẫn, cần sửa) · canh_bao (dễ gây mất tiền / mất hàng) · luu_y (nên xem).
 Báo cáo doanh số ngày chỉ có SỐ LƯỢNG xuất / bán, không có tiền hàng của khách.
 """
+import hashlib
+
 import numpy as np
 import pandas as pd
 
@@ -25,9 +28,22 @@ GIO_DEM = (22, 5)                       # thao tác từ 22h tới trước 5h s
 NGAY_NGUNG_GHI, NGAY_HANG_DUNG, NGAY_LUI = 3, 14, 7
 
 
+# Điểm là việc của admin (thanh toán, duyệt, gói, lỗi hệ thống): không báo kho, không có nút Nhắc lại
+CHI_ADMIN = {"thanh_toan_cho_lau", "lech_tien_goi", "cho_duyet_lau", "trung_lien_he", "gan_het_luot_ai", "vuot_chu_hang", "ghi_khi_het_han",
+             "sai_mat_khau"}
+# Điểm dính tới hàng / việc của một chủ sạp: báo luôn chủ sạp đó (không gửi nếu là hàng của chính chủ kho)
+BAO_CHU_SAP = {"lo_qua_han", "ban_vuot_ton", "hao_hut", "dot_bien", "hang_dung", "de_xuat_qua_han"}
+# Bấm thông báo nhắc thì kho mở đúng màn hình cần sửa
+LIEN_KET_KHO = {"lo_qua_han": "#/nhap", "gia_ban_duoi_von": "#/nhap", "ban_vuot_ton": "#/nhap", "hao_hut": "#/lich-su", "ghi_lui_ngay": "#/lich-su",
+                "ngoai_gio": "#/lich-su", "dot_bien": "#/nhap", "hang_dung": "#/kho", "ngung_ghi": "#/nhap", "don_tre": "#/don",
+                "de_xuat_qua_han": "#/don", "yeu_cau_cho_lau": "#/kho"}
+
+
 def _p(muc, loai, mo_ta, goi_y, ma_kho=None, ten_kho="Hệ thống", doi_tuong="", ma_chu_hang=None):
-    return {"muc": muc, "ten_muc": MUC[muc], "loai": loai, "ma_kho": ma_kho, "ten_kho": ten_kho, "doi_tuong": doi_tuong,
-            "mo_ta": mo_ta, "goi_y": goi_y, "ma_chu_hang": ma_chu_hang}
+    # ma: cố định cho cùng một điểm trong ngày (chạy lại kiểm tra vẫn ra mã cũ, nên giữ được "đã nhắc lúc …")
+    ma = hashlib.sha1(f"{loai}|{ma_kho}|{mo_ta}".encode("utf-8")).hexdigest()[:12]
+    return {"ma": ma, "muc": muc, "ten_muc": MUC[muc], "loai": loai, "ma_kho": ma_kho, "ten_kho": ten_kho, "doi_tuong": doi_tuong,
+            "mo_ta": mo_ta, "goi_y": goi_y, "ma_chu_hang": ma_chu_hang, "chi_admin": loai in CHI_ADMIN or not ma_kho}
 
 
 def _kho(kho, k, hn):
@@ -56,7 +72,9 @@ def _kho(kho, k, hn):
             ra.append(P("nghiem_trong", "ban_vuot_ton", f"{x['ten_nguoi']} ghi xuất / bán {dv._so_gon(ct['tang'])} {x['ten_mat_hang']} lúc {x['luc'][11:16]} "
                         f"ngày {dv.ngay_vn(x['ngay'])} nhưng sổ chỉ còn {dv._so_gon(ct['ton_truoc'])}.",
                         "Sổ tồn đang thiếu (hàng nhập chưa ghi) hoặc ghi nhầm số bán. Kiểm kho mặt hàng này.", x["ten_mat_hang"], x.get("ma_chu_hang")))
-        if x["hanh_dong"] == "sua_lo" and ct.get("cu", 0) - ct.get("moi", 0) >= max(5, 0.2 * ct.get("cu", 0)):
+        # Giảm lô ĐÃ QUÁ HẠN là làm đúng lời khuyên "sửa số lượng lô về 0" của chính app: không phải hao hụt
+        loai_qua_han = bool(ct.get("han_su_dung")) and ct["han_su_dung"] <= x["ngay"]
+        if x["hanh_dong"] == "sua_lo" and not loai_qua_han and ct.get("cu", 0) - ct.get("moi", 0) >= max(5, 0.2 * ct.get("cu", 0)):
             ra.append(P("canh_bao", "hao_hut", f"{x['ten_nguoi']} giảm lô {x['ten_mat_hang']} từ {dv._so_gon(ct['cu'])} xuống {dv._so_gon(ct['moi'])} "
                         f"lúc {x['luc'][11:16]} ngày {dv.ngay_vn(x['ngay'])}.", "Hụt nhiều khi kiểm kho: hỏi lại người kiểm, đối chiếu phiếu xuất.",
                         x["ten_mat_hang"], x.get("ma_chu_hang")))
@@ -78,7 +96,7 @@ def _kho(kho, k, hn):
         cuoi = ngay[-1]
         truoc = [float(chuoi[n]) for n in ngay[-29:-1]]
         x = float(chuoi[cuoi])
-        if len(truoc) >= 14:
+        if len(truoc) >= 14 and cuoi >= hom_qua:                         # chỉ số vừa ghi; kho ngừng ghi thì không nhắc lại số cũ mỗi ngày
             tb_, sd = float(np.mean(truoc)), float(np.std(truoc))
             if x > 5 and x > max(3 * float(np.median(truoc)), tb_ + 4 * sd):
                 ra.append(P("canh_bao", "dot_bien", f"{m['ten']}: ngày {dv.ngay_vn(cuoi)} ghi {dv._so_gon(x)} {m['don_vi']}, gấp {x / max(tb_, 1e-9):.1f} lần "
@@ -214,9 +232,39 @@ def chay(kho, hn, viet_lai=None, nguoi="Hệ thống"):
                        {"phat_hien": phat_hien[:30], "bao_cao_doanh_so": bao_cao}, mau)
     dem = {m: sum(p["muc"] == m for p in phat_hien) for m in MUC}
     ngay = dv.chuoi_ngay(hn)
+    cu = kho.tim_mot("kiem_tra", ngay=ngay) or {}
+    lan_truoc = {p["ma"]: p for p in cu.get("phat_hien", []) if p.get("ma")}
+    for p in phat_hien:                                             # chạy lại trong ngày: giữ "đã nhắc lúc …" và "đã báo" của lần trước
+        c = lan_truoc.get(p["ma"]) or {}
+        if c.get("nhac"):
+            p.update(nhac=c["nhac"], nhac_chu_sap=c.get("nhac_chu_sap", False))
+        if c.get("bao_tu_dong"):
+            p["bao_tu_dong"] = c["bao_tu_dong"]
+        if c.get("bao_chu_sap"):
+            p["bao_chu_sap"] = True
     kho.xoa("kiem_tra", ngay=ngay)
     ban = {"ngay": ngay, "luc": nhat_ky.luc(hn), "nguoi_chay": nguoi, "phat_hien": phat_hien, "bao_cao": bao_cao, "dem": dem,
            "tom_tat": tom["van_ban"], "nguon": tom["nguon"]}
+    theo_kho = {}
+    for p in phat_hien:
+        if not p["chi_admin"]:
+            theo_kho.setdefault(p["ma_kho"], []).append(p)
+    for mk, ds in theo_kho.items():
+        moi = [p for p in ds if not p.get("bao_tu_dong")]              # điểm đã báo ở lần chạy trước trong ngày thì không báo lại
+        if moi:
+            tb.gui(kho, "kho", f"Kiểm tra cuối ngày: {len(moi)} điểm cần xem trong kho", "\n".join(f"- {p['mo_ta']} {p['goi_y']}" for p in moi[:8]),
+                   "kiem_tra", hn, ma_kho=mk, lien_ket="#/lich-su")
+        for p in moi[:8]:
+            p["bao_tu_dong"] = ban["luc"]                               # đã nằm trong thông báo gộp gửi kho
+        theo_ch = {}
+        for p in ds:                                                   # chủ sạp chỉ được báo điểm dính tới hàng của mình
+            if p.get("ma_chu_hang") and p["loai"] in BAO_CHU_SAP - {"de_xuat_qua_han"} and not p.get("bao_chu_sap"):
+                theo_ch.setdefault(p["ma_chu_hang"], []).append(p)
+        for ch, ds_ch in theo_ch.items():
+            if tb.gui_chu_hang(kho, mk, ch, f"Kiểm tra cuối ngày: {len(ds_ch)} điểm về hàng của bạn", "\n".join(f"- {p['mo_ta']}" for p in ds_ch[:6]),
+                               "kiem_tra", hn, "Hệ thống", nguon="he_thong"):
+                for p in ds_ch[:6]:
+                    p["bao_chu_sap"] = True
     kho.them("kiem_tra", ban)
     tb.gui(kho, "quan_tri", f"Kiểm tra cuối ngày {dv.ngay_vn(hn)}: {dem['nghiem_trong']} nghiêm trọng, {dem['canh_bao']} cảnh báo",
            tom["van_ban"], "kiem_tra", hn, lien_ket="#/kiem-tra")
@@ -226,22 +274,32 @@ def chay(kho, hn, viet_lai=None, nguoi="Hệ thống"):
                f"{b['ten_kho']}: {dv._so_gon(b['hom_qua'])} đơn vị" + (f" ({'+' if b['so_voi_tb'] >= 0 else ''}{b['so_voi_tb'] * 100:.0f}% so với TB 28 ngày)"
                                                                       if b["so_voi_tb"] is not None else "") for b in bao_cao),
            "bao_cao", hn, lien_ket="#/kiem-tra")
-    theo_kho = {}
-    for p in phat_hien:
-        if p["ma_kho"] and p["loai"] not in ("thanh_toan_cho_lau", "lech_tien_goi", "cho_duyet_lau", "trung_lien_he", "gan_het_luot_ai",
-                                              "vuot_chu_hang", "ghi_khi_het_han"):
-            theo_kho.setdefault(p["ma_kho"], []).append(p)
-    for mk, ds in theo_kho.items():
-        tb.gui(kho, "kho", f"Kiểm tra cuối ngày: {len(ds)} điểm cần xem trong kho", "\n".join(f"- {p['mo_ta']} {p['goi_y']}" for p in ds[:8]),
-               "kiem_tra", hn, ma_kho=mk, lien_ket="#/lich-su")
-        theo_ch = {}
-        for p in ds:                                                   # chủ sạp chỉ được báo điểm dính tới hàng của mình
-            if p.get("ma_chu_hang") and p["loai"] in ("lo_qua_han", "ban_vuot_ton", "hao_hut", "dot_bien", "hang_dung"):
-                theo_ch.setdefault(p["ma_chu_hang"], []).append(p)
-        for ch, ds_ch in theo_ch.items():
-            tb.gui_chu_hang(kho, mk, ch, f"Kiểm tra cuối ngày: {len(ds_ch)} điểm về hàng của bạn", "\n".join(f"- {p['mo_ta']}" for p in ds_ch[:6]),
-                            "kiem_tra", hn, "Hệ thống", nguon="he_thong")
     return ban
+
+
+def nhac(kho, tk, ngay, ma_diem, hn):
+    """Admin nhắc lại ĐÚNG MỘT điểm cho kho (thông báo riêng, màu admin, mở đúng màn hình cần sửa); điểm dính tới hàng / việc của một
+    chủ sạp thì báo luôn chủ sạp đó. Mỗi điểm một lần mỗi ngày. Nội dung chỉ là câu "chuyện gì" + "nên làm" đã có (không có giá, tiền)."""
+    ban = kho.tim_mot("kiem_tra", ngay=str(ngay or ""))
+    p = next((x for x in (ban or {}).get("phat_hien", []) if x.get("ma") == ma_diem), None)
+    if not p:
+        raise dv.LoiNhap("Không tìm thấy điểm này (có thể kiểm tra vừa chạy lại). Tải lại trang rồi thử lại.")
+    if p.get("chi_admin"):
+        raise dv.LoiNhap("Điểm này là việc của admin (thanh toán, duyệt, gói), không gửi cho kho.")
+    hom_nay = dv.chuoi_ngay(hn)
+    if (p.get("nhac") or "")[:10] == hom_nay:
+        raise dv.LoiNhap(f"Đã nhắc kho lúc {p['nhac'][11:16]} hôm nay. Mỗi điểm chỉ nhắc lại một lần mỗi ngày.")
+    luc = nhat_ky.luc(hn)
+    tb.gui(kho, "kho", f"Admin nhắc: {p['mo_ta'][:110]}", f"{p['mo_ta']}\nNên làm: {p['goi_y']}", "kiem_tra", hn, ma_kho=p["ma_kho"],
+           lien_ket=LIEN_KET_KHO.get(p["loai"], "#/kho"), nguoi_gui=tk["ten"], nguon="quan_tri")
+    gui_sap = bool(p.get("ma_chu_hang") and p["loai"] in BAO_CHU_SAP and tb.gui_chu_hang(
+        kho, p["ma_kho"], p["ma_chu_hang"], f"Admin nhắc: {p['mo_ta'][:110]}",
+        p["mo_ta"] + ("\nHãy trả lời đề xuất nhập hàng ở màn hình Hàng của tôi." if p["loai"] == "de_xuat_qua_han" else ""),
+        "kiem_tra", hn, tk["ten"], nguon="quan_tri", lien_ket="#/hang-cua-toi"))
+    p.update(nhac=luc, nhac_chu_sap=gui_sap)
+    kho.sua("kiem_tra", {"ngay": ban["ngay"]}, {"phat_hien": ban["phat_hien"]})
+    nhat_ky.ghi(kho, p["ma_kho"], nhat_ky.nguoi(tk), "nhac_kho", f"Nhắc {p['ten_kho']}: {p['mo_ta']}" + (" (kèm chủ sạp)" if gui_sap else ""), hn)
+    return {"luc": luc, "nhac_chu_sap": gui_sap}
 
 
 def xem(kho):

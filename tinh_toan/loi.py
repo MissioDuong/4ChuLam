@@ -437,24 +437,8 @@ def chinh_sach_eoq_tinh(y, tp):
 
 
 # ----------------------------------------------------------------------------
-# 4. TRẠNG THÁI VÀ MÔ PHỎNG THEO NGÀY
+# 4. MÔ PHỎNG THEO NGÀY
 # ----------------------------------------------------------------------------
-def trang_thai(vi_tri, ton_kho, rop, ss):
-    """Trả về (mã, mức, nhãn, giải thích) theo các quy tắc của sơ đồ."""
-    if ton_kho <= 0:
-        return "HET_HANG", "error", "🔴 Hết hàng", "Tồn kho thực tế bằng 0: đang mất doanh thu."
-    if ton_kho < ss:
-        if vi_tri > rop:
-            return "DUOI_AN_TOAN_HANG_VE", "warning", "🟡 Dưới mức an toàn, hàng đang về", \
-                "Tồn kho thực tế thấp hơn mức an toàn nhưng lượng hàng đang về đủ bù. Theo dõi sát."
-        return "DUOI_AN_TOAN", "error", "🔴 Dưới mức an toàn, đặt ngay", \
-            "Tồn kho thực tế đã thấp hơn mức an toàn và mức tồn kho tổng chạm điểm đặt hàng: cần đặt ngay."
-    if vi_tri <= rop:
-        return "DAT_HANG", "warning", "🟠 Đến điểm đặt hàng", \
-            "Mức tồn kho tổng (tồn kho + hàng đang về) đã chạm điểm đặt hàng lại: nên đặt hôm nay."
-    return "AN_TOAN", "success", "🟢 An toàn", "Mức tồn kho tổng còn cao hơn điểm đặt hàng lại, chưa cần đặt."
-
-
 def mo_phong(d_hat, rop, ss, q, L, ton_kho0, hang_ve0, han_dung, ngay0, so_ngay=None,
              ngau_nhien=False, seed=0, cho_phep_dat=True, han_con_lai0=None, nhu_cau=None, lead_times=None):
     """Mô phỏng chuỗi ĐẶT HÀNG -> GIAO HÀNG -> BÁN từng ngày theo đúng các quy tắc của sơ đồ.

@@ -196,7 +196,7 @@ html[data-gd="am"] input, html[data-gd="am"] select, html[data-gd="am"] textarea
 input:focus, select:focus, textarea:focus { border-color: var(--chinh); outline: 2px solid var(--chinh-nhat); outline-offset: 0; }
 input[type=checkbox] { width: 1.2rem; min-height: 1.2rem; height: 1.2rem; accent-color: var(--chinh); }
 input[type=range] { accent-color: var(--chinh); border: 0; padding: 0; background: none; }
-input.ngan { max-width: 7rem; }
+input.ngan { max-width: 7rem; min-width: 4.2rem; }   /* trên điện thoại bảng cuộn ngang chứ ô số không bị bóp còn một chữ */
 .bieu-mau { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 .the-tab { display: flex; gap: .3rem; flex-wrap: wrap; margin: .5rem 0 1rem; padding: .25rem; background: var(--the); border: 1px solid var(--vien); border-radius: var(--bo); width: fit-content; max-width: 100%; }
 .the-tab button { border: 0; background: transparent; border-radius: var(--bo-nho); padding: 0 .85rem; min-height: 36px; color: var(--phu); font-weight: 500; }
@@ -367,6 +367,7 @@ table.tt-tk td:first-child { color: var(--phu); width: 11rem; }
 .nhan-mau.nk-hang { color: var(--chinh-dam); background: var(--chinh-nhat); }
 .nhan-mau.nk-don { color: var(--cam); background: var(--cam-nen); }
 .nhan-mau.nk-goi { color: var(--xanh); background: var(--xanh-nen); }
+.nhan-mau.nk-kiem_tra { color: var(--do); background: var(--do-nen); }
 .nhan-mau.nk-danh_muc, .nhan-mau.nk-tai_khoan, .nhan-mau.nk-khac { color: var(--xam); background: var(--xam-nen); }
 .tb-dong small { display: block; }
 
@@ -406,6 +407,25 @@ tr.gach td:first-child, tr.gach td:last-child { text-decoration: line-through; c
   margin-bottom: .5rem; font-size: .88rem; box-shadow: var(--bong-1); min-height: 2.6rem; }
 .bs-cuon { max-height: 70vh; overflow: auto; border: 1px solid var(--vien); border-radius: var(--bo-nho); }
 table.bang-sua { width: max-content; min-width: 100%; }
+/* Form mặt hàng (form_mat_hang.js): chú thích từng ô, nút "?" giải thích, lỗi đúng ô (đỏ), ô cần xem lại theo cảnh báo (cam) */
+.o-luat { display: grid; gap: .25rem; align-content: start; min-width: 0; }
+.o-luat .nhan-o { display: flex; align-items: center; gap: .35rem; font-size: .88rem; color: var(--phu); font-weight: 500; }
+.o-luat .bat-buoc { color: var(--do); font-weight: 700; }
+.nut-hoi { width: 1.4rem; height: 1.4rem; min-height: 0; padding: 0; flex: none; border-radius: 50%; border: 1px solid var(--vien); background: var(--the);
+  color: var(--phu); font-size: .75rem; font-weight: 700; line-height: 1; }
+.nut-hoi:hover { border-color: var(--chinh); color: var(--chinh); }
+.nut-hoi[aria-expanded="true"] { background: var(--chinh); border-color: var(--chinh); color: var(--tren-chinh); }
+.o-luat .goi-y { color: var(--xam); font-size: .8rem; line-height: 1.35; }
+.o-luat .khoang { white-space: nowrap; }
+.o-luat .dinh-dang { color: var(--chinh); font-size: .8rem; font-weight: 600; }
+.o-luat .loi-o { color: var(--do); font-size: .82rem; font-weight: 600; line-height: 1.35; }
+.o-luat.sai input, .o-luat.sai select { border-color: var(--do); background: var(--do-nen); }
+.o-luat.can-xem input, .o-luat.can-xem select { border-color: #e0a54a; background: var(--cam-nen); }
+.o-luat .giai-thich { background: var(--xam-nen); border-radius: var(--bo-nho); padding: .45rem .6rem; font-size: .84rem; color: var(--chu); line-height: 1.45; }
+.o-luat .vi-du { color: var(--phu); font-style: italic; }
+.ba-o { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.nut-lien { border: 0; background: none; padding: 0 .2rem; min-height: 0; color: var(--chinh); text-decoration: underline; font: inherit; cursor: pointer; }
+
 table.bang-sua th { position: sticky; top: 0; z-index: 2; white-space: nowrap; }
 table.bang-sua td { padding: .2rem .25rem; }
 table.bang-sua td:first-child { min-width: 0; }
@@ -563,3 +583,14 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 .ban-moi { animation: tb-vao 220ms var(--de-vao) both; }
 @media (prefers-reduced-motion: reduce) { .khung-cho i::after { display: none; } }
 .logo-ve .nep { animation: phu-vao var(--vua) var(--de-chuan) 260ms both; }
+
+/* Kiểm tra cuối ngày trên điện thoại: mỗi điểm một thẻ thay vì bảng 5 cột bị bóp còn một chữ mỗi dòng */
+@media (max-width: 600px) {
+  table.bang-kt tr:first-child { display: none; }
+  table.bang-kt, table.bang-kt tbody, table.bang-kt tr, table.bang-kt td { display: block; width: auto; }
+  table.bang-kt tr { padding: .55rem 0; border-bottom: 1px solid var(--vien); }
+  table.bang-kt td { border: 0; padding: .1rem 0; }
+  table.bang-kt td:nth-child(2) { font-weight: 600; }
+  table.bang-kt td.bao-kho { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding-top: .3rem; }
+  table.bang-kt td.bao-kho br { display: none; }
+}

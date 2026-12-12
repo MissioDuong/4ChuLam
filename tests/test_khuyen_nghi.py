@@ -139,3 +139,32 @@ def test_su_kien_sap_toi():
     assert nganh.su_kien_sap_toi("banh_keo", "2026-11-24") == [("Tết", 74)]
     assert nganh.su_kien_sap_toi("hoa_tuoi", "2026-03-01", 30) == [("8/3", 7)]
     assert nganh.lay("khong_co")["ten"] == "Bánh kẹo"
+
+
+def test_so_sanh_mo_hinh_theo_so_ngay_co_so_khong_theo_do_dai_lich():
+    """Một dòng ghi nhầm năm (lùi 20 năm) kéo dài lịch nhưng không thêm dữ liệu: việc chọn mô hình không được đổi."""
+    y = chuoi_co_tet()
+    goc = du_bao_ai.du_bao(y, 60)
+    cu = pd.Series([float(y.iloc[0])], index=[y.index[0] - pd.Timedelta(days=7300)])
+    lech = pd.concat([cu, y]).asfreq("D")
+    r = du_bao_ai.du_bao(lech, 60)
+    assert r["meta"]["ngoai_mau"] and r["meta"]["mo_hinh"] == goc["meta"]["mo_hinh"] and set(r["meta"]["wape"]) == set(goc["meta"]["wape"])
+    assert r["meta"]["so_ngay_do"] == goc["meta"]["so_ngay_do"] + 1
+    assert abs(r["d_hat"].sum() / goc["d_hat"].sum() - 1) < 0.1
+    y120 = chuoi_co_tet(so_ngay=120)                                      # 120 ngày có số trải trên lịch hơn 20 năm: chưa đủ để so sánh
+    thua = pd.concat([pd.Series([float(y120.iloc[0])], index=[y120.index[0] - pd.Timedelta(days=7300)]), y120]).asfreq("D")
+    r = du_bao_ai.du_bao(thua, 20)
+    assert not r["meta"]["ngoai_mau"] and r["meta"]["wape"] == {} and "121 ngày có số bán" in r["meta"]["ghi_chu"]
+
+
+def test_ghi_so_ban_hom_nay_khong_lam_con_du_ban_tut_them_mot_ngay():
+    """Ngày 0 của dự báo là hôm nay. Sáng: tồn 100, bán 10 mỗi ngày → đủ bán 10 ngày. Tối, sau khi ghi 10 đã bán (tồn còn 90):
+    vẫn phải là 'hết hàng vào cùng ngày đó', không sớm hơn một ngày; mức báo đặt hàng không đổi."""
+    d, v = np.full(60, 10.0), np.full(60, 4.0)
+    sang = kn.tinh(d, v, TP, [(100, 60)], hom_nay="2026-01-10")
+    toi_sai = kn.tinh(d, v, TP, [(90, 60)], hom_nay="2026-01-10")
+    toi = kn.tinh(d, v, TP, [(90, 60)], hom_nay="2026-01-10", da_ban_hom_nay=10)
+    assert sang["so_ngay_du_ban"] == toi["so_ngay_du_ban"] == toi_sai["so_ngay_du_ban"] + 1
+    assert toi["ngay_dat_muon_nhat"] == sang["ngay_dat_muon_nhat"]
+    assert (toi["rop"], toi["ss"], toi["q"]) == (toi_sai["rop"], toi_sai["ss"], toi_sai["q"])
+    assert kn.tinh(d, v, TP, [(90, 60)], hom_nay="2026-01-10", da_ban_hom_nay=999)["so_ngay_du_ban"] == toi["so_ngay_du_ban"]   # bán hơn dự báo: còn 0, không âm

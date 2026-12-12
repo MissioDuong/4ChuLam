@@ -63,7 +63,8 @@ Trạng thái `duyet` của mỗi dòng đơn nháp (`dich_vu.TEN_DUYET`):
 - **Khoảng chỉnh số** (`dich_vu._khoang_so_luong`, tính ở máy chủ): `buoc` = quy cách đóng gói; `toi_thieu` = lượng ít nhất để hàng khả dụng
   vượt mức báo đặt hàng, làm tròn lên theo quy cách; `tran_han_dung` = lượng bán kịp trước hạn dùng, làm tròn xuống;
   `toi_da = max(quy cách, làm tròn lên (max(2 × đề xuất, 1,25 × trần hạn dùng, 1,5 × tối thiểu)))`. Mặt hàng chưa có dữ liệu: chỉ có `buoc`, `toi_da`.
-- **Trả lời** (`dich_vu.quyet_dinh_dong`): `dong_y` ghi `so_luong` (trống = giữ số hiện tại) và xoá `tu_choi_gan_nhat` của mặt hàng;
+- **Trả lời** (`dich_vu.quyet_dinh_dong`): `dong_y` ghi `so_luong` (trống = giữ số hiện tại; số tự nhập, kể cả khi kho
+  ghi thay, phải ≤ `toi_da` của `_khoang_so_luong` và chia hết cho `buoc`, sai thì `LoiNhap` nêu mức cho phép) và xoá `tu_choi_gan_nhat` của mặt hàng;
   `khong_dat` ghi `ly_do_chu_hang` (tối đa 200 ký tự) và lưu `mat_hang.tu_choi_gan_nhat = {ngay, ly_do, so_luong, ghi_thay}`.
   Cả hai ghi `ghi_thay`, `ngay_quyet_dinh`, `luc_quyet_dinh`.
 - **Nhớ lần không đặt**: trong `NGAY_NHO_TU_CHOI = 14` ngày, đề xuất mới cho mặt hàng đó mang `lan_truoc_khong_dat` (`dich_vu.lan_khong_dat`);

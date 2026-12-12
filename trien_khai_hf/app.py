@@ -3,8 +3,9 @@
 ĐIỂM VÀO CHO HUGGING FACE SPACES (SDK gradio, phần cứng ZeroGPU).
 
 ZeroGPU chỉ nhận ra hàm @spaces.GPU khi tiến trình Gradio khởi động bằng demo.launch(); nếu ta tự dựng uvicorn thì
-Space chết với "No @spaces.GPU function detected during startup". Vì vậy ở đây Gradio làm chủ cổng 7860, còn app thật
-(FastAPI + web tĩnh của Bánh Kẹo Chợ) được gắn vào máy chủ của Gradio sau khi nó chạy.
+Space chết với "No @spaces.GPU function detected during startup". Vì vậy Gradio vẫn được launch(), nhưng ở cổng phụ
+127.0.0.1:7861 (chỉ để qua bước kiểm tra đó); cổng 7860, cổng Spaces mở ra ngoài, dành cho uvicorn chạy app thật
+(FastAPI + web tĩnh của Bánh Kẹo Chợ). Không gắn FastAPI vào máy chủ của Gradio: Gradio 6 chặn mọi đường dẫn ở middleware.
 
 App KHÔNG dùng GPU (dự báo chạy scikit-learn trên CPU,
 phần AI gọi API OpenAI); hàm GPU bên dưới chỉ để qua được bước kiểm tra của ZeroGPU.

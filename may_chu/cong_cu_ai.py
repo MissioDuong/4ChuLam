@@ -50,10 +50,15 @@ def _gon(r):
     return ra
 
 
-def _de_xuat(loai, mo_ta, phuong_thuc, duong, than=None, thay_doi=None):
-    """Thẻ đề xuất: chưa ghi gì. thay_doi = [{o_dau, muc, cu, moi}]: giao diện hiện bảng "Ở đâu · Mục · Cũ → Mới" trước nút Xác nhận."""
-    return {"de_xuat": {"loai": loai, "mo_ta": mo_ta, "thay_doi": thay_doi or [],
-                        "goi": {"phuong_thuc": phuong_thuc, "duong": duong, "than": than or {}}}}
+def _de_xuat(loai, mo_ta, phuong_thuc, duong, than=None, thay_doi=None, canh_bao=None):
+    """Thẻ đề xuất: chưa ghi gì. thay_doi = [{o_dau, muc, cu, moi}]: giao diện hiện bảng "Ở đâu · Mục · Cũ → Mới" trước nút Xác nhận.
+    canh_bao = [{truong, cau}]: điểm hợp lệ nhưng hay do gõ nhầm, hiện ngay trên thẻ; người dùng đã thấy nên bấm Xác nhận là đồng ý luôn
+    (thân gửi kèm xac_nhan_canh_bao)."""
+    than = dict(than or {})
+    if canh_bao:
+        than["xac_nhan_canh_bao"] = True
+    return {"de_xuat": {"loai": loai, "mo_ta": mo_ta, "thay_doi": thay_doi or [], "canh_bao": [c["cau"] for c in canh_bao or []],
+                        "goi": {"phuong_thuc": phuong_thuc, "duong": duong, "than": than}}}
 
 
 TRUONG_SUA = {"gia_von": "Giá vốn (đ)", "gia_ban": "Giá bán (đ)", "han_dung_ngay": "Hạn dùng (ngày)", "quy_cach": "Quy cách",
@@ -73,6 +78,10 @@ def _hien(k, v, ten_ch, ten_ncc):
 
 
 # ------------------------------------------------------------------ câu mẫu (không cần AI)
+KPI_BAN_TIN = ("so_can_dat", "tien_can_dat", "so_nguy_cap", "so_sap_het_han", "tien_co_the_mat")   # các số bản tin nói tới
+
+
+
 def ban_tin_mau(tq, viec=None):
     """viec: dich_vu.viec_dang_cho (yêu cầu của chủ sạp, đề xuất chờ duyệt) để nhắc lên đầu bản tin."""
     hn, k = pd.Timestamp(tq["hom_nay"]), tq["kpi"]
@@ -245,16 +254,20 @@ class CongCuKho:
         ngay = dv.chuoi_ngay(dv.doc_ngay(ngay or self.hn, "Ngày"))
         if pd.Timestamp(ngay) > self.hn:
             raise dv.LoiNhap("Không ghi số bán cho ngày trong tương lai.")
-        ds_mh, ra, mo_ta = self.pv.tim("mat_hang"), [], []
+        ds_mh, ra, mo_ta, canh_bao = self.pv.tim("mat_hang"), [], [], []
         for x in dong or []:
             m = tim_theo_ten(ds_mh, x.get("mat_hang"), "mặt hàng")
-            sl = dv._so(x.get("so_luong"), f"Số bán của {m['ten']}", 0)
+            sl = dv._so(x.get("so_luong"), f"Số bán của {m['ten']}", 0, dv.SO_LUONG_TOI_DA)
+            ton = sum(b["so_luong"] for b in dv.lo_cua(self.pv, m["ma"]) if pd.Timestamp(b["han_su_dung"]) > self.hn)
+            da_ghi = float(dv._so_ban_doc(self.pv, m["ma"])["chuoi"].get(ngay) or 0)
+            if sl - da_ghi > ton + 1e-9:
+                canh_bao.append({"truong": "so_luong", "cau": f"{m['ten']}: ghi {dv._so_gon(sl)} {m['don_vi']} nhưng sổ tồn chỉ còn {dv._so_gon(ton)}; tồn sẽ về 0."})
             ra.append({"ma": m["ma"], "so_luong": sl, "het_hang": bool(x.get("het_hang"))})
             mo_ta.append(f"{m['ten']} {dv._so_gon(sl)} {m['don_vi']}" + (" (hết hàng)" if x.get("het_hang") else ""))
         if not ra:
             raise dv.LoiNhap("Chưa có mặt hàng nào để ghi.")
         return _de_xuat("ghi_so_ban", f"Ghi số bán ngày {dv.ngay_vn(ngay)}: " + "; ".join(mo_ta), "POST", "/so-ban",
-                        {"ngay": ngay, "dong": ra})
+                        {"ngay": ngay, "dong": ra}, canh_bao=canh_bao)
 
     def de_xuat_tao_don_nhap(self):
         can = [m for m in self.tq["mat_hang"] if m.get("nen_dat") and m.get("ma_ncc")]
@@ -309,7 +322,7 @@ class CongCuKho:
         if not bang:
             raise dv.LoiNhap(f"Thông số của '{m['ten']}' đã đúng như vậy, không có gì để sửa.")
         return _de_xuat("sua_mat_hang", f"Sửa {len(bang)} thông số của '{m['ten']}'. Khuyến nghị đặt hàng được tính lại sau khi ghi",
-                        "PUT", f"/mat-hang/{m['ma']}", d, bang)
+                        "PUT", f"/mat-hang/{m['ma']}", d, bang, dv.canh_bao_mat_hang(self.pv, moi, m))
 
     def de_xuat_them_mat_hang(self, ten, chu_hang, nha_cung_cap, gia_von, gia_ban=None, han_dung_ngay=None, quy_cach=None, don_vi=None,
                               ma_vach=None):
@@ -322,7 +335,8 @@ class CongCuKho:
         bang = [{"o_dau": "Nhập liệu › Mặt hàng (thêm mới)", "muc": "Tên", "cu": "chưa có", "moi": moi["ten"]}] + [
             {"o_dau": "Nhập liệu › Mặt hàng (thêm mới)", "muc": TRUONG_SUA[k], "cu": "chưa có", "moi": _hien(k, moi[k], ten_ch, ten_ncc)}
             for k in ("ma_chu_hang", "ma_ncc", "don_vi", "gia_von", "gia_ban", "han_dung_ngay", "quy_cach", "ma_vach") if moi.get(k) not in (None, "")]
-        return _de_xuat("them_mat_hang", f"Thêm mặt hàng mới '{moi['ten']}'", "POST", "/mat-hang", d, bang)
+        return _de_xuat("them_mat_hang", f"Thêm mặt hàng mới '{moi['ten']}'", "POST", "/mat-hang", d, bang,
+                        dv.canh_bao_mat_hang(self.pv, moi))
 
     def de_xuat_sua_so_ban(self, mat_hang, ngay, so_luong, het_hang=None):
         m = tim_theo_ten(self.pv.tim("mat_hang"), mat_hang, "mặt hàng")

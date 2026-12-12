@@ -110,6 +110,8 @@ kiểm lại từ đầu.
 - Nhập tạo mặt hàng mới vẫn qua `goi_dich_vu.kiem_them_mat_hang`. Nhật ký `tai_file` ghi số chỗ đổi được đồng ý / bị bỏ và
   `chi_tiet.cho_doi` (tối đa 200 chỗ: vị trí, cũ, mới, loại) (xem [17_nhat_ky_giao_dich.md](17_nhat_ky_giao_dich.md)). Nhập qua bảng
   thêm vào câu "… sửa tay N ô, bỏ N dòng, thêm N dòng" và `chi_tiet.sua_tay` (tối đa 200 ô), `so_dong_bo`, `so_dong_them`.
+  `cho_doi` và `sua_tay` chứa nội dung ô (kể cả ô giá vốn, giá bán) nên chỉ người quản lý kho đọc được; admin xem lịch sử chỉ nhận các số đếm
+  (`nhat_ky.CHI_TIET_CHUNG`).
 
 ## API
 | Phương thức | Đường dẫn | Ai / gói | Việc |

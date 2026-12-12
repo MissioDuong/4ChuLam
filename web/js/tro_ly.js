@@ -40,7 +40,8 @@ function the_de_xuat(d, i) {
   const xong = d.trang_thai === "xong", bo = d.trang_thai === "bo";
   const bang = (d.thay_doi || []).length ? `<div class="cuon"><table class="bang-doi"><tr><th>Ở đâu</th><th>Mục</th><th>Cũ → Mới</th></tr>${d.thay_doi.map((t) =>
     `<tr><td>${e(t.o_dau)}</td><td>${e(t.muc)}</td><td>${e(t.cu)} → <b>${e(t.moi)}</b></td></tr>`).join("")}</table></div>` : "";
-  return `<div class="de-xuat ${xong ? "xong" : bo ? "bo" : ""}"><b>Đề xuất:</b> ${e(d.mo_ta)}${bang}
+  const canh = (d.canh_bao || []).length ? `<div class="bao canh" style="margin-top:.4rem"><b>Xem lại trước khi xác nhận:</b><ul>${d.canh_bao.map((c) => `<li>${e(c)}</li>`).join("")}</ul></div>` : "";
+  return `<div class="de-xuat ${xong ? "xong" : bo ? "bo" : ""}"><b>Đề xuất:</b> ${e(d.mo_ta)}${bang}${canh}
     ${xong ? `<div class="phu">✓ Đã ghi.</div>` : bo ? `<div class="phu">Đã bỏ qua.</div>`
       : `<div class="hang-nut" style="margin-top:.4rem"><button class="nut nho" data-xn="${i}">Xác nhận</button><button class="nut phu2 nho" data-bo="${i}">Bỏ qua</button></div>`}</div>`;
 }

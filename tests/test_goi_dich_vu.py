@@ -181,7 +181,7 @@ def test_mua_goi_admin_xac_nhan_thi_gia_han(c, monkeypatch):
     cho = c.get("/api/quan-tri/thanh-toan", headers=qt).json()["yeu_cau"]
     assert [y["ma"] for y in cho if y["trang_thai"] == "cho_xac_nhan"] == [yc["ma"]] and cho[0]["ten_khach"] == "Sạp hoa"
     moi = c.post(f"/api/quan-tri/thanh-toan/{yc['ma']}/xac-nhan", headers=qt).json()["ngay_het_han"]
-    assert moi == "2027-12-03"                                                                    # còn hạn: cộng nối tiếp
+    assert yc["han_du_kien"] == moi == "2027-11-28"       # đổi gói: 9 ngày Cơ bản còn lại quy theo giá thành 4 ngày Nâng cao, rồi + 12 tháng
     toi = c.get("/api/toi", headers=minh).json()
     assert toi["goi"]["ma"] == "nang_cao" and "ai" in toi["goi"]["tinh_nang"]
     assert c.post(f"/api/quan-tri/thanh-toan/{yc['ma']}/xac-nhan", headers=qt).status_code == 400  # không xác nhận hai lần
@@ -233,3 +233,29 @@ def test_lien_he_doanh_nghiep_va_admin_doi_goi(c):
     assert r.json()["ngay_het_han"] == "2027-12-03"
     assert dv.sach(c.get("/api/toi", headers=vao(c, "ck-minh")).json())["goi"]["ma"] == "doanh_nghiep"
     assert "doanh_so" not in str(c.get("/api/quan-tri/khach", headers=qt).json())                 # admin không thấy số liệu kinh doanh
+
+
+def test_doi_goi_giua_ky_quy_doi_theo_gia_va_chan_ha_goi_khi_vuot_gioi_han():
+    """Cùng gói: nối tiếp ngày hết hạn. Đổi gói: ngày còn lại quy theo giá (lên gói đắt thì ngắn lại, xuống gói rẻ thì dài ra),
+    nên không ai được lợi hay mất tiền vì thứ tự mua. Hạ gói khi đang vượt giới hạn của gói mới bị chặn ngay lúc tạo yêu cầu."""
+    co_ban, nang_cao = _khach("co_ban", "2026-12-24"), _khach("nang_cao", "2026-12-24")          # còn 30 ngày
+    assert gdv.han_moi(co_ban, "co_ban", 1, HN) == "2027-01-24"
+    assert gdv.han_moi(co_ban, "nang_cao", 1, HN) == "2027-01-07"                                # 30 × 199 ÷ 449 = 13 ngày, + 1 tháng
+    assert gdv.han_moi(nang_cao, "co_ban", 1, HN) == "2027-02-28"                                # 30 × 449 ÷ 199 = 68 ngày (tới 31/01), + 1 tháng
+    assert gdv.han_moi(_khach("co_ban", "2026-11-01"), "nang_cao", 1, HN) == "2026-12-24"        # đã hết hạn: từ hôm nay
+    assert gdv.han_moi(_khach("dung_thu", "2026-12-20"), "co_ban", 3, HN) == "2027-02-24"        # dùng thử: từ hôm nay
+
+    k = KhoTep()
+    k.them("khach", dict(nang_cao, ma_kho="k"))
+    pv = PhamVi(k, "k")
+    for i in range(151):
+        k.them("mat_hang", {"ma_kho": "k", "ma": f"m{i}", "ma_chu_hang": "c0"})
+    with pytest.raises(dv.LoiNhap, match="đang có 151 mặt hàng"):
+        gdv.tao_yeu_cau(pv, "co_ban", 1, HN)
+    assert gdv.tao_yeu_cau(pv, "nang_cao", 1, HN)["han_du_kien"] == "2027-01-24"
+    k.xoa("mat_hang", ma="m150")
+    for i in range(6):                                                                           # 6 chủ hàng đang gửi > 5 của Cơ bản
+        k.them("chu_hang", {"ma_kho": "k", "ma": f"c{i}", "ten": f"Sạp {i}"})
+        k.sua("mat_hang", {"ma": f"m{i}"}, {"ma_chu_hang": f"c{i}"})
+    with pytest.raises(dv.LoiNhap, match="chủ hàng gửi hàng"):
+        gdv.tao_yeu_cau(pv, "co_ban", 1, HN)

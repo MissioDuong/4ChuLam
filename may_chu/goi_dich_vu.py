@@ -23,7 +23,6 @@ Quản trị thấy thông tin GÓI, TIỀN THU và MỨC HOẠT ĐỘNG (đếm
 Không đọc số liệu kinh doanh của khách (số bán, giá vốn, giá bán, giá trị tồn).
 """
 import os
-from datetime import datetime
 
 import pandas as pd
 
@@ -146,6 +145,24 @@ def kiem_them_mat_hang(pv, khach, hn, d=None, ma=None):
                      "Chủ hàng đã rút hết hàng thì không còn bị tính. Cần thêm thì nâng gói ở trang Gói dịch vụ.")
 
 
+def kiem_them_nhieu(pv, khach, ds):
+    """Nhập file: kiểm giới hạn gói cho CẢ LOẠT mặt hàng mới (ds: dữ liệu từng mặt hàng) TRƯỚC khi ghi dòng nào, để không có
+    chuyện tạo được vài mặt hàng rồi mới báo vượt giới hạn."""
+    g = GOI[khach["goi"]]
+    toi_da, da_co = g["toi_da_mat_hang"], len(pv.tim("mat_hang"))
+    if ds and toi_da is not None and da_co + len(ds) > toi_da:
+        raise LoiGoi(f"Gói {g['ten']} quản lý tối đa {toi_da} mặt hàng; kho đang có {da_co}, file thêm {len(ds)} mặt hàng mới. "
+                     "Bớt mặt hàng mới trong file, hoặc nâng lên gói Nâng cao ở trang Gói dịch vụ.")
+    toi_da_ch = g["toi_da_chu_hang"]
+    if toi_da_ch is None:
+        return
+    dang_gui = chu_hang_dang_gui(pv)
+    them = {d.get("ma_chu_hang") for d in ds} - {None} - ma_chu_hang_cua_chu_kho(pv.kho, pv.ma_kho) - dang_gui
+    if them and len(dang_gui) + len(them) > toi_da_ch:
+        raise LoiGoi(f"Gói {g['ten']} cho tối đa {toi_da_ch} chủ hàng gửi hàng cùng lúc; kho đang có {len(dang_gui)}, file thêm hàng cho "
+                     f"{len(them)} chủ hàng nữa. Cần thêm thì nâng gói ở trang Gói dịch vụ.")
+
+
 # ------------------------------------------------------------------ lượt AI theo tháng
 def _thang(hn):
     return dv.chuoi_ngay(hn)[:7]
@@ -165,9 +182,8 @@ def tieu_luot_ai(kho, khach, hn):
     """Trừ một lượt AI. Hết lượt HOẶC hết token của gói: ném LoiGoi (nơi gọi có câu mẫu thì bắt lỗi và dùng câu mẫu)."""
     l = luot_ai(kho, khach, hn)
     if l["token_con"] is not None and l["token_con"] <= 0:
-        raise LoiGoi(f"Kho đã dùng hết {l['token_gioi_han']:,} token AI của tháng này nên trợ lý AI tạm khoá; sang tháng sẽ có lại, "
-                     "hoặc nâng gói để có thêm. Các màn hình khác vẫn dùng bình thường, bản tin và tin nhắn dùng câu mẫu."
-                     .replace(",", "."))
+        raise LoiGoi(f"Kho đã dùng hết {dv._so_gon(l['token_gioi_han'])} token AI của tháng này nên trợ lý AI tạm khoá; sang tháng sẽ có lại, "
+                     "hoặc nâng gói để có thêm. Các màn hình khác vẫn dùng bình thường, bản tin và tin nhắn dùng câu mẫu.")
     if l["con"] is not None and l["con"] <= 0:
         raise LoiGoi(f"Kho đã dùng hết {l['gioi_han']} lượt AI của tháng này; sang tháng sẽ có lại. Các màn hình vẫn dùng được, "
                      "bản tin và tin nhắn dùng câu mẫu.")
@@ -248,10 +264,19 @@ def tao_yeu_cau(pv, ma_goi, so_thang, hn):
     n = dv._so(so_thang, "Số tháng", 1, 12, nguyen=True)
     if n not in THANG_HOP_LE:
         raise dv.LoiNhap("Hãy chọn 1, 3, 6 hoặc 12 tháng.")
+    g = GOI[ma_goi]                                           # hạ gói khi đang dùng vượt giới hạn gói mới: nói trước, không để trả tiền rồi kẹt
+    so_mh, so_ch = len(pv.tim("mat_hang")), len(chu_hang_dang_gui(pv))
+    if g["toi_da_mat_hang"] is not None and so_mh > g["toi_da_mat_hang"]:
+        raise dv.LoiNhap(f"Kho đang có {so_mh} mặt hàng, gói {g['ten']} chỉ quản lý tối đa {g['toi_da_mat_hang']}. "
+                         "Hãy chọn gói cao hơn, hoặc bớt mặt hàng trước khi chuyển gói.")
+    if g["toi_da_chu_hang"] is not None and so_ch > g["toi_da_chu_hang"]:
+        raise dv.LoiNhap(f"Kho đang có {so_ch} chủ hàng gửi hàng, gói {g['ten']} chỉ cho tối đa {g['toi_da_chu_hang']}. Hãy chọn gói cao hơn.")
+    khach = pv.kho.tim_mot("khach", ma_kho=pv.ma_kho)
     pv.sua("yeu_cau_thanh_toan", {"trang_thai": "cho_xac_nhan"}, {"trang_thai": "huy"})
     ma = dv._ma("tt").upper().replace("TT-", "")
     yc = {"ma": ma, "goi": ma_goi, "so_thang": n, "so_tien": gia(ma_goi, n), "noi_dung_ck": f"SS {ma}", "trang_thai": "cho_xac_nhan",
-          "ngay_tao": dv.chuoi_ngay(hn), "luc_tao": datetime.now().isoformat(), "ngay_xu_ly": None, "ly_do": ""}
+          "ngay_tao": dv.chuoi_ngay(hn), "luc_tao": dv.bay_gio().isoformat(), "ngay_xu_ly": None, "ly_do": "",
+          "han_du_kien": han_moi(khach, ma_goi, n, hn) if khach else None}     # nếu được xác nhận hôm nay: để kho thấy trước khi chuyển tiền
     pv.them("yeu_cau_thanh_toan", yc)
     return _yc_ra(dict(yc, ma_kho=pv.ma_kho))
 
@@ -287,10 +312,22 @@ def ds_khach(kho, hn):
     return sorted(ra, key=lambda r: r["con_ngay"])
 
 
+def han_moi(khach, ma_goi, so_thang, hn):
+    """Ngày hết hạn sau khi mua so_thang tháng gói ma_goi. Cùng gói: nối tiếp ngày hết hạn cũ (hết hạn rồi / đang dùng thử thì từ
+    hôm nay). ĐỔI GÓI giữa kỳ: số ngày còn lại của gói cũ được QUY ĐỔI THEO GIÁ TRỊ sang gói mới (ngày × giá cũ ÷ giá mới), nếu
+    không thì trả 12 tháng gói rẻ rồi 1 tháng gói đắt là cả 13 tháng thành gói đắt, và mua 1 tháng gói rẻ làm mất giá trị đã trả."""
+    if khach["goi"] == "dung_thu":
+        goc = hn
+    else:
+        goc = max(pd.Timestamp(khach["ngay_het_han"]), hn)
+        gia_cu, gia_moi = GOI[khach["goi"]]["gia_thang"], GOI[ma_goi]["gia_thang"]
+        if khach["goi"] != ma_goi and gia_cu and gia_moi:
+            goc = hn + pd.Timedelta(days=int(round(max(0, con_ngay(khach, hn)) * gia_cu / gia_moi)))
+    return dv.chuoi_ngay(goc + pd.DateOffset(months=so_thang))
+
+
 def _dat_goi(kho, khach, ma_goi, so_thang, hn):
-    """Gia hạn tính từ ngày hết hạn cũ (còn hạn) hoặc từ hôm nay (đã hết hạn / đang dùng thử)."""
-    goc = hn if khach["goi"] == "dung_thu" else max(pd.Timestamp(khach["ngay_het_han"]), hn)
-    moi = dv.chuoi_ngay(goc + pd.DateOffset(months=so_thang))
+    moi = han_moi(khach, ma_goi, so_thang, hn)
     kho.sua("khach", {"ma_kho": khach["ma_kho"]}, {"goi": ma_goi, "ngay_het_han": moi, "da_nhac": None})
     return moi
 

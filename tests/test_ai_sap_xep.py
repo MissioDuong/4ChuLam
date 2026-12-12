@@ -110,6 +110,10 @@ def test_ai_sap_xep_file_liet_ke_tung_cho_doi_roi_moi_nhap(c, monkeypatch):
     assert {x["ngay"]: x["ban"] for x in ct["bieu_do"]["lich_su"]}["2026-11-20"] == 12
     nk = next(x for x in c.get(f"/api/lich-su?tu={HN}", headers=lan).json()["dong"] if x["hanh_dong"] == "tai_file")
     assert "do AI sắp xếp" in nk["mo_ta"] and nk["chi_tiet"]["ai_sap_xep"]
+    assert nk["chi_tiet"]["cho_doi"] and nk["chi_tiet"]["so_cho_doi"] == len(nk["chi_tiet"]["cho_doi"])   # kho xem được từng chỗ đổi
+    qt = {"Authorization": "Bearer " + c.post("/api/quan-tri/dang-nhap", json={"dinh_danh": "admin@smartstock.demo", "mat_khau": "admin1234"}).json()["token"]}
+    nk_qt = next(x for x in c.get(f"/api/lich-su?tu={HN}", headers=qt).json()["dong"] if x["ma"] == nk["ma"])
+    assert nk_qt["chi_tiet"] == {"ai_sap_xep": True, "so_cho_doi": nk["chi_tiet"]["so_cho_doi"]}          # admin: chỉ số đếm, không có nội dung ô
 
 
 def test_ai_sap_xep_khi_chua_co_khoa_va_kho_khong_co_ai(c, monkeypatch):
@@ -166,7 +170,8 @@ def test_gop_mat_hang_trung_ten(c):
     lan = vao(c)
     p = PhamVi(ung_dung._kho, "kho-ben-thanh")
     keo = next(m for m in p.tim("mat_hang") if m["ten"] == KEO)
-    r = c.post("/api/mat-hang", headers=lan, json={"ten": "Keo dua BT", "ma_chu_hang": keo["ma_chu_hang"], "ma_ncc": keo["ma_ncc"], "gia_von": 12000})
+    r = c.post("/api/mat-hang", headers=lan, json={"ten": "Keo dua BT", "ma_chu_hang": keo["ma_chu_hang"], "ma_ncc": keo["ma_ncc"], "gia_von": 12000,
+                                                   "xac_nhan_canh_bao": True})
     trung = r.json()["ma"]
     c.post("/api/so-ban", headers=lan, json={"ngay": "2026-11-20", "dong": [{"ma": trung, "so_luong": 5}], "tru_ton": False})
     c.post("/api/lo-hang", headers=lan, json={"ma_mat_hang": trung, "so_luong": 9})
@@ -289,3 +294,20 @@ def test_ai_sap_xep_tinh_luot_va_token_that_roi_bao_muc_con_lai(c, monkeypatch):
     monkeypatch.setattr(ung_dung.tlw, "viet_lai", lambda yeu_cau, so_lieu, mau: {"van_ban": "Bản tin AI", "nguon": "ai"})
     bt = c.get("/api/ban-tin", headers=lan).json()
     assert bt["han_muc"]["da_dung"] == hm["da_dung"] + 1
+
+
+def test_o_chu_da_la_con_so_khong_bi_liet_ke_la_cho_doi(c, monkeypatch):
+    """Ô kiểu chữ "1250000" (Excel hay lưu số dạng chữ) đã là con số: không đưa vào danh sách chỗ AI đổi; "12 gói" thì vẫn đưa."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Ban"
+    ws.append(["Ngày", "Tên hàng", "SL"])
+    ws.append(["20/11/2026", KEO, "1250000"])
+    ws.append(["21/11/2026", KEO, "12 gói"])
+    f = io.BytesIO()
+    wb.save(f)
+    kh = {"bang": [{"sheet": "Ban", "loai": "doanh_so", "dong_tieu_de": 1, "dang": "dai", "cot": {"ngay": "A", "mat_hang": "B", "so_luong": "C"}}],
+          "dinh_dang_ngay": "dmy", "dau_thap_phan": ",", "doi_ten": {}, "ghi_chu": ""}
+    monkeypatch.setattr(sxf, "lap_ke_hoach", lambda tom: {"san_sang": True, "ke_hoach": kh})
+    r = c.post("/api/nhap-file/ai-sap-xep", headers=vao(c), json=_than(f.getvalue())).json()
+    assert [t["o_dau"] for t in r["thay_doi"] if t["loai"] == "doi_so"] == ["Ban · dòng 3 · cột C"]

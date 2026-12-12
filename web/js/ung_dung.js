@@ -95,7 +95,10 @@ async function ve() {
   const [, trang = "", tham_so] = location.hash.split("/");
   if (trang === "ncc" && tham_so) { dat_giao_dien(); tro_ly.go(); return cac_ben.ve_nha_cung_cap(goc, tham_so); }
   if (tt.token && !tt.toi) {
-    try { tt.toi = await goi("/toi"); } catch { dat_token(null); }
+    try { tt.toi = await goi("/toi"); } catch (x) {
+      if (x.ma === 401) dat_token(null);                                 // chỉ phiên hết hạn / sai mới bỏ; rớt mạng hay máy chủ lỗi thì giữ phiên
+      else { goc.innerHTML = `<div class="bao loi">Chưa kết nối được máy chủ. Kiểm tra mạng rồi <a href="javascript:location.reload()">tải lại trang</a>.</div>`; return; }
+    }
   }
   dat_giao_dien(tt.toi?.vai_tro);
   if (trang === "bang-gia" && !tt.toi) { tro_ly.go(); return tai_khoan.ve_bang_gia(goc); }

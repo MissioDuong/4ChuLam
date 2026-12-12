@@ -17,6 +17,11 @@ Theo `tai_lieu/DU_AN.md` (lịch sử V1.3), bản đã chạy là Space công k
    - `SMARTSTOCK_MONGO_URI` (secret): chuỗi kết nối MongoDB Atlas; thiếu thì dữ liệu mất mỗi lần Space khởi động lại.
    - `OPENAI_MODEL` (biến, không bí mật): tên mô hình (chú thích trong `app.py` gợi ý `gpt-4o` hoặc `gpt-4o-mini`).
 4. Space chạy `python app.py`; mở trang Space là thấy giao diện web của app (FastAPI phục vụ `web/index.html` ở `/`).
+5. **Đưa bản mới lên** (không có script trong repo): dựng một thư mục tạm ngoài dự án đúng bố cục của Space rồi
+   `huggingface_hub.HfApi().upload_folder(repo_id="zuongziy/banh-keo-cho", repo_type="space", folder_path=<thư mục tạm>, delete_patterns=[…])`.
+   Bố cục: `trien_khai_hf/app.py` → `app.py` · `trien_khai_hf/requirements.txt` → `requirements.txt` · `trien_khai_hf/README_space.md` → `README.md` ·
+   `README.md` của dự án → `README_du_an.md` · `AGENTS.md`, `CLAUDE.md` · các thư mục `may_chu/`, `tinh_toan/`, `tro_ly_ai/`, `web/`, `nghien_cuu/`,
+   `du_lieu_thu/`, `tai_lieu/` (chỉ file git đang theo dõi). KHÔNG đưa lên `.streamlit/`, `du_lieu_cua_toi/`, `tests/`, `.git/`.
 
 ## Cách hoạt động
 
@@ -79,11 +84,11 @@ flowchart LR
 - Đổi cổng, cách khởi động → khối `if __name__ == "__main__"` trong `trien_khai_hf/app.py`.
 - Thêm thư viện → `trien_khai_hf/requirements.txt` (và `requirements.txt` gốc nếu app cần).
 - Đổi tên, mô tả, biểu tượng Space → header của `README_space.md`.
+- Máy chủ Space chạy giờ UTC; app không dựa vào giờ máy chủ: "hôm nay", giờ ghi nhật ký và giờ kiểm tra cuối ngày đều lấy từ
+  `dich_vu.bay_gio` (giờ Việt Nam, lệch cố định +7). Cần "bây giờ" ở chỗ mới thì gọi hàm đó, đừng gọi `datetime.now()`.
 - Đổi biến môi trường / secret → Settings của Space; cách code đọc chúng: `kho_du_lieu.mo_kho`, `ket_noi.doc_cau_hinh`.
 
 ## Giới hạn hiện tại
-- Docstring đầu `trien_khai_hf/app.py` còn mô tả cách cũ ("Gradio làm chủ cổng 7860", app được gắn vào máy chủ Gradio), trái với code bên dưới và với AGENTS.md;
-  nên sửa docstring cho khớp code.
 - Trang Gradio (`demo`, có liên kết "Mở ứng dụng") chỉ chạy ở `127.0.0.1:7861` nên người dùng không bao giờ thấy.
 - `app.py` và `README_space.md` ghi thẳng mật khẩu tài khoản demo trong chữ hiển thị; tài liệu này không chép lại.
 - Không có MongoDB Atlas thì mọi thay đổi trên Space mất khi Space khởi động lại.

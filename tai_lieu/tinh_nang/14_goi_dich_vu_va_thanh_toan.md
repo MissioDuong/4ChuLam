@@ -54,10 +54,12 @@ sequenceDiagram
 - **Chủ hàng đang gửi** (`chu_hang_dang_gui`): chủ hàng có ít nhất một mặt hàng trong kho, trừ phần hàng của chính chủ kho
   (`ma_chu_hang_cua_chu_kho`). Chủ hàng rút hết hàng thì thôi bị tính.
 - **Giới hạn khi thêm / sửa mặt hàng** (`kiem_them_mat_hang`): thêm mới vượt `toi_da_mat_hang` thì chặn; gán mặt hàng cho một chủ hàng mới
-  khi số chủ hàng đang gửi đã bằng `toi_da_chu_hang` thì chặn (bỏ qua chính mặt hàng đang sửa). Gọi ở `POST/PUT /api/mat-hang`,
-  `/api/nhap-file/nhap`, `/api/nhap-file/ke-hoach/nhap`.
+  khi số chủ hàng đang gửi đã bằng `toi_da_chu_hang` thì chặn (bỏ qua chính mặt hàng đang sửa). Gọi ở `POST/PUT /api/mat-hang`.
+  Nhập file dùng `kiem_them_nhieu` (cùng luật, tính cho cả loạt mặt hàng mới của file trước khi ghi): ở mọi đường xem trước và nhập của
+  `/api/nhap-file/...`.
 - **Lượt và token AI** (bảng `luot_ai`, theo `ma_kho` + tháng `YYYY-MM`):
-  - `ung_dung._tieu_luot_ai` chỉ trừ khi AI dùng được (có khoá); gọi `gdv.tieu_luot_ai` rồi `ket_noi.dat_lai_token()`.
+  - `ung_dung._tieu_luot_ai` chỉ trừ khi AI dùng được (có khoá); gọi `gdv.tieu_luot_ai` rồi `ket_noi.dat_lai_token()`; `_ghi_token_ai` ghi xong
+    cũng đặt lại bộ đếm.
     Gọi ở `/api/ai/chat`, `/api/ai/giai-thich`, `/api/ban-tin`, `/api/don-hang/{ma}/soan-tin`, `/api/nhap-file/ai-sap-xep`.
   - `tieu_luot_ai` ném `LoiGoi` khi hết token (kiểm trước) hoặc hết lượt. Bản tin và soạn tin khi đó trả câu mẫu kèm `loi`;
     chat trả `san_sang: False`; giải thích và AI sắp xếp file trả 403.
@@ -67,8 +69,11 @@ sequenceDiagram
     ngay chỗ vừa dùng AI (`o_muc_ai`, `bao_muc_ai` trong `web/js/nen_tang.js`) và trong khung trợ lý (`lay_han_muc`).
   - Chi phí ước tính cho admin: `CHI_PHI_TRIEU_TOKEN` = 8.000 đ / 1 triệu token; nếu chưa có token thì dùng `CHI_PHI_LUOT_AI` = 30 đ / lượt.
 - **Thanh toán**: `tao_yeu_cau` chỉ nhận gói `mua_duoc`, huỷ yêu cầu còn chờ của kho, tạo mã, `so_tien = gia(...)`, `noi_dung_ck = "SS <mã>"`.
-  `xac_nhan_thanh_toan` ghi `loai`: `mua_moi` (đang dùng thử), `gia_han` (cùng gói), `doi_goi`; `_dat_goi` tính hạn mới từ hôm nay nếu đang
-  dùng thử, ngược lại từ ngày hết hạn cũ (hoặc hôm nay nếu đã hết hạn) cộng số tháng. `tu_choi_thanh_toan` lưu lý do.
+  `xac_nhan_thanh_toan` ghi `loai`: `mua_moi` (đang dùng thử), `gia_han` (cùng gói), `doi_goi`. Hạn mới do `han_moi` tính (`_dat_goi` và
+  admin gia hạn tay đều gọi): đang dùng thử → từ hôm nay; cùng gói → nối tiếp ngày hết hạn cũ (đã hết hạn thì từ hôm nay); ĐỔI GÓI giữa kỳ →
+  số ngày còn lại của gói cũ được quy đổi theo giá (ngày × giá cũ ÷ giá mới, vd. còn 30 ngày gói 199k sang gói 449k thành 13 ngày) rồi
+  cộng số tháng vừa mua. `tao_yeu_cau` lưu sẵn `han_du_kien` (hạn nếu được xác nhận hôm nay) để thẻ chuyển khoản nói trước cho kho, và
+  CHẶN hạ gói khi kho đang có nhiều mặt hàng / chủ hàng đang gửi hơn giới hạn của gói định mua. `tu_choi_thanh_toan` lưu lý do.
 - **Tài khoản nhận tiền** (`thong_tin_chuyen_khoan`): đọc biến môi trường `SMARTSTOCK_NGAN_HANG`, `SMARTSTOCK_SO_TAI_KHOAN`,
   `SMARTSTOCK_CHU_TAI_KHOAN`; `da_cau_hinh` khi có ngân hàng và số tài khoản. Chưa cấu hình thì thẻ chuyển khoản báo "chưa cấu hình tài khoản
   nhận tiền", yêu cầu vẫn được ghi. Code không chứa số tài khoản nào.
@@ -114,7 +119,7 @@ sequenceDiagram
 |---|---|---|
 | [`goi_dich_vu.py`](../../may_chu/goi_dich_vu.py) | `GOI`, `TINH_NANG`, `NGAY_DUNG_THU`, `NGAY_SAP_HET`, `THANG_HOP_LE`, `gia`, `bang_gia` | Gói, giá |
 | [`goi_dich_vu.py`](../../may_chu/goi_dich_vu.py) | `LoiGoi`, `con_ngay`, `het_han`, `co_quyen`, `kiem_ghi`, `kiem_quyen`, `thong_tin` | Quyền theo gói |
-| [`goi_dich_vu.py`](../../may_chu/goi_dich_vu.py) | `ma_chu_hang_cua_chu_kho`, `chu_hang_dang_gui`, `kiem_them_mat_hang` | Đếm chủ hàng, giới hạn |
+| [`goi_dich_vu.py`](../../may_chu/goi_dich_vu.py) | `ma_chu_hang_cua_chu_kho`, `chu_hang_dang_gui`, `kiem_them_mat_hang`, `kiem_them_nhieu` | Đếm chủ hàng, giới hạn |
 | [`goi_dich_vu.py`](../../may_chu/goi_dich_vu.py) | `luot_ai`, `tieu_luot_ai`, `ghi_token_ai`, `muc_dung_ai`, `CHI_PHI_LUOT_AI`, `CHI_PHI_TRIEU_TOKEN` | Lượt và token AI |
 | [`goi_dich_vu.py`](../../may_chu/goi_dich_vu.py) | `thong_tin_chuyen_khoan`, `tao_yeu_cau`, `yeu_cau_cua_toi`, `huy_yeu_cau`, `xac_nhan_thanh_toan`, `tu_choi_thanh_toan`, `_dat_goi`, `ds_yeu_cau`, `gui_lien_he` | Thanh toán |
 | [`ung_dung.py`](../../may_chu/ung_dung.py) | `ghi`, `dung`, `_loi_goi`, `_tieu_luot_ai`, `_ghi_token_ai` | Chặn theo gói, đếm AI |
@@ -140,7 +145,7 @@ sequenceDiagram
 - Đổi cách tính hạn mới khi xác nhận tiền → `_dat_goi`; tài khoản nhận tiền → biến môi trường, không sửa code.
 
 ## Giới hạn hiện tại
-- Không nối cổng thanh toán: admin tự đối chiếu sao kê rồi bấm xác nhận. Đổi gói giữa kỳ không tính bù tiền chênh lệch; thời gian còn lại được cộng nối tiếp.
+- Không nối cổng thanh toán: admin tự đối chiếu sao kê rồi bấm xác nhận. Đổi gói giữa kỳ không hoàn tiền: số ngày còn lại được quy đổi theo giá sang gói mới (`han_moi`); số ngày dùng thử còn lại thì bỏ.
 - `khuyen_nghi`, `muc_yen_tam`, `ban_tin`, `cong_ncc` có trong `TINH_NANG` nhưng không có đường dẫn nào gọi `ghi("…")` / `dung("…")` với các mã này;
   cổng nhà cung cấp chỉ có khi có đơn đã đặt (cần `don_hang`). Bản tin và soạn tin dùng `CHU_KHO` và tự xét `co_quyen(..., "ai")` bên trong.
 - Lượt AI chỉ bị trừ khi máy chủ có khoá AI; không có khoá thì mọi chỗ dùng câu mẫu và không tính lượt.

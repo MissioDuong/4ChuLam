@@ -43,6 +43,8 @@ stateDiagram-v2
 - **Nhận đặt** (`dich_vu.nhan_yeu_cau`): số lượng mặc định là số chủ sạp xin. Nếu gói có `don_hang` (`goi_dich_vu.co_quyen`), thêm dòng vào đơn nháp của
   nhà cung cấp mặt hàng (thay dòng cũ cùng mặt hàng nếu có, hoặc tạo đơn nháp mới) với `duyet = "dong_y"` (chính chủ sạp xin nhập),
   `ma_yeu_cau`, `ly_do` "Chủ sạp yêu cầu nhập thêm…". Gói không có `don_hang`: chỉ ghi đã nhận, kho tự đặt ngoài app.
+  Số nhận đặt phải chia hết cho quy cách ("… nhập theo kiện 10 đv: hãy nhận đặt số chia hết cho 10 (vd. 20)."). Dòng cũ cùng mặt hàng là
+  của một yêu cầu KHÁC đã nhận (`ma_yeu_cau`, đang `dong_y`) thì số lượng được CỘNG (không đè), mã yêu cầu cũ giữ ở `yeu_cau_gop`.
 - **Hỏi lại**: nếu dòng cũ của mặt hàng đang là `khong_dat` và chủ sạp trả lời "không đặt" SAU lúc gửi yêu cầu (so `luc_quyet_dinh` với `luc`),
   dòng mới vào ở `cho_duyet` thay vì `dong_y`, kết quả có `hoi_lai_chu_sap: true` và chủ sạp nhận chuông "Kho hỏi lại: đặt hay không đặt?".
 - **Trả lời khác** (`dich_vu.tra_loi_yeu_cau`): `tu_choi` hoặc `da_xu_ly`, ghi `ngay_xu_ly`, `tra_loi`.
@@ -107,5 +109,7 @@ stateDiagram-v2
 
 ## Giới hạn hiện tại
 - Chủ sạp không sửa hay rút lại yêu cầu đã gửi (không có đường dẫn).
+- Dòng đơn bị bỏ / đơn bị huỷ: mở lại mọi yêu cầu của dòng (`ma_yeu_cau` và `yeu_cau_gop`). Riêng dòng chủ sạp đã trả lời "không đặt" thì
+  yêu cầu được ĐÓNG (`tu_choi`, "Không đặt, theo câu trả lời 'không đặt' của bạn…"), không mở lại để kho khỏi phải trả lời lần nữa.
 - "Số tồn chưa đúng" chỉ là lời báo: kho tự đếm lại / sửa lô rồi bấm Đã xử lý, app không tự sửa tồn.
 - Gửi yêu cầu không kiểm gói hay hạn gói của kho; danh sách chỉ trả 50 yêu cầu (chủ sạp thấy 15 trên màn hình).

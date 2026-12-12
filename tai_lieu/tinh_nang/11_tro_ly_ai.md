@@ -80,8 +80,10 @@ Gọi bằng `goi(…, { tu_ai: true })` nên kèm header `X-SmartStock-AI: 1`; 
 
 **Viết lại văn bản** (`tro_ly_web.viet_lai`): AI viết lại bản mẫu chỉ từ số liệu đã tính, lời dặn cấm thêm số mới, bịa tên hay dùng
 ROP, SS, EOQ, CSL. Không có khoá, lỗi, hoặc AI trả rỗng → trả nguyên bản mẫu (`nguon: "mau"`). Dùng cho:
-- Bản tin (`/api/ban-tin`): bản mẫu `ban_tin_mau(tq, viec)`. Bản AI lưu vào bảng `ban_tin` theo ngày và `dau_van_tay` của số liệu, nên
-  số liệu không đổi thì không gọi AI lại.
+- Bản tin (`/api/ban-tin`): bản mẫu `ban_tin_mau(tq, viec)`. Bản AI lưu vào bảng `ban_tin` theo ngày và `dau_van_tay`. AI chỉ nhận đúng những thứ bản tin
+  nói tới (`cong_cu_ai.KPI_BAN_TIN`, sự kiện, số ngày chưa ghi, tên + việc của mặt hàng cần đặt, việc đang chờ) và dấu vân tay tính trên
+  chính phần đó: số khác đổi (giá trị tồn, tồn còn lại sau mỗi lần ghi bán) không tốn thêm lượt. Mọi bản của hôm nay được giữ (bản của
+  ngày khác bị xoá), nên số liệu quay về như cũ thì dùng lại bản đã viết.
 - Tin đặt hàng (`/api/don-hang/{mã}/soan-tin`): bản mẫu `tin_dat_hang_mau`, kèm liên kết `/#/ncc/<ma_lien_ket>` cho nhà cung cấp
   (xem [08_cong_nha_cung_cap.md](08_cong_nha_cung_cap.md)).
 - Tin nhắc gia hạn của admin (`/api/quan-tri/khach/{ma_kho}/soan-nhac`): bản mẫu `tin_nhac_gia_han_mau`.
@@ -99,7 +101,8 @@ Trên Hugging Face, khoá đặt ở Secrets của Space (xem [22_trien_khai_hug
 
 **Lượt và token.** `ung_dung._tieu_luot_ai` trừ 1 lượt (`goi_dich_vu.tieu_luot_ai`) rồi `ket_noi.dat_lai_token()`; không có khoá thì
 không trừ. Mỗi lần gọi dịch vụ, `ket_noi.ghi_token` cộng `usage.total_tokens` vào bộ đếm theo luồng; `_ghi_token_ai` (trong `finally`)
-cộng số token thật vào tháng, kể cả khi lỗi giữa chừng. `goi_dich_vu.muc_dung_ai` viết sẵn câu mức còn lại với `muc` =
+cộng số token thật vào tháng, kể cả khi lỗi giữa chừng, rồi đặt bộ đếm về 0 (không ghi lại lần hai, không lẫn sang lượt sau trên cùng
+luồng). `/api/ai/chat` với câu hỏi rỗng trả "Bạn muốn hỏi gì?" ngay: không gọi AI, không trừ lượt, không ghi token. `goi_dich_vu.muc_dung_ai` viết sẵn câu mức còn lại với `muc` =
 `khong_co | du | sap_het | het`; `/api/ai/trang-thai`, `/api/ai/chat` và mọi chỗ AI khác của kho (`/api/nhap-file/ai-sap-xep`,
 `/api/ban-tin`, `/api/don-hang/{mã}/soan-tin`, `/api/ai/giai-thich`; hàm `ung_dung._han_muc`) trả câu đó trong `han_muc`.
 `nen_tang.goi` thấy `han_muc` thì cập nhật mọi ô `[data-muc-ai]` đang mở (`bao_muc_ai`) và báo sự kiện `muc-ai`; bị 403 `can_nang_cap`
@@ -150,7 +153,7 @@ Thẻ đề xuất gọi các đường dẫn thường của từng màn hình 
 | Bảng | Đọc / ghi | Trường chính |
 |---|---|---|
 | `luot_ai` | đọc, ghi | `ma_kho`, `thang` (YYYY-MM), `so_luot`, `so_token` |
-| `ban_tin` | đọc, ghi (xoá bản cũ của ngày rồi thêm) | `ngay`, `dau_van_tay`, `van_ban` |
+| `ban_tin` | đọc, ghi (xoá bản của ngày khác rồi thêm; một ngày có thể có vài bản theo dấu vân tay) | `ngay`, `dau_van_tay`, `van_ban` |
 | `nhat_ky` | ghi thêm khi xác nhận thẻ | mô tả có đuôi "theo đề xuất của trợ lý AI…" |
 | `mat_hang`, `doanh_so`, `lo_hang`, `don_hang`, `yeu_cau_chu_hang`, `chu_hang`, `nha_cung_cap` | công cụ chỉ đọc; ghi chỉ qua đường dẫn thường khi bấm Xác nhận | |
 | `khach`, `yeu_cau_thanh_toan` | công cụ admin chỉ đọc (qua `goi_dich_vu`) | |

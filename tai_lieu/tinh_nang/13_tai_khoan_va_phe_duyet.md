@@ -18,7 +18,7 @@ Admin đăng nhập ở một trang riêng, có thể duyệt, từ chối, kho�
 - **Admin**: đăng nhập ở `#/quan-tri` (không có liên kết từ trang user). Màn hình "Tài khoản & phê duyệt" (`#/tai-khoan-kh`, hàm
   `ve_tai_khoan_kh`) lọc theo trạng thái, có nút Duyệt / Từ chối / Duyệt lại / Khoá tài khoản / Mở khoá và nút mở Lịch sử giao dịch của kho.
   Từ chối và khoá hỏi lý do (khách sẽ thấy).
-- **Đổi mật khẩu**: màn hình `#/tai-khoan` (`ve_tai_khoan`), mọi vai trò. Tài khoản mẫu có cảnh báo "dùng chung".
+- **Đổi mật khẩu**: màn hình `#/tai-khoan` (`ve_tai_khoan`), mọi vai trò. Tài khoản mẫu (`demo: True`) không đổi được: màn hình chỉ hiện câu giải thích thay cho biểu mẫu, máy chủ trả 400.
 - **Tài khoản mẫu**: trang đăng nhập liệt kê tài khoản mẫu (không có admin) kèm gói, gợi ý thử gì; bấm một tài khoản để điền sẵn.
 
 ## Cách hoạt động
@@ -57,6 +57,11 @@ sequenceDiagram
 - **Mã mời** (`tao_ma_moi`): 8 ký tự từ bảng chữ bỏ O/0, I/1; mã cũ chưa dùng của cùng chủ hàng bị thay; hết hạn sau `NGAY_MA_MOI` = 7 ngày;
   báo lỗi nếu chủ hàng đã có tài khoản. `dang_ky_chu_hang` kiểm mã (`xem_ma_moi`), kiểm gói của kho có `chu_hang` (`gdv.kiem_quyen`),
   tạo tài khoản `chu_hang` gắn `ma_chu_hang`, đánh dấu mã `da_dung`.
+- **Xoá chủ hàng** (`dich_vu.xoa_chu_hang`, DELETE `/api/chu-hang/{ma}`): chỉ xoá được chủ hàng không còn gì gắn với họ. Còn mặt hàng →
+  "Chủ hàng này còn mặt hàng trong kho. …"; đã có tài khoản xem hàng → "… đã có tài khoản xem hàng nên không xoá được: lịch sử và tài khoản
+  của họ gắn với tên này. …" (không để lại tài khoản trỏ tới chủ hàng không tồn tại); phần hàng của chính kho (gắn tài khoản quản lý kho) →
+  "… là phần hàng của chính kho … nên không xoá được." (giao diện ẩn nút Xoá ở dòng này). Xoá được thì mã mời chưa dùng của họ bị thu hồi
+  luôn; `xem_ma_moi` cũng từ chối mã trỏ tới chủ hàng không còn (dữ liệu cũ), nên không ai đăng ký được tài khoản cho chủ hàng đã xoá.
 - **Phê duyệt** (`phe_duyet.doi_trang_thai`): bảng chuyển trạng thái hợp lệ
 
   | Việc | Từ trạng thái | Sang |
@@ -74,6 +79,8 @@ sequenceDiagram
   tài khoản (vào bằng liên kết đơn, xem [08_cong_nha_cung_cap.md](08_cong_nha_cung_cap.md)). Admin chỉ có trong dữ liệu mẫu / do người vận hành tạo.
 - Sai định danh hay mật khẩu đều trả một câu chung "Email / số điện thoại hoặc mật khẩu chưa đúng." để không lộ tài khoản có tồn tại không.
   Đang bị khoá: "Bạn nhập sai quá nhiều lần. Hãy thử lại sau 5 phút." Sai cổng: câu chỉ đường sang cổng kia.
+- Đổi mật khẩu: mật khẩu mới phải khác mật khẩu hiện tại ("Mật khẩu mới phải khác mật khẩu hiện tại."). Câu chặn tài khoản bị từ chối / khoá
+  (`phe_duyet.cau_chan`) tự thêm dấu chấm sau lý do admin gõ.
 - Hai lớp kiểm trong `ung_dung.py`: `tai_khoan_tho` (đã đăng nhập, chưa xét duyệt) dùng cho `/api/toi`, `/api/thong-bao`,
   `/api/thong-bao/da-doc`, `/api/doi-mat-khau`; `tai_khoan` thêm `phe_duyet.cau_chan` và trả 403 kèm câu báo nếu kho chưa dùng được.
   `can(...)` / `CHU_KHO`, `XEM_KHO`, `QUAN_TRI` xây trên `tai_khoan`; sai vai trò trả 403 "Tài khoản của bạn không có quyền làm việc này."
@@ -81,7 +88,10 @@ sequenceDiagram
 - Tài khoản mẫu có `demo: True`; khi `SMARTSTOCK_DEMO=0` (`che_do_demo()`), đăng nhập và phiên của chúng bị từ chối, `/api/demo` trả danh sách rỗng
   và không trả mật khẩu mẫu. Mật khẩu mẫu đặt ở `may_chu/du_lieu_mau.py` (không chép vào tài liệu).
 - Trùng email / SĐT khi đăng ký: "Email / số điện thoại này đã có tài khoản. Hãy đăng nhập."
-- Đổi mật khẩu cần mật khẩu hiện tại đúng.
+- Đổi mật khẩu cần mật khẩu hiện tại đúng; đổi xong mọi phiên khác của tài khoản bị đăng xuất (giữ phiên đang dùng để đổi, `token_giu`).
+  Admin thấy "đang bị khoá vì sai mật khẩu" chỉ khi `khoa_den` còn ở tương lai. Tài khoản mẫu bị `xac_thuc.doi_mat_khau` từ chối (kể cả admin mẫu): mật khẩu mẫu in sẵn ở
+  trang đăng nhập, một người đổi là mọi người dùng thử mất lối vào (test `test_tai_khoan_mau_khong_doi_duoc_mat_khau`).
+- Mốc thời gian của tài khoản (`khoa_den`, `het_han` của phiên, `lan_dang_nhap_cuoi`) lấy từ `xac_thuc.bay_gio` = `dich_vu.bay_gio`: giờ Việt Nam.
 
 ## API
 | Phương thức | Đường dẫn | Ai / gói | Việc |
@@ -127,7 +137,8 @@ sequenceDiagram
 `test_hai_cong_dang_nhap_tach_rieng`, `test_sai_mat_khau_cau_chung_va_khoa_sau_5_lan`, `test_tat_demo_thi_tai_khoan_mau_khong_vao_duoc`,
 `test_trang_demo_ghi_goi_dich_vu_tung_tai_khoan`, `test_phien_het_han_va_dang_xuat`, `test_dang_ky_quan_ly_kho_tao_kho_dung_thu`,
 `test_dang_ky_cho_duyet_admin_thay_thong_tin_roi_duyet`, `test_ma_moi_chu_hang_dung_mot_lan_dung_kho`, `test_ma_moi_het_han_thu_hoi_va_goi_co_ban`,
-`test_doi_mat_khau`, `test_nang_cap_du_lieu_v11_them_mat_khau_demo`. `tests/test_may_chu.py`: `test_chua_dang_nhap_va_sai_vai_tro`.
+`test_doi_mat_khau`, `test_nang_cap_du_lieu_v11_them_mat_khau_demo`. `tests/test_may_chu.py`: `test_chua_dang_nhap_va_sai_vai_tro`,
+`test_xoa_chu_hang_thu_hoi_ma_moi_va_khong_xoa_nguoi_co_tai_khoan`.
 
 ## Muốn sửa thì
 - Đổi số vòng băm, số lần sai, thời gian khoá, thời hạn phiên / mã mời → hằng đầu `xac_thuc.py`.
@@ -138,8 +149,10 @@ sequenceDiagram
 
 ## Giới hạn hiện tại
 - `sai_lien_tiep` chỉ về 0 khi đăng nhập đúng; hết 5 phút khoá mà nhập sai tiếp thì bị khoá lại ngay.
-- Đổi mật khẩu không xoá các phiên đang mở ở tab / máy khác; không có "quên mật khẩu" qua email / SMS.
+- Không có "quên mật khẩu" qua email / SMS.
 - Không có đăng ký admin qua web; tài khoản admin chỉ có trong dữ liệu mẫu hoặc do người vận hành tạo.
 - `dang_ky_chu_hang` không xét trạng thái duyệt của kho; chủ hàng của kho chưa duyệt vẫn tạo được tài khoản nhưng bị `tai_khoan` chặn khi dùng.
+- Chưa có chức năng xoá / khoá tài khoản xem hàng của một chủ hàng: chủ hàng đã có tài khoản thì không xoá được khỏi danh mục, chỉ để nguyên
+  (chủ hàng không có mặt hàng không tính vào giới hạn của gói).
 - Số "1 ngày làm việc" trong câu chờ duyệt là lời hứa vận hành; code chỉ cảnh báo admin khi kho chờ từ `NGAY_CHO_LAU` = 2 ngày
   (xem [16_kiem_tra_cuoi_ngay.md](16_kiem_tra_cuoi_ngay.md)).

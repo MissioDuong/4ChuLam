@@ -5,7 +5,7 @@
 //   ve_tai_khoan_kh  tài khoản bên mua: thông tin đăng ký, phê duyệt / từ chối / khoá / mở khoá, các tài khoản trong kho
 //   ve_thong_bao_qt  gửi thông báo cho mọi kho hoặc một kho, xem lại thông báo đã gửi
 // Tổng quan và Dữ liệu chỉ có tiền dịch vụ, ĐẾM và MỨC HOẠT ĐỘNG; báo cáo doanh số ngày có số lượng xuất / bán, không có tiền hàng.
-import { goi, e, so, tien, pt, ngay, thu, bao } from "./nen_tang.js";
+import { goi, e, so, tien, pt, ngay, thu, bao, tt } from "./nen_tang.js";
 import { loc_kho } from "./lich_su.js";
 
 const TT_GOI = { het_han: ["m-do", "Đã hết hạn"], sap_het: ["m-cam", "Sắp hết hạn"], con_han: ["m-xanh", "Còn hạn"] };
@@ -91,11 +91,11 @@ export async function ve_tong_quan(el) {
     <h2>Chi phí AI tháng này</h2>
     <div class="luoi kpi">
       <div class="the"><div class="so">${so(ai.tong_luot_thang)}</div><div class="nhan">Lượt AI các kho đã dùng</div></div>
-      <div class="the"><div class="so">${tien(ai.chi_phi_uoc_tinh)}</div><div class="nhan">Chi phí gọi AI ước tính (${so(ai.chi_phi_mot_luot)} đ/lượt)${t.mrr ? ` · ${pt(ai.chi_phi_uoc_tinh / t.mrr, 1)} doanh thu định kỳ` : ""}</div></div>
+      <div class="the"><div class="so">${tien(ai.chi_phi_uoc_tinh)}</div><div class="nhan">Chi phí gọi AI ước tính (${ai.tong_token_thang ? `${so(ai.tong_token_thang)} token × ${so(ai.chi_phi_trieu_token)} đ / triệu token` : `${so(ai.chi_phi_mot_luot)} đ/lượt`})${t.mrr ? ` · ${pt(ai.chi_phi_uoc_tinh / t.mrr, 1)} doanh thu định kỳ` : ""}</div></div>
     </div>
     ${ai.theo_kho.some((x) => x.da_dung) ? `<div class="the cuon" style="margin-top:.75rem;padding:.3rem .6rem"><table><tr><th>Kho</th><th>Gói</th><th class="so">Đã dùng</th><th class="so">Hạn mức</th></tr>
       ${ai.theo_kho.filter((x) => x.da_dung).map((x) => `<tr><td>${e(x.ten)}</td><td>${e(x.ten_goi)}</td><td class="so">${so(x.da_dung)}</td><td class="so">${x.gioi_han == null ? "không giới hạn" : so(x.gioi_han)}</td></tr>`).join("")}</table></div>` : ""}
-    <p class="phu">Ước tính theo giá gpt-4o-mini; số thật xem trên trang thanh toán của OpenAI. Gói Cơ bản không có AI; Nâng cao 300 lượt, dùng thử 100 lượt mỗi tháng.</p>`;
+    <p class="phu">Ước tính theo giá gpt-4o-mini; số thật xem trên trang thanh toán của OpenAI. Hạn mức mỗi tháng của từng kho theo gói của kho đó (cột Hạn mức); gói không có AI thì không tính.</p>`;
   gan_goi_y(el, t.theo_thang);
 }
 
@@ -209,6 +209,15 @@ export async function ve_du_lieu(el) {
 const MAU_MUC = { nghiem_trong: "m-do", canh_bao: "m-cam", luu_y: "m-xam" };
 let muc_loc = "";
 
+/** Ô "Báo kho" của một điểm: việc của admin · đã nhắc hôm nay · đã tự báo (+ nút Nhắc lại). */
+function o_bao_kho(p) {
+  if (!p.ma) return `<small class="phu">Bản kiểm tra cũ: chạy lại để nhắc được</small>`;
+  if (p.chi_admin) return `<small class="phu">Việc của admin, không gửi kho</small>`;
+  if (p.nhac && p.nhac.slice(0, 10) === tt.toi.hom_nay) return `<small>✓ Đã nhắc lúc ${e(p.nhac.slice(11, 16))}${p.nhac_chu_sap ? " (kèm chủ sạp)" : ""}</small>`;
+  const tu_dong = p.bao_tu_dong ? `Đã báo tự động ${e(p.bao_tu_dong.slice(11, 16))}${p.bao_chu_sap ? " · cả chủ sạp" : ""}` : "Chưa báo riêng";
+  return `<small class="phu">${tu_dong}</small>${p.ma ? `<br><button class="nut phu2 nho" data-nhac="${e(p.ma)}">Nhắc lại</button>` : ""}`;
+}
+
 export async function ve_kiem_tra(el) {
   const d = await goi("/quan-tri/kiem-tra"), b = d.gan_nhat;
   const ds = b ? b.phat_hien.filter((p) => !muc_loc || p.muc === muc_loc) : [];
@@ -220,9 +229,12 @@ export async function ve_kiem_tra(el) {
         <div class="so" style="color:var(--${m === "nghiem_trong" ? "do" : m === "canh_bao" ? "cam" : "xam"})">${b.dem[m]}</div><div class="nhan">${e(t)}</div></button>`).join("")}</div>
       <div class="the ban-tin" style="margin-top:.75rem"><h3>Tóm tắt ${b.nguon === "ai" ? "(AI viết từ danh sách bên dưới)" : "(câu mẫu)"}</h3><div class="van-ban">${e(b.tom_tat)}</div></div>
       <h2>Điểm cần xem${muc_loc ? ` · ${e(d.muc[muc_loc])} <button class="nut phu2 nho" id="bo_loc">Xem tất cả</button>` : ""}</h2>
-      ${ds.length ? `<div class="the cuon" style="padding:.3rem .6rem"><table class="bang-sap"><tr><th>Mức</th><th>Kho</th><th>Chuyện gì</th><th>Nên làm</th></tr>
-        ${ds.map((p) => `<tr><td><span class="nhan-mau ${MAU_MUC[p.muc]}">${e(p.ten_muc)}</span></td><td>${e(p.ten_kho)}</td><td>${e(p.mo_ta)}</td><td><small>${e(p.goi_y)}</small></td></tr>`).join("")}
-      </table></div>` : `<div class="bao tin">Không có điểm nào${muc_loc ? " ở mức này" : ""}.</div>`}
+      ${ds.length ? `<div class="the cuon" style="padding:.3rem .6rem"><table class="bang-sap bang-kt"><tr><th>Mức</th><th>Kho</th><th>Chuyện gì</th><th>Nên làm</th><th>Báo kho</th></tr>
+        ${ds.map((p) => `<tr><td><span class="nhan-mau ${MAU_MUC[p.muc]}">${e(p.ten_muc)}</span></td><td>${e(p.ten_kho)}</td><td>${e(p.mo_ta)}</td><td><small>${e(p.goi_y)}</small></td>
+          <td class="bao-kho">${o_bao_kho(p)}</td></tr>`).join("")}
+      </table></div>
+      <p class="phu">Cột <b>Báo kho</b>: khi chạy kiểm tra, app tự gửi cho mỗi kho một thông báo gộp (tối đa 8 điểm) và báo chủ sạp điểm về hàng của họ.
+        Bấm <b>Nhắc lại</b> để gửi riêng một điểm quan trọng (kho mở thông báo là tới đúng màn hình cần sửa); mỗi điểm nhắc được một lần mỗi ngày.</p>` : `<div class="bao tin">Không có điểm nào${muc_loc ? " ở mức này" : ""}.</div>`}
       <h2>Báo cáo doanh số ngày (số lượng xuất / bán)</h2>
       <div class="the cuon" style="padding:.3rem .6rem"><table><tr><th>Kho</th><th class="so">Hôm qua</th><th class="so">So với TB 28 ngày</th><th class="so">Hôm nay (tới lúc chạy)</th><th>Bán chạy hôm qua</th></tr>
         ${b.bao_cao.map((r) => `<tr><td><b>${e(r.ten_kho)}</b><br><small>${r.ghi_hom_qua}/${r.so_mat_hang} mặt hàng có ghi</small></td><td class="so">${so(r.hom_qua)}</td>
@@ -238,6 +250,11 @@ export async function ve_kiem_tra(el) {
     else { ev.target.disabled = false; ev.target.textContent = "Chạy kiểm tra ngay"; }
   };
   el.querySelectorAll("[data-muc]").forEach((o) => (o.onclick = () => { muc_loc = muc_loc === o.dataset.muc ? "" : o.dataset.muc; ve_kiem_tra(el); }));
+  el.querySelectorAll("[data-nhac]").forEach((n) => (n.onclick = async () => {
+    n.disabled = true;
+    const r = await thu(() => goi("/quan-tri/kiem-tra/nhac", { method: "POST", body: { ngay: b.ngay, ma: n.dataset.nhac } }));
+    if (r) { bao(r.nhac_chu_sap ? "Đã nhắc kho và chủ sạp liên quan" : "Đã nhắc kho"); ve_kiem_tra(el); } else n.disabled = false;
+  }));
   el.querySelector("#bo_loc")?.addEventListener("click", () => { muc_loc = ""; ve_kiem_tra(el); });
 }
 

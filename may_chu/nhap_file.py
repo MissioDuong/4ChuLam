@@ -60,6 +60,19 @@ COT = {
                 ("han_su_dung", "Hạn sử dụng", {"hsd", "handung"}, False),
                 ("ngay_nhap", "Ngày nhập", {"ngaynhap"}, False)],
 }
+_COT_MH = {k for k, *_ in COT["mat_hang"]}
+_TRUONG_CUA_COT = {"chu_hang": "ma_chu_hang", "ncc": "ma_ncc", "ul_it": "uoc_luong", "ul_thuong": "uoc_luong", "ul_nhieu": "uoc_luong"}
+
+
+def _dieu_kien(l):
+    """Điều kiện hợp lệ của một ô bằng lời (cho file Excel mẫu)."""
+    if l.get("ky_tu"):
+        return f"{l['ky_tu'][0]}–{l['ky_tu'][1]} ký tự."
+    if l.get("thap") is not None:
+        cao = f" đến {dv._so_gon_g(l['cao'])}" if l.get("cao") is not None else " trở lên"
+        return f"Số từ {dv._so_gon_g(l['thap'])}{cao}" + (", số nguyên." if l.get("nguyen") else ".")
+    return "Chọn tên đã có trong app."
+_COT_CUA_TRUONG = {"ma_chu_hang": "chu_hang", "ma_ncc": "ncc", "uoc_luong": "ul_it"}   # ô lỗi của luật mặt hàng → cột của file mẫu
 TEN_TRUONG = {"ma_vach": "Mã vạch", "ma_chu_hang": "Chủ hàng", "ma_ncc": "Nhà cung cấp", "don_vi": "Đơn vị", "gia_von": "Giá vốn",
               "gia_ban": "Giá bán", "han_dung_ngay": "Hạn dùng (ngày)", "quy_cach": "Quy cách", "uoc_luong": "Ước lượng bán / ngày"}
 SO_DONG_TOI_DA = 20000
@@ -113,6 +126,7 @@ def _rong(v):
 # ----------------------------------------------------------------------------- tạo file mẫu
 def tao_file_mau(pv, hn):
     from openpyxl import Workbook
+    from openpyxl.comments import Comment
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.worksheet.datavalidation import DataValidation
 
@@ -147,6 +161,22 @@ def tao_file_mau(pv, hn):
     for i, (t, dam) in enumerate(dong_hd, 1):
         hd.cell(i, 1, t).font = Font(bold=dam, size=14 if i == 1 else 11)
     hd.column_dimensions["A"].width = 130
+    # Bảng từng cột của sheet Mặt hàng: lấy từ dich_vu.LUAT_MAT_HANG (cùng luật app dùng để kiểm khi nhập)
+    r0 = len(dong_hd) + 2
+    hd.cell(r0, 1, "Các cột của sheet Mặt hàng: ý nghĩa, điều kiện hợp lệ, ví dụ").font = Font(bold=True, size=12)
+    hd.append(["Cột", "Bắt buộc", "Điều kiện hợp lệ", "Ý nghĩa và ví dụ"])
+    for j in range(1, 5):
+        hd.cell(r0 + 1, j).fill, hd.cell(r0 + 1, j).font = nen, chu
+    for k, _ten_cot, *_ in COT["mat_hang"]:
+        l = dv.LUAT_MAT_HANG[_TRUONG_CUA_COT.get(k, k)]
+        hd.append([_ten_cot, "có" if l.get("bat_buoc") else "", _dieu_kien(l),
+                   f"{l['goi_y']} {l['giai_thich']}" + (f" Ví dụ: {l['vi_du']}." if l.get("vi_du") else "")])
+    for r in range(r0 + 2, hd.max_row + 1):
+        for j in range(1, 5):
+            hd.cell(r, j).alignment = Alignment(wrap_text=True, vertical="top")
+    for c, w in zip("BCD", (10, 30, 90)):
+        hd.column_dimensions[c].width = w
+    hd.column_dimensions["A"].width = 26
 
     ds = wb.create_sheet(TEN_SHEET["danh_sach"])
     ds.append(["Chủ hàng", "Nhà cung cấp"])
@@ -181,6 +211,9 @@ def tao_file_mau(pv, hn):
                    m.get("gia_von"), m.get("gia_ban"), m.get("han_dung_ngay"), m.get("quy_cach"), *ul])
     for r in range(2, len(mh) + 200):
         ws.cell(r, 2).number_format = "@"                        # mã vạch là chữ, không để Excel đổi thành số 8.9E+12
+    for j, (k, *_) in enumerate(COT["mat_hang"], 1):              # rê chuột vào tiêu đề cột: điều kiện hợp lệ của cột
+        l = dv.LUAT_MAT_HANG[_TRUONG_CUA_COT.get(k, k)]
+        ws.cell(1, j).comment = Comment(f"{l['goi_y']} {_dieu_kien(l)}".strip(), "Bánh Kẹo Chợ", width=260, height=110)
     ws = bang(TEN_SHEET["ton_kho"], [24, 34, 14, 14, 14], [("A", ds_ch), ("B", ds_mh)])
     for r in range(2, 400):
         ws.cell(r, 4).number_format = ws.cell(r, 5).number_format = "DD/MM/YYYY"
@@ -239,6 +272,9 @@ def _so_o(v, nhan, loi_ds, vi_tri, thap=0, nguyen=False):
         x = float(str(v).strip().replace(" ", "")) if isinstance(v, str) else float(v)
     except (TypeError, ValueError):
         loi_ds.append(dict(vi_tri, noi_dung=f"{nhan} '{v}' không phải con số."))
+        return None
+    if np.isfinite(x) and x > dv.SO_LUONG_TOI_DA and nhan.startswith("Số lượng"):
+        loi_ds.append(dict(vi_tri, noi_dung=f"{nhan} {dv._so_gon(x)} lớn hơn {dv._so_gon(dv.SO_LUONG_TOI_DA)}: có gõ thừa số 0 không?"))
         return None
     if not np.isfinite(x) or x < thap:
         loi_ds.append(dict(vi_tri, noi_dung=f"{nhan} phải là số không nhỏ hơn {thap:g}."))
@@ -378,11 +414,17 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
                     d.loi.append(dict(vt({"ma_chu_hang": "chu_hang", "ma_ncc": "ncc"}.get(k, k)), noi_dung=f"Mặt hàng mới '{ten}' cần {nhan}."))
             if len(d.loi) > so_truoc:
                 continue
+        elif not any(k != "ten" and moi[k] != cu.get(k) and not (moi[k] in (None, "") and cu.get(k) in (None, "")) for k in moi):
+            continue                                                # dòng điền sẵn không đổi gì: mặt hàng cũ trái luật mới không chặn cả file
         try:
             hop_le = dv._mat_hang_hop_le(pv, moi, cu)               # cùng luật với khi sửa trên màn hình
         except dv.LoiNhap as e:
-            d.loi.append(dict(vt("ten"), noi_dung=str(e)))
+            d.loi.append(dict(vt(_COT_CUA_TRUONG.get(e.truong, e.truong if e.truong in _COT_MH else "ten")), noi_dung=str(e)))
             continue
+        for c in dv.canh_bao_mat_hang(pv, hop_le, cu):             # hợp lệ nhưng hay do gõ nhầm: hiện ở bản xem trước, không chặn
+            o = vt(_COT_CUA_TRUONG.get(c["truong"], c["truong"] if c["truong"] in _COT_MH else "ten"))
+            cot_chu = f" (cột {o['cot']})" if o["cot"] else ""
+            d.canh_bao.append(f"Dòng {so_dong} sheet Mặt hàng{cot_chu}: {c['cau']}")
         mv = hop_le.get("ma_vach")
         if mv:
             khoa_mv = (mv, hop_le["ma_chu_hang"])
@@ -434,6 +476,7 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
     # --- Doanh số
     ban = {}                                                        # k_ten → {ngày: số}
     het = {}
+    ngay_cu = []
     for so_dong, gt, cot in d.dong("doanh_so"):
         vt = lambda k: d.vt("doanh_so", so_dong, cot, k)            # noqa: E731
         ng = _ngay_o(gt.get("ngay"))
@@ -443,6 +486,8 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
         if ng > hn:
             d.loi.append(dict(vt("ngay"), noi_dung=f"Ngày {ng:%d/%m/%Y} chưa tới."))
             continue
+        if (hn - pd.Timestamp(ng)).days > dv.NGAY_BIEU_DO:          # không chặn (có kho giữ sổ lâu năm), nhưng hay là gõ nhầm năm
+            ngay_cu.append(pd.Timestamp(ng))
         sl = _so_o(gt.get("so_luong"), "Số lượng", d.loi, vt("so_luong"))
         if sl is None:
             if _rong(gt.get("so_luong")):
@@ -455,6 +500,9 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
         ban.setdefault(r[0], {})[k] = ban.get(r[0], {}).get(k, 0.0) + sl
         if not _rong(gt.get("het_hang")) and khoa(gt["het_hang"]) in _CO:
             het.setdefault(r[0], set()).add(k)
+    if ngay_cu:
+        d.canh_bao.append(f"Sheet Doanh số có {len(ngay_cu)} dòng ghi ngày cách nay hơn 3 năm (sớm nhất {min(ngay_cu):%d/%m/%Y}). "
+                          "Nếu gõ nhầm năm thì sửa lại trước khi nhập: một ngày sai năm làm lệch dự báo.")
     tom_ban = []
     for k_ten, chuoi in ban.items():
         m = d.mh.get(k_ten)
@@ -483,7 +531,13 @@ def _ke_hoach_mau(pv, sheets, hn, ghep_ten=None):
         if not _rong(gt.get("han_su_dung")) and han is None:
             d.loi.append(dict(vt("han_su_dung"), noi_dung=f"Hạn sử dụng '{gt['han_su_dung']}' không đọc được. Dùng dạng 24/11/2026."))
             continue
+        if nhap_ngay > hn:
+            d.loi.append(dict(vt("ngay_nhap"), noi_dung=f"Ngày nhập {nhap_ngay:%d/%m/%Y} chưa tới (hôm nay {hn:%d/%m/%Y}). Kiểm tra lại ngày, nhất là năm."))
+            continue
         han = han or nhap_ngay + pd.Timedelta(days=int(r[1].get("han_dung_ngay") or dv.nganh.lay(dv.goi_nganh(pv))["mac_dinh"]["han_dung_ngay"]))
+        if han > hn + pd.Timedelta(days=dv.LUAT_MAT_HANG["han_dung_ngay"]["cao"]):       # cùng luật với thêm lô bằng tay (dv.them_lo)
+            d.loi.append(dict(vt("han_su_dung"), noi_dung=f"Hạn sử dụng {han:%d/%m/%Y} xa hơn 10 năm kể từ hôm nay. Kiểm tra lại năm."))
+            continue
         if han <= hn and sl > 0:
             d.canh_bao.append(f"Dòng {so_dong} sheet Tồn kho: lô '{r[1]['ten']}' đã quá hạn ({han:%d/%m/%Y}).")
         lo.setdefault(r[0], []).append({"so_luong": sl, "han_su_dung": dv.chuoi_ngay(han), "ngay_nhap": dv.chuoi_ngay(nhap_ngay)})
@@ -537,31 +591,46 @@ def _ke_hoach_cu(pv, ten_file, du_lieu):
             "mat_hang_moi": [{"ten": t, "dong": "", "chu_hang": None, "ncc": None, "gia_von": None, "han_dung_ngay": None, "ma_vach": None} for t in moi]}
 
 
-def xem_truoc(pv, ten_file, du_lieu, hn, ghep_ten=None):
-    """ghep_ten: {tên viết trong file: tên mặt hàng trong app} do NGƯỜI DÙNG chỉ ở bản xem trước, cho những tên app không đoán được."""
+def xem_truoc(pv, ten_file, du_lieu, hn, ghep_ten=None, kiem_them=None):
+    """ghep_ten: {tên viết trong file: tên mặt hàng trong app} do NGƯỜI DÙNG chỉ ở bản xem trước, cho những tên app không đoán được.
+    kiem_them(danh sách mặt hàng mới): giới hạn gói, cùng hàm với nhap(); vượt thì thành một lỗi của bản xem trước, để người dùng
+    biết TRƯỚC khi bấm Nhập (và nút Nhập bị khoá)."""
     sheets = _doc_sheet(ten_file, du_lieu)
-    xem = _ke_hoach_mau(pv, sheets, hn, ghep_ten)[0] if dang_mau(sheets) else _ke_hoach_cu(pv, ten_file, du_lieu)
+    if dang_mau(sheets):
+        xem, ghi = _ke_hoach_mau(pv, sheets, hn, ghep_ten)
+        moi = [m for _, ma, m in ghi["mat_hang"] if ma is None]
+    else:
+        xem = _ke_hoach_cu(pv, ten_file, du_lieu)
+        ch = pv.tim("chu_hang")
+        moi = [{"ten": m["ten"], "ma_chu_hang": ch[0]["ma"] if ch else None} for m in xem["mat_hang_moi"]]
+    if kiem_them and moi:
+        try:
+            kiem_them(moi)
+        except dv.LoiNhap as e:
+            xem["loi"].append({"sheet": "", "dong": "", "cot": "", "noi_dung": str(e)})
+            xem["can_nang_cap"] = True
     xem["co_the_nhap"] = not xem["loi"]
     return xem
 
 
 # ----------------------------------------------------------------------------- ghi
 def nhap(pv, ten_file, du_lieu, hn, kiem_them=None, ghep_ten=None):
-    """Ghi file đã xem trước. kiem_them(d) kiểm giới hạn gói trước khi tạo mặt hàng (truyền từ máy chủ).
-    Có lỗi thì ném LoiNhap và không ghi gì."""
+    """Ghi file đã xem trước. kiem_them(danh sách mặt hàng mới) kiểm giới hạn gói cho CẢ file trước khi ghi (truyền từ máy chủ).
+    Có lỗi hoặc vượt giới hạn thì ném LoiNhap và không ghi gì."""
     sheets = _doc_sheet(ten_file, du_lieu)
     if not dang_mau(sheets):
-        kq = dv.tai_len_doanh_so(pv, ten_file, du_lieu)
+        kq = dv.tai_len_doanh_so(pv, ten_file, du_lieu, kiem_them)
         return dict(kq, dang="doanh_so", so_mat_hang_sua=0, so_lo=0)
     xem, ghi = _ke_hoach_mau(pv, sheets, hn, ghep_ten)
     if xem["loi"]:
         x = xem["loi"][0]
         raise dv.LoiNhap(f"File còn {len(xem['loi'])} lỗi, chưa nhập. Lỗi đầu tiên: {x['sheet']} dòng {x['dong']} {x['cot']}: {x['noi_dung']}")
+    them = [m for _, ma, m in ghi["mat_hang"] if ma is None]
+    if them and kiem_them:
+        kiem_them(them)
     ma_theo_ten = {_ten(m["ten"]): m["ma"] for m in pv.tim("mat_hang")}
     for k_ten, ma, moi in ghi["mat_hang"]:
-        if ma is None and kiem_them:
-            kiem_them(moi)
-        ma_theo_ten[k_ten] = dv.luu_mat_hang(pv, moi, ma)
+        ma_theo_ten[k_ten] = dv.luu_mat_hang(pv, moi, ma, bo_qua_canh_bao=True)   # cảnh báo đã hiện ở bản xem trước
     for k_ten, chuoi in ghi["ban"].items():
         doc = dv._so_ban_doc(pv, ma_theo_ten[k_ten])
         doc["chuoi"].update(chuoi)
@@ -833,7 +902,11 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
         x = _doc_so_ban(v, dtp)
         if x is None:
             return v                                               # để bước xem trước báo lỗi đúng chỗ
-        if str(v).strip() != f"{x:g}":
+        try:
+            da_la_so = float(str(v).strip()) == x                  # ô chữ "1250000": đã là con số, không phải chỗ đổi
+        except ValueError:
+            da_la_so = False
+        if not da_la_so:
             them("doi_so", id_, o_dau, _o_chu(v), x, "bỏ chữ / dấu phân cách, giữ con số", khoa_o=khoa_o)
         return x
 
@@ -920,11 +993,11 @@ def ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua=()):
     return f.getvalue(), doi, ghi_chu, tra_vt, kh, bang
 
 
-def xem_ke_hoach(pv, ten_file, du_lieu, ke_hoach, hn, bo_qua=()):
+def xem_ke_hoach(pv, ten_file, du_lieu, ke_hoach, hn, bo_qua=(), kiem_them=None):
     """Bản xem trước của file sau khi sắp xếp: các chỗ đổi + bản xem trước như file mẫu (lỗi chỉ về vị trí trong file gốc).
     Trả về (kết quả, file mẫu mới dạng bytes). Kế hoạch trả về đúng như nhận vào để giao diện gửi lại khi người dùng bỏ chọn."""
     tep, doi, ghi_chu, tra_vt, kh, bang = ap_ke_hoach(pv, ten_file, du_lieu, ke_hoach, bo_qua)
-    xem = xem_truoc(pv, "file_da_sap_xep.xlsx", tep, hn)
+    xem = xem_truoc(pv, "file_da_sap_xep.xlsx", tep, hn, kiem_them=kiem_them)
     _gan_o_loi(xem, bang)
     dem = {}
     for d in doi:
@@ -1036,18 +1109,17 @@ def _gan_o_loi(xem, bang):
         j = _so_cot(x.get("cot"))
         if j is not None and j < len(COT[loai]):
             x["khoa"] = COT[loai][j][0]
-    ton = bang.get("ton_kho") or []
+    def vi_tri(m):                                                 # cảnh báo theo dòng: chỉ về file gốc, không về file dựng lại
+        loai = {"Tồn kho": "ton_kho", "Mặt hàng": "mat_hang"}[m.group(2)]
+        ds, i = bang.get(loai) or [], int(m.group(1)) - 2
+        return f"{ds[i].get('nguon') or 'Dòng thêm tay'} ({m.group(2)}){m.group(3)}:" if 0 <= i < len(ds) else m.group(0)
+    xem["canh_bao"] = [re.sub(r"^Dòng (\d+) sheet (Tồn kho|Mặt hàng)( \(cột [A-Z]+\))?:", vi_tri, c) for c in xem["canh_bao"]]
 
-    def vi_tri_ton(m):                                             # cảnh báo lô quá hạn: chỉ về file gốc, không về file dựng lại
-        i = int(m.group(1)) - 2
-        return f"{ton[i].get('nguon') or 'Dòng thêm tay'} (Tồn kho):" if 0 <= i < len(ton) else m.group(0)
-    xem["canh_bao"] = [re.sub(r"^Dòng (\d+) sheet Tồn kho:", vi_tri_ton, c) for c in xem["canh_bao"]]
 
-
-def kiem_bang(pv, bang, hn):
+def kiem_bang(pv, bang, hn, kiem_them=None):
     """Bản xem trước của bảng người dùng đã sửa. KHÔNG ghi gì."""
     tep, ids = tep_tu_bang(bang)
-    xem = xem_truoc(pv, "file_da_sap_xep.xlsx", tep, hn)
+    xem = xem_truoc(pv, "file_da_sap_xep.xlsx", tep, hn, kiem_them=kiem_them)
     _gan_o_loi(xem, ids)
     return xem
 

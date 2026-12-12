@@ -66,22 +66,35 @@ truyền vào `khuyen_nghi.tinh`; hàng khả dụng = tồn kho + hàng đang v
 Kết quả hiện trong trang chi tiết mặt hàng (`lead_time` của `dich_vu.chi_tiet`), xem [03_mat_hang_va_trang_chi_tiet.md](03_mat_hang_va_trang_chi_tiet.md).
 
 **Nhận hàng** (`dich_vu.nhan_don`): mỗi dòng thành một lô `lo_hang` với `ngay_nhap = ngày về`, `han_su_dung = ngày về + han_dung_ngay` của mặt hàng
-(xem [04_ton_kho_lo_va_han_dung.md](04_ton_kho_lo_va_han_dung.md)); đơn sang `da_ve`.
+(xem [04_ton_kho_lo_va_han_dung.md](04_ton_kho_lo_va_han_dung.md)); đơn sang `da_ve`. Hàm trả về các dòng KHÔNG nhập kho được vì mặt hàng
+không còn trong danh mục (chỉ gặp ở dữ liệu cũ; nay mặt hàng còn trong đơn chưa xong thì không xoá được): API trả tên các dòng đó ở
+`khong_nhap`, giao diện báo đỏ "Chưa nhập kho được: …" (`xu_ly.js` `bao_khong_nhap`) và nhật ký của kho ghi kèm.
+
+**Giữ đơn khỏi mồ côi**: mặt hàng còn nằm trong đơn nháp / đơn đang về thì chưa xoá được (`dich_vu.xoa_mat_hang`,
+[03](03_mat_hang_va_trang_chi_tiet.md)); nhà cung cấp còn đơn nháp / đơn đang về cũng vậy (`xoa_nha_cung_cap`, dùng chung `_don_chua_xong`).
 
 ## Quy tắc và ràng buộc
 - Mọi đường dẫn ghi đơn đi qua `ghi("don_hang")`: gói hết hạn hoặc thiếu tính năng → 403 `{"loi", "can_nang_cap": true}`. Giao diện ẩn
   màn hình bằng `co("don_hang")` (cột thứ 5 của `MENU`) và các nút xử lý cần đơn hàng (`CAN_GOI_DON` trong `xu_ly.js`).
 - Gộp lại đơn nháp tính lại từ đầu các dòng chưa gửi chủ sạp: số kho đã sửa trên dòng `kho` / `chua_gui` bị thay bằng số gợi ý mới.
 - `sua_don`: số âm hoặc không phải số → `LoiNhap`; dòng đã gửi chủ sạp không đổi số được ("… đã gửi chủ sạp duyệt nên kho không sửa số được;
-  chủ sạp sửa khi trả lời."), nhưng bỏ cả dòng (0) thì được. Bỏ hết dòng thì đơn nháp bị xoá.
+  chủ sạp sửa khi trả lời."), nhưng bỏ cả dòng (0) thì được. Bỏ hết dòng thì đơn nháp bị xoá. Số kho tự sửa phải chia hết cho quy cách
+  ("… nhập theo kiện 10 gói: hãy nhập số chia hết cho 10 (vd. 430).") và không quá `SO_LUONG_TOI_DA`; dòng không đổi số thì không kiểm.
+- Mặt hàng còn nằm trong đơn nháp / đơn đang về thì chưa đổi được chủ hàng hay nhà cung cấp (`luu_mat_hang`): dòng đơn mang sẵn người
+  duyệt và nằm trong đơn của nhà cung cấp cũ.
 - `them_vao_don_nhap`: "'…' đã có trong đơn nháp. Xem ở màn hình Đơn hàng." nếu mặt hàng đã có; "Chưa có số lượng gợi ý cho '…'" nếu chưa có số.
 - `dat_don` không còn dòng đặt được → "Chưa có dòng nào đặt được: hàng của chủ sạp cần chủ sạp đồng ý trước. …". Đặt hai lần → 400
-  ("Đơn đang ở trạng thái '…' nên không làm được việc này.", từ `dich_vu._don`).
+  ("Đơn đang ở trạng thái '…' nên không làm được việc này.", từ `dich_vu._don`). Đơn nháp cũ mà nhà cung cấp đã bị xoá → 400 "Nhà cung
+  cấp của đơn nháp này không còn trong danh mục. Hãy bỏ đơn nháp này rồi gộp lại đơn ở màn hình Khuyến nghị." (trước đây: lỗi 500).
 - `nhan_don`: "Ngày hàng về phải từ ngày đặt đến hôm nay."; chỉ nhận đơn đang về.
+- Xoá nhà cung cấp (400, không ghi nhật ký): "Không tìm thấy nhà cung cấp."; "Còn mặt hàng nhập từ nhà cung cấp này. Hãy đổi nhà cung cấp
+  cho các mặt hàng đó trước."; "Nhà cung cấp này còn đơn nháp hoặc đơn đang về. Vào Đơn hàng để nhận hàng hoặc huỷ các đơn đó trước."
 - `huy_don`: đơn nháp bị xoá hẳn; đơn đang về chuyển `huy` (vẫn còn trong lịch sử). Dòng đến từ yêu cầu của chủ sạp bị bỏ / huỷ thì yêu cầu
   quay lại "chờ kho trả lời" (`mo_lai_yeu_cau`, xem [07_yeu_cau_chu_sap.md](07_yeu_cau_chu_sap.md)).
 - Mỗi thao tác ghi nhật ký (`tao_don_nhap`, `sua_don`, `dat_don`, `nhan_don`, `huy_don`) kèm các chủ hàng có hàng trong đơn; khi đặt / nhận / huỷ,
-  mỗi chủ sạp nhận thông báo chỉ gồm dòng hàng của mình (`ung_dung._nk_don`). Xem [17_nhat_ky_giao_dich.md](17_nhat_ky_giao_dich.md), [18_thong_bao.md](18_thong_bao.md).
+  mỗi chủ sạp nhận thông báo chỉ gồm dòng hàng của mình (`ung_dung._nk_don`). Nhật ký cũng vậy: kho đọc cả đơn, còn mỗi chủ sạp chỉ đọc câu
+  riêng gồm dòng hàng của mình (`mo_ta_rieng`); phần chỉ kho cần biết (số dòng chủ sạp khác không đặt, dòng chưa nhập kho được) đi qua
+  `chi_kho`. Xem [17_nhat_ky_giao_dich.md](17_nhat_ky_giao_dich.md), [18_thong_bao.md](18_thong_bao.md).
 - Kiểm tra cuối ngày báo đơn quá ngày giao chưa nhận (`don_tre`, xem [16_kiem_tra_cuoi_ngay.md](16_kiem_tra_cuoi_ngay.md)).
 
 ## API
@@ -92,7 +105,7 @@ Kết quả hiện trong trang chi tiết mặt hàng (`lead_time` của `dich_v
 | POST | `/api/don-hang/them-dong` | `ghi("don_hang")` | Thêm một mặt hàng (`ma_mat_hang`) vào đơn nháp của nhà cung cấp |
 | PUT | `/api/don-hang/{ma}` | `ghi("don_hang")` | Sửa số đơn nháp: `{"so_luong": {ma_mat_hang: số}}`, 0 = bỏ dòng |
 | POST | `/api/don-hang/{ma}/dat` | `ghi("don_hang")` | Đặt đơn; trả `ngay_giao_du_kien`, `ma_lien_ket`, `so_dong_cho`, `dong_bo` |
-| POST | `/api/don-hang/{ma}/nhan` | `ghi("don_hang")` | Ghi hàng về: `{"ngay_ve": "YYYY-MM-DD"}` (trống = hôm nay) |
+| POST | `/api/don-hang/{ma}/nhan` | `ghi("don_hang")` | Ghi hàng về: `{"ngay_ve": "YYYY-MM-DD"}` (trống = hôm nay); trả `{ok, khong_nhap: [tên dòng chưa nhập kho được]}` |
 | POST | `/api/don-hang/{ma}/huy` | `ghi("don_hang")` | Xoá đơn nháp / huỷ đơn đang về |
 | POST | `/api/don-hang/{ma}/soan-tin` | `CHU_KHO`; AI chỉ khi gói có `ai` | Tin nhắn đặt hàng: câu mẫu `cong_cu_ai.tin_dat_hang_mau`, AI viết lại nếu có |
 
@@ -105,16 +118,18 @@ Kết quả hiện trong trang chi tiết mặt hàng (`lead_time` của `dich_v
 ## Code
 | File | Hàm / hằng | Vai trò |
 |---|---|---|
-| [`dich_vu.py`](../../may_chu/dich_vu.py) | `tao_don_nhap`, `them_vao_don_nhap`, `sua_don`, `dat_don`, `nhan_don`, `huy_don`, `ds_don`, `_don` | Nghiệp vụ đơn hàng |
+| [`dich_vu.py`](../../may_chu/dich_vu.py) | `tao_don_nhap`, `them_vao_don_nhap`, `sua_don`, `dat_don`, `nhan_don`, `huy_don`, `ds_don`, `_don`, `_don_chua_xong`, `xoa_nha_cung_cap` | Nghiệp vụ đơn hàng, chặn xoá thứ còn nằm trong đơn chưa xong |
 | [`dich_vu.py`](../../may_chu/dich_vu.py) | `DON_DANG_VE`, `TEN_TRANG_THAI_DON`, `lead_time_ncc`, `_boi_canh` | Hàng đang về, số ngày hàng về |
 | [`khuyen_nghi.py`](../../tinh_toan/khuyen_nghi.py) | `uoc_luong_lead_time`, `LAN_GIAO_TOI_THIEU`, `tinh` (`muc_mua_kem`, `nen_mua_kem`, `so_luong_mua_kem`) | Công thức |
 | [`nhieu_mat_hang.py`](../../tinh_toan/nhieu_mat_hang.py) | `HE_SO_CAN_ORDER` | Hệ số mua kèm dùng chung với nghiên cứu |
 | [`ung_dung.py`](../../may_chu/ung_dung.py) | `don_hang`, `tao_don_nhap`, `them_dong_don`, `sua_don`, `dat_don`, `nhan_don`, `huy_don`, `soan_tin`, `_nk_don`, `_bao_mo_lai` | Đường dẫn, nhật ký, thông báo |
 | [`chu_kho.js`](../../web/js/chu_kho.js) | `ve_don`, `tin_nhan`, `lien_ket_ncc`, `ve_khuyen_nghi` (nút `#gop`), khối "Hàng đang về" trong `ve_kho` | Giao diện |
-| [`xu_ly.js`](../../web/js/xu_ly.js) | `CAN_GOI_DON`, `lam` (`dat_ngay`, `nhan_hang`, `mo_don`) | Nút xử lý trên thẻ mặt hàng |
+| [`xu_ly.js`](../../web/js/xu_ly.js) | `CAN_GOI_DON`, `lam` (`dat_ngay`, `nhan_hang`, `mo_don`), `bao_khong_nhap` | Nút xử lý trên thẻ mặt hàng, câu báo dòng chưa nhập kho được |
 
 ## Kiểm thử
-- `tests/test_may_chu.py`: `test_vong_doi_don_hang_va_cong_nha_cung_cap` (gộp, sửa, đặt, không đặt hai lần, hàng đang về, nhận hàng, thêm một số đo lead time).
+- `tests/test_may_chu.py`: `test_vong_doi_don_hang_va_cong_nha_cung_cap` (gộp, sửa, đặt, không đặt hai lần, hàng đang về, nhận hàng, thêm một số đo lead time),
+  `test_khong_xoa_duoc_thu_con_nam_trong_don_chua_xong` (mặt hàng, nhà cung cấp), `test_du_lieu_cu_da_hong_khong_lam_sap_dat_don_va_nhan_don`.
+- `tests/test_nhat_ky_kiem_tra.py`: `test_chu_sap_chi_doc_phan_cua_minh_trong_dong_nhat_ky_chung`.
 - `tests/test_duyet_va_nhap_file.py`: `test_don_nhap_keo_theo_hang_sap_toi_muc_dat_cua_cung_nha_cung_cap` (mua kèm),
   `test_dong_chua_duyet_o_lai_dong_khong_dat_bi_bo_va_kho_ghi_thay`, `test_don_nhap_ghi_duoc_ra_file_json_va_van_nhan_duoc_hang`.
 - `tests/test_khuyen_nghi.py`: `test_lead_time_it_lan_giao_thi_co_ve_mac_dinh`, `test_hang_dang_ve_va_giu_cho_tinh_vao_vi_the`.
